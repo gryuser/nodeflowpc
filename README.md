@@ -17,6 +17,7 @@
     <img src="https://img.shields.io/github/v/release/gryuser/nodeflowpc?label=Release&color=00f5ff&style=flat-square" alt="GitHub Release">
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-39ff14?style=flat-square" alt="Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/macOS-Coming%20Soon-7c3aed?style=flat-square&logo=apple&logoColor=white" alt="macOS Coming Soon">
   <img src="https://img.shields.io/badge/Cores-Xray--core%20%7C%20sing--box-b026ff?style=flat-square" alt="Xray-core | sing-box">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-38bdf8?style=flat-square" alt="MIT License">
@@ -108,6 +109,7 @@ Build a standalone portable Windows package with PyInstaller:
 
 ## Upcoming Features
 
+- **macOS (MacBook) build — coming soon** (native Apple Silicon M1–M4 & Intel `.dmg` via GitHub Actions with Menu Bar control)
 - Clash / Mihomo YAML subscription import
 - Per-port live traffic speed & session byte counters
 - Automated GitHub Actions release pipeline for signed portable `.zip` builds
