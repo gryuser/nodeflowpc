@@ -13,5 +13,6 @@ bin/*.exe
 __pycache__/
 *.pyc
 build/
+build_release/
 dist/
 *.spec

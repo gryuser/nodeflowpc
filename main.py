@@ -93,6 +93,9 @@ def run_smoke_test(report_file: str | None = None) -> int:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/nodeflow.png", timeout=5) as resp:
             icon_bytes = resp.read()
 
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/i18n.js", timeout=5) as resp:
+            i18n_bytes = resp.read()
+
         app_info = state_json["data"].get("app_info") or {}
         result = {
             "ok": (
@@ -100,6 +103,7 @@ def run_smoke_test(report_file: str | None = None) -> int:
                 and APP_NAME in html
                 and len(vue_bytes) > 80000
                 and len(icon_bytes) > 1000
+                and len(i18n_bytes) > 2000
             ),
             "app_name": app_info.get("name", APP_NAME),
             "version": app_info.get("version", APP_VERSION),
@@ -116,6 +120,7 @@ def run_smoke_test(report_file: str | None = None) -> int:
             "ui_dir_exists": get_ui_dir().exists(),
             "vue_size": len(vue_bytes),
             "icon_size": len(icon_bytes),
+            "i18n_size": len(i18n_bytes),
             "frozen": bool(getattr(sys, "frozen", False)),
         }
         out_str = json.dumps(result, ensure_ascii=False, indent=2)

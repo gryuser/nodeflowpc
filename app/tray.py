@@ -80,6 +80,21 @@ class TrayManager:
 
         return _handler
 
+    def _make_clear_slot_handler(self, slot_id: str) -> Callable[..., None]:
+        def _handler(icon: pystray.Icon, item: pystray.MenuItem) -> None:  # noqa: ARG002
+            def _work() -> None:
+                try:
+                    self.controller.store.update_port(slot_id, profile_id=None, enabled=False)
+                    if self.controller.engine.is_running():
+                        self.controller.restart_engine_if_running()
+                except Exception:
+                    pass
+                self.refresh()
+
+            threading.Thread(target=_work, daemon=True).start()
+
+        return _handler
+
     def _make_toggle_slot_handler(self, slot_id: str, want_enabled: bool) -> Callable[..., None]:
         def _handler(icon: pystray.Icon, item: pystray.MenuItem) -> None:  # noqa: ARG002
             def _work() -> None:
@@ -121,10 +136,16 @@ class TrayManager:
 
                 cur_pid = slot.get("profile_id")
                 cur_prof = profs_by_id.get(cur_pid) if cur_pid else None
-                srv_title = strip_flag_prefix(cur_prof["name"]) if cur_prof else "не выбран"
+                srv_title = strip_flag_prefix(cur_prof["name"]) if cur_prof else "пусто"
                 slot_title = f"{dot} {slot['port']} · {srv_title}"
 
-                sub_items: list[pystray.MenuItem] = []
+                sub_items: list[pystray.MenuItem] = [
+                    pystray.MenuItem(
+                        ("✓ " if not cur_pid else "   ") + "⭕ Пусто (отключить)",
+                        self._make_clear_slot_handler(slot["id"]),
+                    ),
+                    pystray.Menu.SEPARATOR,
+                ]
                 for prof in profiles[:20]:
                     p_label = strip_flag_prefix(prof["name"])
                     prefix = "✓ " if prof["id"] == cur_pid else "   "
@@ -134,7 +155,7 @@ class TrayManager:
                             self._make_switch_handler(slot["id"], prof["id"]),
                         )
                     )
-                if sub_items:
+                if len(sub_items) > 2:
                     sub_items.append(pystray.Menu.SEPARATOR)
                 sub_items.append(
                     pystray.MenuItem(

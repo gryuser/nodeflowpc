@@ -347,7 +347,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
     def test_brand_constants_and_semver_comparison(self) -> None:
         self.assertEqual(APP_NAME, "NodeFlowPC")
         self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
-        self.assertEqual(APP_VERSION, "1.0.0")
+        self.assertEqual(APP_VERSION, "1.0.1")
         self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
 
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
@@ -412,6 +412,47 @@ class UpdaterAndVersionTests(unittest.TestCase):
                 zf.writestr("NodeFlowPC/ui/index.html", "<html>NodeFlowPC</html>")
             safe_extract_zip(good_zip, root / "out_good")
             self.assertTrue((root / "out_good" / "NodeFlowPC" / "NodeFlowPC.exe").is_file())
+
+    def test_settings_languages_themes_and_empty_socket_lifecycle(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+
+            # Verify all 5 languages and invalid fallback
+            self.assertEqual(store.get_settings()["language"], "ru")
+            for lang in ("en", "ru", "zh-CN", "zh-TW", "fa"):
+                pub = store.update_settings({"language": lang})
+                self.assertEqual(pub["language"], lang)
+            pub_bad = store.update_settings({"language": "xx-INVALID"})
+            self.assertEqual(pub_bad["language"], "fa")
+
+            # Verify all 4 themes and invalid fallback
+            for theme in ("neon", "light", "dark", "system"):
+                pub = store.update_settings({"theme": theme})
+                self.assertEqual(pub["theme"], theme)
+            pub_bad_t = store.update_settings({"theme": "rainbow"})
+            self.assertEqual(pub_bad_t["theme"], "system")
+
+            # Create an empty port socket (profile_id=None) -> allowed, enabled=False
+            empty_slot = store.add_port(21000, label="Empty Slot", profile_id=None, enabled=True)
+            self.assertEqual(empty_slot["port"], 21000)
+            self.assertIsNone(empty_slot["profile_id"])
+            self.assertFalse(empty_slot["enabled"])
+
+            # Add a server profile, bind to socket, then clear back to Empty (profile_id=None)
+            p = parse_proxy_link(
+                "vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443?security=reality&pbk=PBK1&sid=1111&sni=dl.google.com#🇺🇸%20USA"
+            )
+            added = store.add_manual_profiles([p], auto_assign=False, create_slots=False)
+            pid = added[0]["id"]
+            bound = store.update_port(empty_slot["id"], profile_id=pid, enabled=True)
+            self.assertEqual(bound["profile_id"], pid)
+            self.assertTrue(bound["enabled"])
+            store.set_port_check(empty_slot["id"], {"ok": True, "ip": "203.0.113.1", "ping_ms": 42})
+
+            cleared = store.update_port(empty_slot["id"], profile_id=None)
+            self.assertIsNone(cleared["profile_id"])
+            self.assertFalse(cleared["enabled"])
+            self.assertIsNone(cleared["last_check"])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,6 +8,7 @@
   <link rel="icon" type="image/png" href="/nodeflow.png" />
   <script src="/vendor/vue.global.prod.js"></script>
   <script src="/flags.js"></script>
+  <script src="/i18n.js"></script>
   <style>
     /* ============================================================
        THEME 1 (DEFAULT): ACID-NEON CYBERPUNK
@@ -23,6 +24,11 @@
       --bg-hover: #14162c;
       --bg-input: #060711;
       --bg-log: #04040a;
+      --bg-dock-head: #080814;
+      --bg-th: rgba(5, 5, 16, 0.72);
+      --bg-pop: #080915;
+      --bg-statusbar: #060610;
+      --bg-modal-foot: rgba(5, 5, 14, 0.55);
       --border: rgba(0, 245, 255, 0.28);
       --border-soft: rgba(0, 245, 255, 0.14);
       --card-shadow: 0 0 18px rgba(0, 245, 255, 0.08), 0 8px 28px rgba(0, 0, 0, 0.55);
@@ -35,6 +41,7 @@
       --green-glow: 0 0 12px rgba(57, 255, 20, 0.55);
       --amber: #ffe600;
       --red: #ff0055;
+      --danger-text: #ff80ab;
       --radius: 10px;
       --dock-top-grad: linear-gradient(90deg, #39ff14 0%, #00f5ff 50%, #ff00aa 100%);
       --btn-primary-bg: linear-gradient(135deg, #00b8ff 0%, #b026ff 100%);
@@ -42,37 +49,110 @@
       --btn-success-bg: linear-gradient(135deg, #16a34a 0%, #22c55e 100%);
       --btn-success-border: #39ff14;
       --scroll-thumb: linear-gradient(180deg, #00f5ff, #b026ff);
+      --switch-off-bg: #2b3152;
+      --switch-knob-on: #041304;
+      --tok-time: #7c6cff;
+      --tok-info: #00f5ff;
+      --tok-warn: #ffe600;
+      --tok-err: #ff006e;
+      --tok-host: #e8ffff;
+      --tok-port: #ff2bd6;
+      --tok-ok: #39ff14;
+      --tok-muted: #8c96b8;
     }
 
     /* ============================================================
-       THEME 2: CALM DARK
+       THEME 2: CLASSIC DARK (REFINED NAVY-SLATE, NO NEON GLOW)
        ============================================================ */
     body[data-theme="dark"] {
-      --bg: #0f172a;
-      --bg-grad: #0f172a;
-      --bg-bar: #0b1220;
-      --bg-elev: #1e293b;
-      --bg-hover: #26354d;
-      --bg-input: #0f172a;
-      --bg-log: #070b14;
-      --border: #334155;
-      --border-soft: rgba(51, 65, 85, 0.65);
-      --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+      --bg: #0b1120;
+      --bg-grad: #0b1120;
+      --bg-bar: #0f172a;
+      --bg-elev: #111827;
+      --bg-hover: #1e293b;
+      --bg-input: #0b1120;
+      --bg-log: #070c17;
+      --bg-dock-head: #0f172a;
+      --bg-th: #0f172a;
+      --bg-pop: #111827;
+      --bg-statusbar: #090f1d;
+      --bg-modal-foot: #0d1424;
+      --border: #1e293b;
+      --border-soft: rgba(30, 41, 59, 0.85);
+      --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
-      --magenta: #e879f9;
+      --magenta: #c084fc;
       --violet: #818cf8;
       --green: #22c55e;
-      --green-glow: 0 0 8px rgba(34, 197, 94, 0.45);
+      --green-glow: 0 0 6px rgba(34, 197, 94, 0.35);
       --amber: #f59e0b;
       --red: #ef4444;
+      --danger-text: #fca5a5;
       --dock-top-grad: linear-gradient(90deg, #38bdf8 0%, #6366f1 100%);
       --btn-primary-bg: #0284c7;
       --btn-primary-border: #0ea5e9;
       --btn-success-bg: #15803d;
       --btn-success-border: #22c55e;
-      --scroll-thumb: #475569;
+      --scroll-thumb: #334155;
+      --switch-off-bg: #334155;
+      --switch-knob-on: #ffffff;
+      --tok-time: #818cf8;
+      --tok-info: #38bdf8;
+      --tok-warn: #fbbf24;
+      --tok-err: #f87171;
+      --tok-host: #e2e8f0;
+      --tok-port: #c084fc;
+      --tok-ok: #4ade80;
+      --tok-muted: #94a3b8;
+    }
+
+    /* ============================================================
+       THEME 3: CLASSIC LIGHT (CLEAN BLUE-WHITE HIGH CONTRAST)
+       ============================================================ */
+    body[data-theme="light"] {
+      --bg: #eef5ff;
+      --bg-grad: linear-gradient(180deg, #f8fbff 0%, #eef5ff 100%);
+      --bg-bar: #ffffff;
+      --bg-elev: #ffffff;
+      --bg-hover: #e6f0ff;
+      --bg-input: #f8fbff;
+      --bg-log: #f3f7fe;
+      --bg-dock-head: #f8fbff;
+      --bg-th: #f1f6fe;
+      --bg-pop: #ffffff;
+      --bg-statusbar: #f8fbff;
+      --bg-modal-foot: #f4f8ff;
+      --border: #cbdcf7;
+      --border-soft: #e0ebfc;
+      --card-shadow: 0 2px 10px rgba(37, 99, 235, 0.06), 0 1px 3px rgba(15, 23, 42, 0.05);
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --magenta: #7c3aed;
+      --violet: #4f46e5;
+      --green: #16a34a;
+      --green-glow: 0 0 0 2px rgba(22, 163, 74, 0.18);
+      --amber: #d97706;
+      --red: #dc2626;
+      --danger-text: #b91c1c;
+      --dock-top-grad: linear-gradient(90deg, #2563eb 0%, #0ea5e9 100%);
+      --btn-primary-bg: #2563eb;
+      --btn-primary-border: #1d4ed8;
+      --btn-success-bg: #16a34a;
+      --btn-success-border: #15803d;
+      --scroll-thumb: #94b4e8;
+      --switch-off-bg: #cbd5e1;
+      --switch-knob-on: #ffffff;
+      --tok-time: #4f46e5;
+      --tok-info: #1d4ed8;
+      --tok-warn: #b45309;
+      --tok-err: #be123c;
+      --tok-host: #0f172a;
+      --tok-port: #7c3aed;
+      --tok-ok: #15803d;
+      --tok-muted: #475569;
     }
 
     * { box-sizing: border-box; }
@@ -85,11 +165,11 @@
     }
     #app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 
-    /* Custom Neon Scrollbars */
+    /* Custom Scrollbars */
     ::-webkit-scrollbar { width: 7px; height: 7px; }
     ::-webkit-scrollbar-track { background: var(--bg-log); }
     ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { filter: brightness(1.2); }
+    ::-webkit-scrollbar-thumb:hover { filter: brightness(1.15); }
 
     /* Header */
     .topbar {
@@ -99,18 +179,22 @@
       box-shadow: 0 2px 16px rgba(0, 245, 255, 0.06);
       flex-shrink: 0;
     }
+    body[data-theme="dark"] .topbar,
+    body[data-theme="light"] .topbar { box-shadow: none; }
     .brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
     .brand-logo {
       width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
       filter: drop-shadow(0 0 8px rgba(0, 245, 255, 0.38));
     }
+    body[data-theme="light"] .brand-logo { filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.16)); }
+    body[data-theme="dark"] .brand-logo { filter: none; }
     .brand-title-wrap { display: flex; flex-direction: column; line-height: 1.05; }
     .brand-dot {
       width: 10px; height: 10px; border-radius: 50%;
       background: var(--muted); box-shadow: 0 0 0 3px rgba(148,163,184,.18);
     }
     .brand-dot.ok { background: var(--green); box-shadow: var(--green-glow); }
-    .brand-dot.err { background: var(--amber); box-shadow: 0 0 12px rgba(255, 230, 0, .65); }
+    .brand-dot.err { background: var(--amber); box-shadow: 0 0 10px rgba(245, 158, 11, .45); }
     .brand h1 {
       margin: 0; font-size: 16.5px; font-weight: 800; letter-spacing: .35px;
       background: linear-gradient(90deg, #39ff14 0%, #00f5ff 100%);
@@ -120,7 +204,8 @@
       font-size: 9px; font-weight: 700; letter-spacing: 1.6px;
       text-transform: uppercase; color: var(--muted); margin-top: 2px;
     }
-    body[data-theme="dark"] .brand h1 {
+    body[data-theme="dark"] .brand h1,
+    body[data-theme="light"] .brand h1 {
       background: none; -webkit-text-fill-color: var(--text);
     }
     .status-pill {
@@ -131,7 +216,20 @@
       background: rgba(57, 255, 20, 0.11); border-color: rgba(57, 255, 20, 0.6);
       color: var(--green); box-shadow: 0 0 10px rgba(57, 255, 20, 0.22);
     }
+    body[data-theme="light"] .status-pill.running {
+      background: #dcfce7; border-color: #86efac; color: #15803d; box-shadow: none;
+    }
+    body[data-theme="dark"] .status-pill.running {
+      background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.5); box-shadow: none;
+    }
     .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .top-lang-select {
+      width: auto !important; padding: 4px 7px !important; font-size: 11.5px !important;
+      font-weight: 700; border-radius: 8px !important; cursor: pointer;
+      background: var(--bg-elev) !important; color: var(--text) !important;
+      border: 1px solid var(--border) !important;
+    }
+    .top-theme-btn { padding: 4px 8px; font-size: 13px; line-height: 1.2; }
 
     /* Buttons */
     button {
@@ -146,30 +244,45 @@
       background: var(--bg-hover); border-color: var(--accent);
       box-shadow: 0 0 10px rgba(0, 245, 255, 0.22);
     }
+    body[data-theme="light"] button:hover:not(:disabled),
+    body[data-theme="dark"] button:hover:not(:disabled) { box-shadow: none; }
     button:disabled { opacity: .45; cursor: not-allowed; }
     button.primary {
       background: var(--btn-primary-bg); border-color: var(--btn-primary-border); color: #fff;
       box-shadow: 0 0 12px rgba(176, 38, 255, 0.3);
     }
-    button.primary:hover:not(:disabled) {
-      filter: brightness(1.12); box-shadow: 0 0 16px rgba(0, 245, 255, 0.45);
-    }
+    body[data-theme="light"] button.primary,
+    body[data-theme="dark"] button.primary { box-shadow: none; }
+    button.primary:hover:not(:disabled) { filter: brightness(1.08); }
     button.success {
       background: var(--btn-success-bg); border-color: var(--btn-success-border); color: #fff;
       box-shadow: 0 0 12px rgba(57, 255, 20, 0.32);
     }
+    body[data-theme="light"] button.success,
+    body[data-theme="dark"] button.success { box-shadow: none; }
     button.danger {
-      background: rgba(255, 0, 85, 0.14); border-color: rgba(255, 0, 85, 0.55); color: #ff80ab;
+      background: rgba(255, 0, 85, 0.14); border-color: rgba(255, 0, 85, 0.55); color: var(--danger-text);
     }
     button.danger:hover:not(:disabled) {
       background: rgba(255, 0, 85, 0.28); border-color: var(--red);
-      box-shadow: 0 0 12px rgba(255, 0, 85, 0.35);
+    }
+    body[data-theme="light"] button.danger {
+      background: #fef2f2; border-color: #fca5a5; color: #b91c1c;
+    }
+    body[data-theme="light"] button.danger:hover:not(:disabled) {
+      background: #fee2e2; border-color: #ef4444;
     }
     button.active-toggle {
       background: rgba(57, 255, 20, 0.14); border-color: rgba(57, 255, 20, 0.65); color: var(--green);
     }
+    body[data-theme="light"] button.active-toggle {
+      background: #dcfce7; border-color: #86efac; color: #15803d;
+    }
     button.warn-toggle {
       background: rgba(255, 230, 0, 0.14); border-color: rgba(255, 230, 0, 0.65); color: var(--amber);
+    }
+    body[data-theme="light"] button.warn-toggle {
+      background: #fef3c7; border-color: #fcd34d; color: #b45309;
     }
     button.sm { padding: 3px 8px; font-size: 11.5px; border-radius: 6px; }
     button.icon-btn { padding: 4px 7px; background: transparent; border-color: transparent; }
@@ -179,11 +292,11 @@
     .tabs {
       display: flex; gap: 4px; padding: 6px 14px 0;
       background: var(--bg-bar); border-bottom: 1px solid var(--border-soft);
-      flex-shrink: 0;
+      flex-shrink: 0; overflow-x: auto;
     }
     .tab {
       padding: 7px 13px; font-size: 12.5px; font-weight: 600;
-      color: var(--muted); cursor: pointer;
+      color: var(--muted); cursor: pointer; white-space: nowrap;
       border-bottom: 2px solid transparent; margin-bottom: -1px;
       transition: color .15s, border-color .15s, text-shadow .15s;
     }
@@ -192,10 +305,18 @@
       color: var(--accent); border-bottom-color: var(--accent);
       text-shadow: 0 0 8px rgba(0, 245, 255, 0.45);
     }
+    body[data-theme="light"] .tab.active,
+    body[data-theme="dark"] .tab.active { text-shadow: none; }
     .tab .badge {
-      margin-left: 6px; font-size: 10.5px; padding: 1px 6px;
+      margin-inline-start: 6px; font-size: 10.5px; padding: 1px 6px;
       border-radius: 999px; background: rgba(176, 38, 255, 0.22);
       border: 1px solid rgba(176, 38, 255, 0.35); color: #e9d5ff;
+    }
+    body[data-theme="light"] .tab .badge {
+      background: #e0ecff; border-color: #bfdbfe; color: #1d4ed8;
+    }
+    body[data-theme="dark"] .tab .badge {
+      background: #1e293b; border-color: #334155; color: #cbd5e1;
     }
 
     /* Main content */
@@ -207,7 +328,10 @@
     .error-banner {
       margin-bottom: 10px; padding: 9px 13px; border-radius: var(--radius);
       background: rgba(255, 0, 85, 0.14); border: 1px solid rgba(255, 0, 85, 0.55);
-      color: #ff99bb; font-size: 12.5px; box-shadow: 0 0 12px rgba(255, 0, 85, 0.18);
+      color: var(--danger-text); font-size: 12.5px;
+    }
+    body[data-theme="light"] .error-banner {
+      background: #fef2f2; border-color: #fca5a5; color: #991b1b;
     }
     .card {
       background: var(--bg-elev); border: 1px solid var(--border);
@@ -223,17 +347,21 @@
       text-align: left; font-size: 11px; font-weight: 700;
       text-transform: uppercase; letter-spacing: .5px;
       color: var(--accent); padding: 9px 9px; white-space: nowrap;
-      background: rgba(5, 5, 16, 0.72); border-bottom: 1px solid var(--border);
+      background: var(--bg-th); border-bottom: 1px solid var(--border);
     }
-    body[data-theme="dark"] th { color: var(--muted); background: rgba(15, 23, 42, 0.55); }
+    body[data-theme="dark"] th,
+    body[data-theme="light"] th { color: var(--muted); }
     td {
       padding: 8.5px 9px; border-bottom: 1px solid var(--border-soft);
       vertical-align: middle;
     }
+    td.actions-cell { text-align: right; white-space: nowrap; }
     tr:last-child td { border-bottom: none; }
     tbody tr { transition: background .12s, opacity .12s; }
     tbody tr:hover { background: rgba(0, 245, 255, 0.06); }
-    tbody tr.disabled-row { opacity: .58; }
+    body[data-theme="light"] tbody tr:hover { background: #f3f8ff; }
+    body[data-theme="dark"] tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
+    tbody tr.disabled-row { opacity: .62; }
     tbody tr.dragging-row { opacity: .45; }
     tbody tr.drop-before td { box-shadow: inset 0 2px 0 0 var(--accent); }
     tbody tr.drop-after td { box-shadow: inset 0 -2px 0 0 var(--accent); }
@@ -241,18 +369,25 @@
     /* Lead cell: drag handle + switch + SVG flag */
     .lead-cell { display: inline-flex; align-items: center; gap: 8px; }
     .drag-handle {
-      color: #6b76a8; font-size: 14px; line-height: 1; letter-spacing: -1px;
-      cursor: grab; padding: 3px 2px; border-radius: 4px;
-      transition: color .15s, background .15s;
+      color: var(--muted); font-size: 14px; line-height: 1; letter-spacing: -1px;
+      cursor: grab; padding: 3px 2px; border-radius: 4px; opacity: .7;
+      transition: color .15s, background .15s, opacity .15s;
     }
-    .drag-handle:hover { color: var(--accent); background: rgba(0, 245, 255, 0.12); }
+    .drag-handle:hover { color: var(--accent); opacity: 1; background: rgba(0, 245, 255, 0.12); }
     .drag-handle:active { cursor: grabbing; }
     .flag-box {
       width: 34px; height: 24px; border-radius: 5px; overflow: hidden;
       border: 1px solid rgba(255,255,255,.22);
-      box-shadow: 0 2px 8px rgba(0,0,0,.45);
+      box-shadow: 0 2px 8px rgba(0,0,0,.35);
       display: inline-flex; align-items: center; justify-content: center;
       flex-shrink: 0; background: #13162b;
+    }
+    body[data-theme="light"] .flag-box {
+      border-color: #cbd5e1; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); background: #f1f5f9;
+    }
+    .flag-box.empty-socket-flag {
+      background: transparent; border-style: dashed; border-color: var(--border);
+      color: var(--muted); box-shadow: none;
     }
     .flag-mini {
       width: 22px; height: 15px; border-radius: 3px; overflow: hidden;
@@ -260,55 +395,72 @@
       display: inline-flex; align-items: center; justify-content: center;
       flex-shrink: 0;
     }
+    body[data-theme="light"] .flag-mini { border-color: #cbd5e1; }
     .flag-mini svg { width: 22px; height: 15px; display: block; }
+    .empty-socket-badge {
+      width: 22px; height: 15px; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 13px; flex-shrink: 0;
+    }
 
     /* Switch */
     .switch { position: relative; display: inline-block; width: 38px; height: 21px; }
     .switch input { opacity: 0; width: 0; height: 0; }
     .slider {
       position: absolute; cursor: pointer; inset: 0;
-      background: #2b3152; border-radius: 999px; transition: .18s;
+      background: var(--switch-off-bg); border-radius: 999px; transition: .18s;
       border: 1px solid rgba(255,255,255,0.1);
     }
+    body[data-theme="light"] .slider { border-color: #cbd5e1; }
     .slider::before {
       content: ""; position: absolute; height: 15px; width: 15px;
-      left: 2px; bottom: 2px; background: #e2e8f0; border-radius: 50%; transition: .18s;
+      left: 2px; bottom: 2px; background: #f8fafc; border-radius: 50%; transition: .18s;
     }
     input:checked + .slider {
       background: var(--green); border-color: var(--green);
       box-shadow: var(--green-glow);
     }
-    input:checked + .slider::before { transform: translateX(17px); background: #041304; }
-    body[data-theme="dark"] input:checked + .slider::before { background: #fff; }
+    input:checked + .slider::before { transform: translateX(17px); background: var(--switch-knob-on); }
 
-    /* Port socket cell & Custom Neon Server Selector */
+    /* Port socket cell & Custom Server Selector */
     .slot-label { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
     .srv-picker-btn {
-      width: 100%; max-width: 280px; justify-content: space-between;
+      width: 100%; max-width: 285px; justify-content: space-between;
       padding: 6px 10px; border-radius: 8px;
       background: rgba(6, 7, 18, 0.9);
       border: 1px solid rgba(176, 38, 255, 0.45);
       color: var(--text); font-size: 12.5px; font-weight: 600;
       box-shadow: 0 0 10px rgba(176, 38, 255, 0.14);
     }
+    .srv-picker-btn.is-empty { border-style: dashed; color: var(--muted); }
+    body[data-theme="dark"] .srv-picker-btn {
+      background: #0f172a; border-color: #334155; box-shadow: none;
+    }
+    body[data-theme="light"] .srv-picker-btn {
+      background: #f8fbff; border-color: #bfdbfe; color: #0f172a; box-shadow: none;
+    }
+    body[data-theme="light"] .srv-picker-btn.is-empty { color: #64748b; }
     .srv-picker-btn:hover {
-      border-color: var(--accent); background: #12142b;
-      box-shadow: 0 0 14px rgba(0, 245, 255, 0.28);
+      border-color: var(--accent); background: var(--bg-hover);
     }
     .srv-picker-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
     .srv-picker-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .srv-picker-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .srv-caret { color: var(--accent); font-size: 10px; }
 
-    /* Floating Neon Dropdown Popover */
+    /* Floating Dropdown Popover */
     .srv-dropdown {
-      position: fixed; z-index: 9999; width: 295px; max-height: 330px;
+      position: fixed; z-index: 9999; width: 300px; max-height: 350px;
       display: flex; flex-direction: column;
-      background: #080915; border: 1px solid var(--accent);
+      background: var(--bg-pop); border: 1px solid var(--accent);
       border-radius: 11px; padding: 6px;
-      box-shadow: 0 0 26px rgba(0, 245, 255, 0.28), 0 16px 40px rgba(0,0,0,.72);
+      box-shadow: 0 0 26px rgba(0, 245, 255, 0.28), 0 16px 40px rgba(0,0,0,.65);
     }
-    body[data-theme="dark"] .srv-dropdown { background: #0f172a; }
+    body[data-theme="light"] .srv-dropdown {
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+    }
+    body[data-theme="dark"] .srv-dropdown {
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
     .srv-dd-search {
       margin-bottom: 6px; padding: 6px 8px !important; font-size: 12px !important;
       border-radius: 7px !important;
@@ -324,23 +476,36 @@
       background: rgba(57, 255, 20, 0.12);
       border: 1px solid rgba(57, 255, 20, 0.4);
     }
+    body[data-theme="light"] .srv-dd-item.selected {
+      background: #dcfce7; border-color: #86efac; color: #166534;
+    }
+    .srv-dd-item.srv-dd-empty { color: var(--muted); }
     .srv-dd-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
     .srv-dd-title { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .srv-dd-right { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .srv-dd-check { color: var(--green); font-weight: 800; font-size: 13px; }
 
     /* Profile cells */
-    .prof-title { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 7px; }
+    .prof-title { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
     .prof-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; display: flex; gap: 8px; align-items: center; }
     .proto-tag {
       font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
       background: rgba(176, 38, 255, 0.22); border: 1px solid rgba(176, 38, 255, 0.48);
       color: #e9d5ff; text-transform: uppercase;
     }
+    body[data-theme="light"] .proto-tag {
+      background: #ede9fe; border-color: #c4b5fd; color: #5b21b6;
+    }
     .src-tag {
       font-size: 10.5px; padding: 1px 6px; border-radius: 4px;
       background: rgba(0, 245, 255, 0.1); border: 1px solid rgba(0, 245, 255, 0.25);
       color: #a5f3fc;
+    }
+    body[data-theme="light"] .src-tag {
+      background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8;
+    }
+    body[data-theme="dark"] .src-tag {
+      background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.3); color: #7dd3fc;
     }
     .port-wrap { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .port-chip {
@@ -348,31 +513,43 @@
       padding: 4px 9px; border-radius: 7px; cursor: pointer;
       background: rgba(0, 245, 255, 0.11); border: 1px solid rgba(0, 245, 255, 0.45);
       color: var(--accent); transition: background .15s, box-shadow .15s;
+      direction: ltr; unicode-bidi: isolate;
     }
-    .port-chip:hover {
-      background: rgba(0, 245, 255, 0.22); box-shadow: 0 0 12px rgba(0, 245, 255, 0.35);
+    body[data-theme="light"] .port-chip {
+      background: #eff6ff; border-color: #93c5fd; color: #1d4ed8;
     }
+    body[data-theme="light"] .port-chip:hover { background: #dbeafe; box-shadow: none; }
+    .port-chip:hover { background: rgba(0, 245, 255, 0.22); }
     .port-chip.mini { font-size: 11.5px; padding: 2px 7px; }
     .port-chip.off { opacity: .55; border-style: dashed; }
 
     /* Health status */
-    .health { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
+    .health { display: flex; align-items: center; gap: 7px; font-size: 12.5px; flex-wrap: wrap; }
     .h-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-    .h-dot.up { background: var(--green); box-shadow: 0 0 8px rgba(57, 255, 20, 0.65); }
-    .h-dot.down { background: var(--red); box-shadow: 0 0 8px rgba(255, 0, 85, 0.7); }
-    .h-dot.idle { background: #64748b; }
+    .h-dot.up { background: var(--green); box-shadow: var(--green-glow); }
+    .h-dot.down { background: var(--red); }
+    .h-dot.idle { background: #94a3b8; }
     .ping-pill {
       font-family: Consolas, monospace; font-size: 11px; font-weight: 700;
-      padding: 1px 6px; border-radius: 5px;
+      padding: 1px 6px; border-radius: 5px; direction: ltr; unicode-bidi: isolate;
       background: rgba(57, 255, 20, 0.14); border: 1px solid rgba(57, 255, 20, 0.45); color: var(--green);
+    }
+    body[data-theme="light"] .ping-pill {
+      background: #dcfce7; border-color: #86efac; color: #15803d;
     }
     .ping-pill.med {
       background: rgba(255, 230, 0, 0.14); border-color: rgba(255, 230, 0, 0.5); color: var(--amber);
     }
-    .ping-pill.bad {
-      background: rgba(255, 0, 85, 0.16); border-color: rgba(255, 0, 85, 0.55); color: #ff4d88;
+    body[data-theme="light"] .ping-pill.med {
+      background: #fef3c7; border-color: #fcd34d; color: #b45309;
     }
-    .mono { font-family: Consolas, "Cascadia Code", monospace; user-select: text; }
+    .ping-pill.bad {
+      background: rgba(255, 0, 85, 0.16); border-color: rgba(255, 0, 85, 0.55); color: var(--danger-text);
+    }
+    body[data-theme="light"] .ping-pill.bad {
+      background: #fee2e2; border-color: #fca5a5; color: #b91c1c;
+    }
+    .mono { font-family: Consolas, "Cascadia Code", monospace; user-select: text; direction: ltr; unicode-bidi: isolate; }
 
     /* ============================================================
        DOCKED LIVE LOGS PANEL (THRONE STYLE)
@@ -384,27 +561,25 @@
     .log-resizer {
       height: 4px; cursor: ns-resize; flex-shrink: 0;
       background: var(--dock-top-grad);
-      box-shadow: 0 0 12px rgba(0, 245, 255, 0.35);
       opacity: .92; transition: opacity .15s;
     }
-    .log-resizer:hover { opacity: 1; filter: brightness(1.2); }
+    .log-resizer:hover { opacity: 1; filter: brightness(1.15); }
     .log-dock-head {
       display: flex; align-items: center; justify-content: space-between;
       gap: 8px; flex-wrap: wrap; padding: 6px 12px;
-      background: #080814; border-bottom: 1px solid var(--border-soft);
+      background: var(--bg-dock-head); border-bottom: 1px solid var(--border-soft);
       flex-shrink: 0;
     }
-    body[data-theme="dark"] .log-dock-head { background: #0d1526; }
     .log-dock-title {
       display: inline-flex; align-items: center; gap: 7px;
       font-size: 12px; font-weight: 800; letter-spacing: .5px; color: var(--accent);
     }
     .live-dot {
       width: 8px; height: 8px; border-radius: 50%;
-      background: var(--green); box-shadow: 0 0 10px var(--green);
+      background: var(--green); box-shadow: var(--green-glow);
       animation: pulseLive 1.4s ease-in-out infinite;
     }
-    .live-dot.paused { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: none; }
+    .live-dot.paused { background: var(--amber); box-shadow: none; animation: none; }
     .live-dot.off { background: #64748b; box-shadow: none; animation: none; }
     @keyframes pulseLive {
       0%, 100% { opacity: 1; transform: scale(1); }
@@ -421,36 +596,35 @@
     .log-stream {
       flex: 1; min-height: 0; overflow-y: auto; padding: 7px 12px;
       font-family: Consolas, "Cascadia Code", monospace; font-size: 11.8px; line-height: 1.5;
-      background: var(--bg-log); user-select: text;
+      background: var(--bg-log); user-select: text; direction: ltr; text-align: left;
     }
     .log-stream.full-tab {
       height: calc(100vh - 210px); border: 1px solid var(--border); border-radius: var(--radius);
     }
     .log-row { white-space: pre-wrap; word-break: break-all; padding: 1px 0; }
-    .log-row:hover { background: rgba(0, 245, 255, 0.05); }
-    .tok-time { color: #7c6cff; }
-    .tok-info { color: #00f5ff; text-shadow: 0 0 6px rgba(0, 245, 255, 0.55); font-weight: 700; }
-    .tok-warn { color: #ffe600; text-shadow: 0 0 6px rgba(255, 230, 0, 0.45); font-weight: 700; }
-    .tok-err { color: #ff006e; text-shadow: 0 0 7px rgba(255, 0, 110, 0.65); font-weight: 700; }
+    .log-row:hover { background: rgba(37, 99, 235, 0.06); }
+    .tok-time { color: var(--tok-time); }
+    .tok-info { color: var(--tok-info); font-weight: 700; }
+    .tok-warn { color: var(--tok-warn); font-weight: 700; }
+    .tok-err { color: var(--tok-err); font-weight: 700; }
     .tok-route { font-weight: 700; }
-    .tok-host { color: #e8ffff; font-weight: 600; }
-    .tok-port { color: #ff2bd6; font-weight: 700; }
-    .tok-ok { color: #39ff14; font-weight: 600; }
-    .tok-muted { color: #8c96b8; }
+    .tok-host { color: var(--tok-host); font-weight: 600; }
+    .tok-port { color: var(--tok-port); font-weight: 700; }
+    .tok-ok { color: var(--tok-ok); font-weight: 600; }
+    .tok-muted { color: var(--tok-muted); }
 
-    /* Bottom Status Bar (Throne style + Version/Update block) */
+    /* Bottom Status Bar */
     .statusbar {
       display: flex; align-items: center; justify-content: space-between;
       gap: 12px; padding: 5px 14px; font-size: 11.5px;
-      background: #060610; border-top: 1px solid var(--border-soft);
+      background: var(--bg-statusbar); border-top: 1px solid var(--border-soft);
       color: var(--muted); flex-shrink: 0;
     }
-    body[data-theme="dark"] .statusbar { background: #09101d; }
-    .sb-ports { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .sb-ports { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; direction: ltr; }
     .sb-port-item { display: inline-flex; align-items: center; gap: 5px; font-family: Consolas, monospace; }
     .sb-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
     .sb-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-    .sb-engine { font-family: Consolas, monospace; color: var(--accent); font-weight: 600; white-space: nowrap; }
+    .sb-engine { font-family: Consolas, monospace; color: var(--accent); font-weight: 600; white-space: nowrap; direction: ltr; }
     .sb-divider { width: 1px; height: 22px; background: var(--border-soft); flex-shrink: 0; }
     .sb-meta {
       display: flex; flex-direction: column; align-items: flex-end;
@@ -462,14 +636,22 @@
       color: var(--accent); font-weight: 600; cursor: pointer;
       transition: text-shadow .15s, filter .15s;
     }
-    .sb-update-link:hover {
-      text-decoration: underline; text-shadow: 0 0 8px rgba(0, 245, 255, 0.55);
+    .sb-update-link:hover { text-decoration: underline; }
+    .sb-update-link.has-update { color: var(--green); font-weight: 700; }
+    .sb-platform { font-size: 10.5px; color: var(--muted); opacity: .88; direction: ltr; }
+
+    /* Theme pills in Settings */
+    .theme-pills {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
     }
-    .sb-update-link.has-update {
-      color: var(--green); font-weight: 700;
-      text-shadow: 0 0 9px rgba(57, 255, 20, 0.5);
+    .theme-pill {
+      justify-content: center; padding: 7px 10px; font-size: 12px; font-weight: 600;
+      border-radius: 8px; border: 1px solid var(--border); background: var(--bg-input);
     }
-    .sb-platform { font-size: 10.5px; color: var(--muted); opacity: .88; }
+    .theme-pill.active {
+      border-color: var(--accent); background: var(--bg-hover); color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
 
     /* Updater Modal & Settings section */
     .settings-divider { height: 1px; background: var(--border-soft); margin: 16px 0 14px; }
@@ -481,24 +663,26 @@
     .update-kv .v { color: var(--text); font-weight: 600; word-break: break-all; }
     .update-box {
       padding: 10px 12px; border-radius: 8px; font-size: 12.5px; margin-bottom: 12px;
-      border: 1px solid var(--border); background: rgba(0, 245, 255, 0.06); color: var(--text);
+      border: 1px solid var(--border); background: rgba(37, 99, 235, 0.06); color: var(--text);
     }
     .update-box.ok {
-      border-color: rgba(57, 255, 20, 0.5); background: rgba(57, 255, 20, 0.08); color: #dcfce7;
+      border-color: rgba(34, 197, 94, 0.5); background: rgba(34, 197, 94, 0.1);
     }
+    body[data-theme="light"] .update-box.ok { background: #dcfce7; border-color: #86efac; color: #166534; }
     .update-box.avail {
-      border-color: rgba(57, 255, 20, 0.72); background: rgba(57, 255, 20, 0.12);
-      box-shadow: 0 0 14px rgba(57, 255, 20, 0.14);
+      border-color: var(--green); background: rgba(57, 255, 20, 0.1);
     }
+    body[data-theme="light"] .update-box.avail { background: #ecfdf5; border-color: #34d399; }
     .update-box.err {
-      border-color: rgba(255, 0, 85, 0.55); background: rgba(255, 0, 85, 0.12); color: #ff99bb;
+      border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.12); color: var(--danger-text);
     }
+    body[data-theme="light"] .update-box.err { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
     .changelog-box {
       max-height: 180px; overflow-y: auto; padding: 10px 12px; margin-bottom: 10px;
       border-radius: 8px; border: 1px solid var(--border-soft); background: var(--bg-log);
       font-family: Consolas, "Cascadia Code", monospace; font-size: 11.8px;
       line-height: 1.5; white-space: pre-wrap; word-break: break-word; user-select: text;
-      color: var(--text);
+      color: var(--text); direction: ltr; text-align: left;
     }
     .btn-link {
       font-family: inherit; font-size: 12px; font-weight: 600; text-decoration: none;
@@ -506,34 +690,30 @@
       background: var(--bg-elev); color: var(--accent);
       padding: 5px 10px; cursor: pointer; white-space: nowrap;
       display: inline-flex; align-items: center; gap: 5px;
-      transition: background .15s, border-color .15s, box-shadow .15s;
     }
-    .btn-link:hover {
-      background: var(--bg-hover); border-color: var(--accent);
-      box-shadow: 0 0 10px rgba(0, 245, 255, 0.22);
-    }
+    .btn-link:hover { background: var(--bg-hover); border-color: var(--accent); }
 
     /* Context menu */
     .ctx-backdrop { position: fixed; inset: 0; z-index: 9998; background: transparent; }
     .ctx-menu {
       position: fixed; z-index: 9999; min-width: 242px;
-      background: #080915; border: 1px solid var(--accent);
+      background: var(--bg-pop); border: 1px solid var(--accent);
       border-radius: 10px; padding: 5px;
-      box-shadow: 0 0 22px rgba(0, 245, 255, 0.25), 0 14px 36px rgba(0,0,0,.65);
+      box-shadow: 0 12px 32px rgba(0,0,0,.45);
     }
-    body[data-theme="dark"] .ctx-menu { background: #0f172a; }
+    body[data-theme="light"] .ctx-menu { box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16); }
     .ctx-item {
       padding: 7px 10px; border-radius: 6px; cursor: pointer;
       display: flex; align-items: center; gap: 8px; font-size: 12.5px;
       color: var(--text);
     }
     .ctx-item:hover { background: var(--bg-hover); color: var(--accent); }
-    .ctx-item.danger { color: #ff7aa8; }
-    .ctx-item.danger:hover { background: rgba(255, 0, 85, 0.22); color: #ffb3cc; }
+    .ctx-item.danger { color: var(--danger-text); }
+    .ctx-item.danger:hover { background: rgba(239, 68, 68, 0.16); }
     .ctx-sep { height: 1px; background: var(--border-soft); margin: 4px 6px; }
 
     /* Forms & settings */
-    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
     .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
     input[type="text"], input[type="password"], input[type="number"], select, textarea {
@@ -541,23 +721,21 @@
       border: 1px solid var(--border); border-radius: 8px;
       padding: 8px 10px; font-family: inherit; font-size: 13px; outline: none;
     }
-    input:focus, select:focus, textarea:focus {
-      border-color: var(--accent); box-shadow: 0 0 8px rgba(0, 245, 255, 0.22);
-    }
-    textarea { min-height: 130px; resize: vertical; font-family: Consolas, monospace; font-size: 12px; }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 130px; resize: vertical; font-family: Consolas, monospace; font-size: 12px; direction: ltr; }
     .check-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer; }
     .check-row input { width: 16px; height: 16px; accent-color: var(--accent); }
 
     /* Modals */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 5000;
-      background: rgba(2, 4, 14, 0.78); backdrop-filter: blur(3px);
+      background: rgba(2, 6, 23, 0.65); backdrop-filter: blur(3px);
       display: flex; align-items: center; justify-content: center; padding: 16px;
     }
     .modal {
       width: 100%; max-width: 500px; background: var(--bg-elev);
       border: 1px solid var(--accent); border-radius: 12px;
-      box-shadow: 0 0 28px rgba(0, 245, 255, 0.22), 0 20px 50px rgba(0,0,0,.7);
+      box-shadow: 0 20px 50px rgba(0,0,0,.45);
       overflow: hidden;
     }
     .modal-head {
@@ -569,7 +747,7 @@
     .modal-foot {
       display: flex; justify-content: flex-end; gap: 8px;
       padding: 12px 16px; border-top: 1px solid var(--border-soft);
-      background: rgba(5, 5, 14, 0.55);
+      background: var(--bg-modal-foot);
     }
     .assign-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
     .assign-row {
@@ -581,19 +759,30 @@
 
     /* Toast */
     .toasts {
-      position: fixed; right: 16px; bottom: 38px; z-index: 10000;
+      position: fixed; right: 16px; bottom: 42px; z-index: 10000;
       display: flex; flex-direction: column; gap: 8px;
     }
     .toast {
       padding: 9px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
-      background: #080915; border: 1px solid var(--accent); color: var(--text);
-      box-shadow: 0 0 14px rgba(0, 245, 255, 0.25), 0 8px 24px rgba(0,0,0,.55);
+      background: var(--bg-pop); border: 1px solid var(--accent); color: var(--text);
+      box-shadow: 0 8px 24px rgba(0,0,0,.35);
     }
-    .toast.ok { border-color: var(--green); color: var(--green); box-shadow: 0 0 12px rgba(57,255,20,.25); }
-    .toast.err { border-color: var(--red); color: #ff80ab; box-shadow: 0 0 12px rgba(255,0,85,.3); }
+    body[data-theme="light"] .toast { box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14); }
+    .toast.ok { border-color: var(--green); color: var(--green); }
+    .toast.err { border-color: var(--red); color: var(--danger-text); }
 
     .empty { text-align: center; padding: 32px 20px; color: var(--muted); }
     .hint { font-size: 11.5px; color: var(--muted); }
+
+    /* ============================================================
+       RTL POLISH (PERSIAN / FARSI)
+       ============================================================ */
+    [dir="rtl"] th { text-align: right; }
+    [dir="rtl"] td.actions-cell { text-align: left; }
+    [dir="rtl"] .slider::before { right: 2px; left: auto; }
+    [dir="rtl"] input:checked + .slider::before { transform: translateX(-17px); }
+    [dir="rtl"] .sb-meta { align-items: flex-start; }
+    [dir="rtl"] .toasts { left: 16px; right: auto; }
   </style>
 </head>
 <body data-theme="neon">
@@ -608,70 +797,86 @@
       </div>
       <span class="brand-dot" :class="engineDotClass"></span>
       <span class="status-pill" :class="{ running: engine.running }">
-        {{ engine.running ? `Работает (${engine.engine_version || engine.engine_kind || 'Xray'}) · ${engine.active_ports.length} порт(а)` : 'Остановлен' }}
+        {{ engine.running
+            ? t('status_running', { engine: engine.engine_version || engine.engine_kind || 'Xray', count: engine.active_ports.length })
+            : t('status_stopped') }}
       </span>
     </div>
     <div class="actions">
       <button v-if="!engine.running" class="success" :disabled="busy.engine || enabledPortsCount === 0" @click="engineAction('start')">
-        ▶ Запустить
+        ▶ {{ t('btn_start') }}
       </button>
       <button v-else class="danger" :disabled="busy.engine" @click="engineAction('stop')">
-        ⏹ Стоп
+        ⏹ {{ t('btn_stop') }}
       </button>
       <button :disabled="busy.sync || subscriptions.length === 0" @click="syncSubs()">
-        🔄 {{ busy.sync ? 'Синхронизация...' : 'Обновить подписки' }}
+        🔄 {{ busy.sync ? t('btn_syncing') : t('btn_sync_subs') }}
       </button>
       <button :disabled="busy.check || !engine.running" @click="checkSlots()">
-        🌐 {{ busy.check ? 'Проверка...' : 'Проверить порты' }}
+        🌐 {{ busy.check ? t('btn_checking') : t('btn_check_ports') }}
       </button>
-      <button class="primary" @click="openSlotModal(null)">➕ Добавить порт</button>
-      <button @click="openAddModal">➕ Ссылки</button>
-      <button @click="tab = 'settings'">⚙ Настройки</button>
+      <button class="primary" @click="openSlotModal(null)">➕ {{ t('btn_add_port') }}</button>
+      <button @click="openAddModal">➕ {{ t('btn_add_links_short') }}</button>
+      <button @click="tab = 'settings'">⚙ {{ t('btn_settings') }}</button>
+      <select
+        class="top-lang-select"
+        :value="language"
+        :title="t('tooltip_lang')"
+        @change="setLanguage($event.target.value)"
+      >
+        <option v-for="l in supportedLanguages" :key="l.code" :value="l.code">🌐 {{ l.short }}</option>
+      </select>
+      <button
+        type="button"
+        class="top-theme-btn"
+        :title="themeCycleTooltip"
+        @click="cycleTheme()"
+      >{{ themeIcon }}</button>
     </div>
   </header>
 
-  <!-- TABS (STRICT ORDER: Порты -> Профили -> Подписки -> Логи -> Настройки) -->
+  <!-- TABS -->
   <nav class="tabs">
     <div class="tab" :class="{ active: tab === 'ports' }" @click="tab = 'ports'">
-      🔌 Порты <span class="badge">{{ ports.length }}</span>
+      🔌 {{ t('tab_ports') }} <span class="badge">{{ ports.length }}</span>
     </div>
     <div class="tab" :class="{ active: tab === 'profiles' }" @click="tab = 'profiles'">
-      Профили <span class="badge">{{ profiles.length }}</span>
+      {{ t('tab_profiles') }} <span class="badge">{{ profiles.length }}</span>
     </div>
     <div class="tab" :class="{ active: tab === 'subs' }" @click="tab = 'subs'">
-      Подписки (Gist / URL) <span class="badge">{{ subscriptions.length }}</span>
+      {{ t('tab_subs') }} <span class="badge">{{ subscriptions.length }}</span>
     </div>
     <div class="tab" :class="{ active: tab === 'logs' }" @click="tab = 'logs'">
-      Логи ядра <span class="badge">{{ logEntries.length }}</span>
+      {{ t('tab_logs') }} <span class="badge">{{ logEntries.length }}</span>
     </div>
     <div class="tab" :class="{ active: tab === 'settings' }" @click="tab = 'settings'">
-      Настройки
+      {{ t('tab_settings') }}
     </div>
   </nav>
 
   <!-- MAIN CONTENT -->
   <main class="content">
     <div v-if="engine.last_error" class="error-banner">
-      ⚠️ <b>Ошибка ядра:</b> {{ engine.last_error }}
+      ⚠️ <b>{{ t('core_error') }}</b> {{ engine.last_error }}
     </div>
 
     <!-- ============================================================
-         TAB 1 (DEFAULT): 🔌 ПОРТЫ (РОЗЕТКИ)
+         TAB 1 (DEFAULT): PORTS (SOCKETS)
          ============================================================ -->
     <section v-if="tab === 'ports'">
       <div class="card">
         <div v-if="ports.length === 0" class="empty">
-          Локальных портов пока нет. Нажмите <b>«➕ Добавить порт»</b>, чтобы создать розетку и подключить к ней любой сервер.
+          {{ t('ports_empty') }}
         </div>
         <div v-else class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th style="width: 118px;">Вкл / Флаг</th>
-                <th style="width: 196px;">Порт / Название</th>
-                <th>Сервер (1-клик)</th>
-                <th style="width: 222px;">Статус / Пинг / IP</th>
-                <th style="width: 110px; text-align: right;">Действия</th>
+                <th style="width: 122px;">{{ t('th_toggle_flag') }}</th>
+                <th style="width: 196px;">{{ t('th_port_label') }}</th>
+                <th>{{ t('th_server_pick') }}</th>
+                <th style="width: 222px;">{{ t('th_status_ping_ip') }}</th>
+                <th class="actions-cell" style="width: 112px;">{{ t('th_actions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -694,24 +899,40 @@
               >
                 <td>
                   <div class="lead-cell">
-                    <span class="drag-handle" title="Перетащите, чтобы изменить порядок портов">⋮⋮</span>
-                    <label class="switch" :title="s.enabled ? 'Выключить порт' : 'Включить порт'">
-                      <input type="checkbox" :checked="s.enabled" @change="toggleSlot(s)" />
+                    <span class="drag-handle" :title="t('drag_ports_tip')">⋮⋮</span>
+                    <label class="switch" :title="s.enabled ? t('switch_disable_port') : t('switch_enable_port')">
+                      <input type="checkbox" :checked="s.enabled" @change="toggleSlot(s, $event)" />
                       <span class="slider"></span>
                     </label>
-                    <span class="flag-box" :title="slotCountryCode(s) || 'Регион'" v-html="slotFlagSvg(s)"></span>
+                    <span
+                      v-if="s.profile_id"
+                      class="flag-box"
+                      :title="slotCountryCode(s) || t('region_label')"
+                      v-html="slotFlagSvg(s)"
+                    ></span>
+                    <span
+                      v-else
+                      class="flag-box empty-socket-flag"
+                      :title="t('picker_empty_option')"
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <circle cx="12" cy="12" r="8" stroke-dasharray="3 3" />
+                        <circle cx="9.5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+                        <circle cx="14.5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+                      </svg>
+                    </span>
                   </div>
                 </td>
                 <td>
                   <div class="port-wrap">
                     <span
                       class="port-chip"
-                      title="Клик — скопировать 127.0.0.1:PORT (ПКМ — меню)"
-                      @click="copyText(`127.0.0.1:${s.port}`, `Скопировано 127.0.0.1:${s.port}`)"
+                      :title="t('port_chip_tip')"
+                      @click="copyText(`127.0.0.1:${s.port}`, t('toast_copied_val', { val: `127.0.0.1:${s.port}` }))"
                     >
                       127.0.0.1:{{ s.port }}
                     </span>
-                    <button class="icon-btn sm" title="Изменить номер порта / подпись" @click="openSlotModal(s)">✎</button>
+                    <button class="icon-btn sm" :title="t('edit_port_tip')" @click="openSlotModal(s)">✎</button>
                   </div>
                   <div class="slot-label">{{ s.label }}</div>
                 </td>
@@ -719,21 +940,24 @@
                   <button
                     type="button"
                     class="srv-picker-btn"
-                    title="Выбрать VPN-сервер для этого порта в 1 клик"
+                    :class="{ 'is-empty': !s.profile_id }"
+                    :data-slot-picker="s.id"
+                    :title="t('pick_server_tip')"
                     @click.stop="openServerPicker($event, s)"
                   >
                     <span class="srv-picker-left">
-                      <span class="flag-mini" v-html="slotFlagSvg(s)"></span>
+                      <span v-if="s.profile_id" class="flag-mini" v-html="slotFlagSvg(s)"></span>
+                      <span v-else class="empty-socket-badge">⭕</span>
                       <span class="srv-picker-name">
-                        {{ s.profile_name ? stripEmoji(s.profile_name) : '— Выберите сервер —' }}
+                        {{ s.profile_name ? stripEmoji(s.profile_name) : t('picker_empty_short') }}
                       </span>
                     </span>
                     <span class="srv-picker-right">
                       <span
-                        v-if="slotServerPing(s) !== null"
+                        v-if="s.profile_id && slotServerPing(s) !== null"
                         class="ping-pill"
                         :class="pingClass(slotServerPing(s))"
-                      >{{ slotServerPing(s) }} мс</span>
+                      >{{ slotServerPing(s) }} {{ t('ms_unit') }}</span>
                       <span class="srv-caret">▼</span>
                     </span>
                   </button>
@@ -741,9 +965,9 @@
                 <td>
                   <div v-if="checkingSlotIds[s.id]" class="health">
                     <span class="h-dot idle"></span>
-                    <span class="hint">Проверка...</span>
+                    <span class="hint">{{ t('checking_short') }}</span>
                   </div>
-                  <div v-else-if="s.last_check && s.last_check.ok" class="health" :title="pingTooltip(s.last_check)">
+                  <div v-else-if="s.profile_id && s.last_check && s.last_check.ok" class="health" :title="pingTooltip(s.last_check)">
                     <span class="h-dot up"></span>
                     <span class="mono">{{ s.last_check.ip }}</span>
                     <span v-if="s.last_check.country_code" class="src-tag">{{ s.last_check.country_code }}</span>
@@ -752,70 +976,68 @@
                       class="ping-pill"
                       :class="pingClass(displayPing(s.last_check))"
                     >
-                      {{ displayPing(s.last_check) }} мс
+                      {{ displayPing(s.last_check) }} {{ t('ms_unit') }}
                     </span>
                   </div>
-                  <div v-else-if="s.last_check && !s.last_check.ok" class="health" :title="s.last_check.error">
+                  <div v-else-if="s.profile_id && s.last_check && !s.last_check.ok" class="health" :title="s.last_check.error">
                     <span class="h-dot down"></span>
-                    <span style="color:#ff80ab;">Недоступен</span>
+                    <span style="color: var(--danger-text);">{{ t('offline_label') }}</span>
                     <span class="hint">{{ s.last_check.checked_at }}</span>
                   </div>
                   <div v-else class="health">
                     <span class="h-dot idle"></span>
-                    <span class="hint">{{ s.enabled && engine.running ? 'Готов к проверке' : '—' }}</span>
+                    <span class="hint">{{ s.enabled && engine.running && s.profile_id ? t('ready_to_check') : '—' }}</span>
                   </div>
                 </td>
-                <td style="text-align: right; white-space: nowrap;">
+                <td class="actions-cell">
                   <button
                     class="icon-btn sm"
-                    title="Проверить IP и пинг"
-                    :disabled="!engine.running || !s.enabled || checkingSlotIds[s.id]"
+                    :title="t('act_check_ip_ping')"
+                    :disabled="!engine.running || !s.enabled || !s.profile_id || checkingSlotIds[s.id]"
                     @click="checkSlots(s.id)"
                   >🌐</button>
                   <button
                     class="icon-btn sm"
-                    title="Копировать http://127.0.0.1:PORT"
-                    @click="copyText(`http://127.0.0.1:${s.port}`, `Скопировано http://127.0.0.1:${s.port}`)"
+                    :title="t('act_copy_http')"
+                    @click="copyText(`http://127.0.0.1:${s.port}`, t('toast_copied_val', { val: `http://127.0.0.1:${s.port}` }))"
                   >📋</button>
-                  <button class="icon-btn sm" title="Редактировать порт / подпись" @click="openSlotModal(s)">✎</button>
-                  <button class="icon-btn sm" title="Удалить порт" @click="deleteSlot(s)">🗑</button>
+                  <button class="icon-btn sm" :title="t('act_edit_port')" @click="openSlotModal(s)">✎</button>
+                  <button class="icon-btn sm" :title="t('act_delete_port')" @click="deleteSlot(s)">🗑</button>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
-      <div class="hint" style="margin-top: 8px;">
-        💡 Выбирайте любую страну на любом порту в 1 клик (несколько портов могут смотреть на один сервер одновременно!). ПКМ по строке — копирование <code>http://</code> / <code>socks5://</code>.
-      </div>
+      <div class="hint" style="margin-top: 8px;">{{ t('ports_footer_hint') }}</div>
     </section>
 
     <!-- ============================================================
-         TAB 2: ПРОФИЛИ (КАТАЛОГ СЕРВЕРОВ)
+         TAB 2: PROFILES (SERVER CATALOG)
          ============================================================ -->
     <section v-if="tab === 'profiles'">
       <div class="section-bar">
-        <span class="hint">Каталог всех доступных VPN-серверов (ручные ссылки и подписки). Один сервер можно подключить к нескольким портам.</span>
+        <span class="hint">{{ t('profiles_hint') }}</span>
         <div style="display: flex; gap: 6px;">
           <button class="sm" :disabled="busy.pingAll || profiles.length === 0" @click="pingProfiles()">
-            📶 {{ busy.pingAll ? 'Замер TCP...' : 'Пинг всех серверов' }}
+            📶 {{ busy.pingAll ? t('btn_pinging_all') : t('btn_ping_all') }}
           </button>
-          <button class="sm primary" @click="openAddModal">➕ Добавить ссылки</button>
+          <button class="sm primary" @click="openAddModal">➕ {{ t('btn_add_links') }}</button>
         </div>
       </div>
       <div class="card">
         <div v-if="profiles.length === 0" class="empty">
-          Профилей пока нет. Нажмите <b>«➕ Добавить ссылки»</b> или добавьте Gist-подписку во вкладке <b>«Подписки»</b>.
+          {{ t('profiles_empty') }}
         </div>
         <div v-else class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th style="width: 78px;">Флаг</th>
-                <th>Профиль</th>
-                <th style="width: 196px;">Назначенные порты</th>
-                <th style="width: 185px;">TCP Пинг / IP</th>
-                <th style="width: 118px; text-align: right;">Действия</th>
+                <th style="width: 78px;">{{ t('th_flag') }}</th>
+                <th>{{ t('th_profile') }}</th>
+                <th style="width: 196px;">{{ t('th_bound_ports') }}</th>
+                <th style="width: 185px;">{{ t('th_tcp_ping_ip') }}</th>
+                <th class="actions-cell" style="width: 118px;">{{ t('th_actions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -837,15 +1059,15 @@
               >
                 <td>
                   <div class="lead-cell">
-                    <span class="drag-handle" title="Перетащите, чтобы изменить порядок">⋮⋮</span>
-                    <span class="flag-box" :title="countryCode(p) || 'Регион'" v-html="flagSvg(p)"></span>
+                    <span class="drag-handle" :title="t('drag_profiles_tip')">⋮⋮</span>
+                    <span class="flag-box" :title="countryCode(p) || t('region_label')" v-html="flagSvg(p)"></span>
                   </div>
                 </td>
                 <td>
                   <div class="prof-title">
                     <span>{{ displayName(p) }}</span>
                     <span class="proto-tag">{{ p.protocol }}</span>
-                    <span class="src-tag">{{ p.source_name }}</span>
+                    <span class="src-tag">{{ p.source_type === 'manual' ? t('source_manual') : p.source_name }}</span>
                   </div>
                   <div class="prof-sub">
                     <span class="mono">{{ p.server }}:{{ p.server_port }}</span>
@@ -859,17 +1081,17 @@
                       :key="bp.id"
                       class="port-chip mini"
                       :class="{ off: !bp.enabled }"
-                      title="Клик — скопировать 127.0.0.1:PORT"
-                      @click="copyText(`127.0.0.1:${bp.port}`, `Скопировано 127.0.0.1:${bp.port}`)"
+                      :title="t('port_chip_tip')"
+                      @click="copyText(`127.0.0.1:${bp.port}`, t('toast_copied_val', { val: `127.0.0.1:${bp.port}` }))"
                     >:{{ bp.port }}</span>
-                    <span v-if="!p.bound_ports || p.bound_ports.length === 0" class="hint">Свободен</span>
-                    <button class="icon-btn sm" title="Поставить сервер на порт" @click="openAssignModal(p)">🔌</button>
+                    <span v-if="!p.bound_ports || p.bound_ports.length === 0" class="hint">{{ t('free_label') }}</span>
+                    <button class="icon-btn sm" :title="t('assign_port_tip')" @click="openAssignModal(p)">🔌</button>
                   </div>
                 </td>
                 <td>
                   <div v-if="pingingProfileIds[p.id]" class="health">
                     <span class="h-dot idle"></span>
-                    <span class="hint">Пинг...</span>
+                    <span class="hint">{{ t('pinging_short') }}</span>
                   </div>
                   <div v-else-if="p.last_check && p.last_check.ok" class="health" :title="pingTooltip(p.last_check)">
                     <span class="h-dot up"></span>
@@ -877,28 +1099,28 @@
                       v-if="displayPing(p.last_check) !== null"
                       class="ping-pill"
                       :class="pingClass(displayPing(p.last_check))"
-                    >{{ displayPing(p.last_check) }} мс</span>
+                    >{{ displayPing(p.last_check) }} {{ t('ms_unit') }}</span>
                     <span v-if="p.last_check.country_code" class="src-tag">{{ p.last_check.country_code }}</span>
                   </div>
                   <div v-else-if="p.last_check && !p.last_check.ok" class="health" :title="p.last_check.error">
                     <span class="h-dot down"></span>
-                    <span style="color:#ff80ab;">Таймаут</span>
+                    <span style="color: var(--danger-text);">{{ t('timeout_label') }}</span>
                   </div>
                   <div v-else class="health">
                     <span class="h-dot idle"></span>
                     <span class="hint">—</span>
                   </div>
                 </td>
-                <td style="text-align: right; white-space: nowrap;">
+                <td class="actions-cell">
                   <button
                     class="icon-btn sm"
-                    title="Проверить TCP-пинг"
+                    :title="t('act_tcp_ping')"
                     :disabled="pingingProfileIds[p.id]"
                     @click="pingProfiles(p.id)"
                   >📶</button>
-                  <button class="icon-btn sm" title="Поставить на порт" @click="openAssignModal(p)">🔌</button>
-                  <button class="icon-btn sm" title="Переименовать" @click="openRenameProfileModal(p)">✎</button>
-                  <button class="icon-btn sm" title="Удалить профиль" @click="deleteProfile(p)">🗑</button>
+                  <button class="icon-btn sm" :title="t('assign_port_tip')" @click="openAssignModal(p)">🔌</button>
+                  <button class="icon-btn sm" :title="t('act_rename')" @click="openRenameProfileModal(p)">✎</button>
+                  <button class="icon-btn sm" :title="t('act_delete_profile')" @click="deleteProfile(p)">🗑</button>
                 </td>
               </tr>
             </tbody>
@@ -908,39 +1130,39 @@
     </section>
 
     <!-- ============================================================
-         TAB 3: ПОДПИСКИ (GIST / URL)
+         TAB 3: SUBSCRIPTIONS (GIST / URL)
          ============================================================ -->
     <section v-if="tab === 'subs'">
       <div class="card card-pad" style="margin-bottom: 14px;">
-        <div style="font-weight: 700; margin-bottom: 10px;">Добавить подписку (GitHub Gist / URL)</div>
+        <div style="font-weight: 700; margin-bottom: 10px;">{{ t('sub_add_title') }}</div>
         <div class="form-grid">
           <div class="field" style="margin-bottom: 0;">
-            <label>Название</label>
-            <input type="text" v-model="newSub.name" placeholder="Например: Gist Master" />
+            <label>{{ t('sub_name_label') }}</label>
+            <input type="text" v-model="newSub.name" :placeholder="t('sub_name_placeholder')" />
           </div>
           <div class="field" style="margin-bottom: 0;">
-            <label>URL подписки (plain-text или Base64)</label>
+            <label>{{ t('sub_url_label') }}</label>
             <input type="text" v-model="newSub.url" placeholder="https://gist.githubusercontent.com/..." />
           </div>
         </div>
-        <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center;">
+        <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
           <button class="primary" :disabled="busy.addSub || !newSub.url.trim()" @click="addSubscription">
-            {{ busy.addSub ? 'Загрузка...' : '➕ Добавить и синхронизировать' }}
+            {{ busy.addSub ? t('sub_loading') : `➕ ${t('sub_add_btn')}` }}
           </button>
-          <span class="hint">При смене IP серверов в Gist все привязанные розетки портов обновляются автоматически без переназначения!</span>
+          <span class="hint">{{ t('sub_hint') }}</span>
         </div>
       </div>
 
       <div class="card">
-        <div v-if="subscriptions.length === 0" class="empty">Подписок пока нет.</div>
+        <div v-if="subscriptions.length === 0" class="empty">{{ t('sub_empty') }}</div>
         <div v-else class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Название</th>
-                <th>URL</th>
-                <th style="width: 165px;">Последняя синхр.</th>
-                <th style="width: 140px; text-align: right;">Действия</th>
+                <th>{{ t('th_name') }}</th>
+                <th>{{ t('th_url') }}</th>
+                <th style="width: 165px;">{{ t('th_last_sync') }}</th>
+                <th class="actions-cell" style="width: 140px;">{{ t('th_actions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -948,20 +1170,20 @@
                 <td>
                   <div style="font-weight: 600;">{{ s.name }}</div>
                   <div class="hint">
-                    Профилей: <b>{{ s.last_count }}</b>
-                    <span v-if="s.ports_map_applied" class="src-tag" style="margin-left: 6px;">ports-map.json</span>
+                    {{ t('sub_profiles_count') }} <b>{{ s.last_count }}</b>
+                    <span v-if="s.ports_map_applied" class="src-tag" style="margin-inline-start: 6px;">ports-map.json</span>
                   </div>
                 </td>
                 <td>
                   <div class="mono" style="font-size: 11.5px; color: var(--muted); word-break: break-all;">{{ s.url }}</div>
-                  <div v-if="s.last_error" style="color: #ff80ab; font-size: 11.5px; margin-top: 3px;">⚠️ {{ s.last_error }}</div>
+                  <div v-if="s.last_error" style="color: var(--danger-text); font-size: 11.5px; margin-top: 3px;">⚠️ {{ s.last_error }}</div>
                 </td>
                 <td>
-                  <span class="hint">{{ s.last_sync || 'Не синхронизировалась' }}</span>
+                  <span class="hint">{{ s.last_sync || t('sub_never_synced') }}</span>
                 </td>
-                <td style="text-align: right; white-space: nowrap;">
-                  <button class="sm" :disabled="busy.sync" @click="syncSubs(s.id)">🔄 Синк</button>
-                  <button class="sm danger" style="margin-left: 6px;" @click="deleteSub(s)">🗑</button>
+                <td class="actions-cell">
+                  <button class="sm" :disabled="busy.sync" @click="syncSubs(s.id)">🔄 {{ t('btn_sync_one') }}</button>
+                  <button class="sm danger" style="margin-inline-start: 6px;" @click="deleteSub(s)">🗑</button>
                 </td>
               </tr>
             </tbody>
@@ -971,7 +1193,7 @@
     </section>
 
     <!-- ============================================================
-         TAB 4: ЛОГИ ЯДРА (FULL VIEW)
+         TAB 4: CORE LOGS (FULL VIEW)
          ============================================================ -->
     <section v-if="tab === 'logs'">
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
@@ -981,19 +1203,19 @@
         </div>
         <div class="log-controls">
           <select class="log-select" v-model="logPortFilter">
-            <option value="">Все порты</option>
-            <option v-for="pt in knownPorts" :key="pt" :value="String(pt)">Порт {{ pt }}</option>
+            <option value="">{{ t('logs_all_ports') }}</option>
+            <option v-for="pt in knownPorts" :key="pt" :value="String(pt)">{{ t('logs_port_item', { port: pt }) }}</option>
           </select>
-          <input class="log-input" type="text" v-model="logTextFilter" placeholder="Фильтр домена / IP..." />
-          <button class="sm" :class="{ 'active-toggle': logAutoScroll }" @click="logAutoScroll = !logAutoScroll">Автоскролл</button>
-          <button class="sm" :class="{ 'warn-toggle': logPaused }" @click="logPaused = !logPaused">{{ logPaused ? '▶ Продолжить' : '⏸ Пауза' }}</button>
-          <button class="sm" @click="clearLogs">🧹 Очистить</button>
-          <button class="sm" @click="copyVisibleLogs">📋 Копировать</button>
+          <input class="log-input" type="text" v-model="logTextFilter" :placeholder="t('logs_filter_placeholder')" />
+          <button class="sm" :class="{ 'active-toggle': logAutoScroll }" @click="logAutoScroll = !logAutoScroll">{{ t('logs_autoscroll') }}</button>
+          <button class="sm" :class="{ 'warn-toggle': logPaused }" @click="logPaused = !logPaused">{{ logPaused ? `▶ ${t('logs_resume')}` : `⏸ ${t('logs_pause')}` }}</button>
+          <button class="sm" @click="clearLogs">🧹 {{ t('logs_clear') }}</button>
+          <button class="sm" @click="copyVisibleLogs">📋 {{ t('logs_copy') }}</button>
         </div>
       </div>
       <div ref="fullLogEl" class="log-stream full-tab">
         <div v-if="filteredLogs.length === 0" class="hint" style="padding: 12px;">
-          Логи пока пусты. Запустите ядро и откройте любой сайт через прокси.
+          {{ t('logs_empty_full') }}
         </div>
         <div v-for="entry in filteredLogs" :key="entry.seq" class="log-row">
           <span v-for="(seg, idx) in entry.tokens" :key="idx" :class="seg.cls" :style="seg.style">{{ seg.text }}</span>
@@ -1002,106 +1224,116 @@
     </section>
 
     <!-- ============================================================
-         TAB 5: НАСТРОЙКИ
+         TAB 5: SETTINGS
          ============================================================ -->
     <section v-if="tab === 'settings'">
       <div class="card card-pad">
         <div class="form-grid">
           <div>
-            <div style="font-weight: 700; margin-bottom: 12px;">Основные настройки и оформление</div>
+            <div style="font-weight: 700; margin-bottom: 12px;">{{ t('set_general_title') }}</div>
             <div class="field">
-              <label>Тема интерфейса</label>
-              <select v-model="settingsForm.theme" @change="applyTheme(settingsForm.theme)">
-                <option value="neon">⚡ Ядовитый неон (Киберпанк)</option>
-                <option value="dark">🌑 Спокойный тёмный</option>
+              <label>{{ t('set_lang_label') }}</label>
+              <select :value="language" @change="setLanguage($event.target.value)">
+                <option v-for="l in supportedLanguages" :key="l.code" :value="l.code">{{ l.label }} ({{ l.short }})</option>
               </select>
+            </div>
+            <div class="field">
+              <label>{{ t('set_theme_label') }}</label>
+              <div class="theme-pills">
+                <button
+                  v-for="th in themeOptions"
+                  :key="th.id"
+                  type="button"
+                  class="theme-pill"
+                  :class="{ active: settingsForm.theme === th.id }"
+                  @click="setTheme(th.id)"
+                >{{ t(th.labelKey) }}</button>
+              </div>
             </div>
             <label class="check-row">
               <input type="checkbox" v-model="settingsForm.autostart" />
-              <span>Автозапуск Windows (в свёрнутом виде в трей)</span>
+              <span>{{ t('set_autostart') }}</span>
             </label>
             <label class="check-row">
               <input type="checkbox" v-model="settingsForm.sync_enabled" />
-              <span>Фоновая автосинхронизация подписок</span>
+              <span>{{ t('set_sync_enabled') }}</span>
             </label>
             <div class="field">
-              <label>Интервал синхронизации подписок (мин)</label>
+              <label>{{ t('set_sync_interval') }}</label>
               <input type="number" min="1" max="1440" v-model.number="settingsForm.sync_interval_min" />
             </div>
             <label class="check-row">
               <input type="checkbox" v-model="settingsForm.health_check_enabled" />
-              <span>Фоновый Health-Check активных портов</span>
+              <span>{{ t('set_hc_enabled') }}</span>
             </label>
             <div class="field">
-              <label>Интервал Health-Check (мин)</label>
+              <label>{{ t('set_hc_interval') }}</label>
               <input type="number" min="1" max="1440" v-model.number="settingsForm.health_check_interval_min" />
             </div>
             <div class="field">
-              <label>Движок прокси-ядра</label>
+              <label>{{ t('set_core_engine') }}</label>
               <select v-model="settingsForm.core_engine">
-                <option value="xray">Xray-core v26.7.28 (рекомендуется для Marzban Reality)</option>
-                <option value="sing-box">sing-box v1.12.12</option>
+                <option value="xray">{{ t('set_core_xray') }}</option>
+                <option value="sing-box">{{ t('set_core_singbox') }}</option>
               </select>
             </div>
             <div class="field" v-if="settingsForm.core_engine === 'xray'">
-              <label>uTLS Fingerprint (Reality)</label>
+              <label>{{ t('set_utls_label') }}</label>
               <select v-model="settingsForm.utls_fingerprint">
-                <option value="ios">ios (универсальный: Xray 24.x + 26.x)</option>
-                <option value="link">Из ссылки (обычно chrome)</option>
+                <option value="ios">{{ t('set_utls_ios') }}</option>
+                <option value="link">{{ t('set_utls_link') }}</option>
                 <option value="chrome">chrome</option>
                 <option value="firefox">firefox</option>
               </select>
             </div>
             <div class="field">
-              <label>Стартовый локальный порт (для новых розеток)</label>
+              <label>{{ t('set_base_port') }}</label>
               <input type="number" min="1024" max="65000" v-model.number="settingsForm.base_port" />
             </div>
           </div>
 
           <div>
-            <div style="font-weight: 700; margin-bottom: 12px;">Уведомления в Telegram (антиспам: 2 провала)</div>
+            <div style="font-weight: 700; margin-bottom: 12px;">{{ t('set_tg_title') }}</div>
             <div class="field">
               <label>
                 Telegram Bot Token
-                <span v-if="settings.has_bot_token" class="src-tag" style="margin-left: 6px; color: var(--green);">
-                  Сохранён ({{ settings.tg_bot_token_masked }})
+                <span v-if="settings.has_bot_token" class="src-tag" style="margin-inline-start: 6px; color: var(--green);">
+                  {{ t('set_tg_saved', { masked: settings.tg_bot_token_masked }) }}
                 </span>
               </label>
               <input
                 type="password"
                 v-model="settingsForm.tg_bot_token"
-                :placeholder="settings.has_bot_token ? 'Оставьте пустым, чтобы не менять' : '123456:ABC...'"
+                :placeholder="settings.has_bot_token ? t('set_tg_keep_placeholder') : '123456:ABC...'"
               />
             </div>
             <div class="field">
               <label>Telegram Chat ID</label>
-              <input type="text" v-model="settingsForm.tg_chat_id" placeholder="Ваш числовой Telegram ID" />
+              <input type="text" v-model="settingsForm.tg_chat_id" :placeholder="t('set_tg_chat_placeholder')" />
             </div>
-            <div class="hint" style="margin-bottom: 14px;">
-              Если прямой доступ к <code>api.telegram.org</code> заблокирован, NodeFlowPC автоматически отправит уведомление через любой живой локальный прокси-порт.
-            </div>
+            <div class="hint" style="margin-bottom: 14px;">{{ t('set_tg_hint') }}</div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="primary" :disabled="busy.settings" @click="saveSettings">💾 Сохранить настройки</button>
+              <button class="primary" :disabled="busy.settings" @click="saveSettings">💾 {{ t('btn_save_settings') }}</button>
               <button :disabled="busy.tgTest" @click="testTelegram">
-                📨 {{ busy.tgTest ? 'Отправка...' : 'Тест уведомления в ТГ' }}
+                📨 {{ busy.tgTest ? t('btn_sending') : t('btn_test_tg') }}
               </button>
             </div>
 
             <div class="settings-divider"></div>
-            <div style="font-weight: 700; margin-bottom: 10px;">🚀 Обновления (GitHub Releases)</div>
+            <div style="font-weight: 700; margin-bottom: 10px;">🚀 {{ t('set_upd_title') }}</div>
             <div class="field">
-              <label>Репозиторий (owner/repo)</label>
+              <label>{{ t('set_upd_repo_label') }}</label>
               <input type="text" v-model="settingsForm.update_repo" placeholder="gryuser/nodeflowpc" />
             </div>
             <label class="check-row">
               <input type="checkbox" v-model="settingsForm.auto_check_updates" />
-              <span>Проверять обновления при запуске</span>
+              <span>{{ t('set_upd_auto') }}</span>
             </label>
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
               <button type="button" :disabled="busy.updateCheck" @click="checkUpdates(true)">
-                🔄 {{ busy.updateCheck ? 'Проверка...' : 'Проверить сейчас' }}
+                🔄 {{ busy.updateCheck ? t('btn_checking') : t('btn_check_now') }}
               </button>
-              <span class="hint">Версия: <b>v{{ appInfo.version }}</b></span>
+              <span class="hint">{{ t('set_current_ver') }} <b>v{{ appInfo.version }}</b></span>
             </div>
           </div>
         </div>
@@ -1109,13 +1341,13 @@
     </section>
   </main>
 
-  <!-- DOCKED LIVE LOGS PANEL (VISIBLE ON PORTS, PROFILES & SUBSCRIPTIONS) -->
+  <!-- DOCKED LIVE LOGS PANEL -->
   <section
     v-if="tab === 'ports' || tab === 'profiles' || tab === 'subs'"
     class="log-dock"
     :style="{ height: dockCollapsed ? 'auto' : dockHeight + 'px' }"
   >
-    <div v-if="!dockCollapsed" class="log-resizer" title="Потяните для изменения высоты консоли логов" @mousedown="startDockResize"></div>
+    <div v-if="!dockCollapsed" class="log-resizer" :title="t('logs_resizer_tip')" @mousedown="startDockResize"></div>
     <div v-else class="log-resizer" style="cursor: default;"></div>
     <div class="log-dock-head">
       <div class="log-dock-title">
@@ -1124,27 +1356,27 @@
         <span class="src-tag">{{ filteredLogs.length }}</span>
       </div>
       <div class="log-controls">
-        <select class="log-select" v-model="logPortFilter" title="Фильтр по порту">
-          <option value="">Все порты</option>
+        <select class="log-select" v-model="logPortFilter" :title="t('logs_port_filter_tip')">
+          <option value="">{{ t('logs_all_ports') }}</option>
           <option v-for="pt in knownPorts" :key="pt" :value="String(pt)">:{{ pt }}</option>
         </select>
-        <input class="log-input" type="text" v-model="logTextFilter" placeholder="Фильтр домена / IP..." />
-        <button class="sm" :class="{ 'active-toggle': logAutoScroll }" @click="logAutoScroll = !logAutoScroll" title="Автопрокрутка вниз">
-          Автоскролл
+        <input class="log-input" type="text" v-model="logTextFilter" :placeholder="t('logs_filter_placeholder')" />
+        <button class="sm" :class="{ 'active-toggle': logAutoScroll }" @click="logAutoScroll = !logAutoScroll" :title="t('logs_autoscroll_tip')">
+          {{ t('logs_autoscroll') }}
         </button>
         <button class="sm" :class="{ 'warn-toggle': logPaused }" @click="logPaused = !logPaused">
-          {{ logPaused ? '▶ Пуск' : '⏸ Пауза' }}
+          {{ logPaused ? `▶ ${t('logs_resume_short')}` : `⏸ ${t('logs_pause')}` }}
         </button>
-        <button class="sm" @click="clearLogs" title="Очистить консоль">Очистить</button>
-        <button class="sm" @click="copyVisibleLogs" title="Копировать видимые строки">Копировать</button>
-        <button class="sm" @click="dockCollapsed = !dockCollapsed" :title="dockCollapsed ? 'Развернуть логи' : 'Свернуть логи'">
+        <button class="sm" @click="clearLogs" :title="t('logs_clear_tip')">{{ t('logs_clear') }}</button>
+        <button class="sm" @click="copyVisibleLogs" :title="t('logs_copy_tip')">{{ t('logs_copy') }}</button>
+        <button class="sm" @click="dockCollapsed = !dockCollapsed" :title="dockCollapsed ? t('logs_expand_tip') : t('logs_collapse_tip')">
           {{ dockCollapsed ? '▲' : '▼' }}
         </button>
       </div>
     </div>
     <div v-if="!dockCollapsed" ref="dockLogEl" class="log-stream">
       <div v-if="filteredLogs.length === 0" class="hint" style="padding: 8px 2px;">
-        Ожидание подключений… Откройте любой сайт через локальный порт, чтобы увидеть живой трафик.
+        {{ t('logs_empty_dock') }}
       </div>
       <div v-for="entry in filteredLogs" :key="entry.seq" class="log-row">
         <span v-for="(seg, idx) in entry.tokens" :key="idx" :class="seg.cls" :style="seg.style">{{ seg.text }}</span>
@@ -1152,17 +1384,17 @@
     </div>
   </section>
 
-  <!-- BOTTOM STATUS BAR (THRONE STYLE + VERSION/UPDATER BLOCK) -->
+  <!-- BOTTOM STATUS BAR -->
   <footer class="statusbar">
     <div class="sb-ports">
       <template v-if="activePortBadges.length">
         <span v-for="item in activePortBadges" :key="item.id" class="sb-port-item">
-          <span class="sb-dot" :style="{ background: item.color, boxShadow: `0 0 8px ${item.color}` }"></span>
+          <span class="sb-dot" :style="{ background: item.color }"></span>
           <span :style="{ color: item.color, fontWeight: 700 }">{{ item.port }}</span>
           <span>{{ item.label }}</span>
         </span>
       </template>
-      <span v-else>Активных портов нет</span>
+      <span v-else>{{ t('sb_no_ports') }}</span>
     </div>
     <div class="sb-right">
       <div class="sb-engine">
@@ -1177,22 +1409,22 @@
           <span
             v-if="updateInfo && updateInfo.status === 'update_available'"
             class="sb-update-link has-update"
-            title="Доступно обновление — нажмите для установки"
+            :title="t('sb_update_avail_tip')"
             @click.stop="openUpdateModal()"
-          >→ {{ updateInfo.latest_version }} · обновить</span>
+          >→ {{ updateInfo.latest_version }} · {{ t('sb_update_now') }}</span>
           <span
             v-else
             class="sb-update-link"
-            title="Проверить обновления NodeFlowPC через GitHub Releases"
+            :title="t('sb_update_check_tip')"
             @click.stop="openUpdateModal()"
-          >обновление</span>
+          >{{ t('sb_update') }}</span>
         </div>
         <div class="sb-platform">{{ appInfo.platform }}</div>
       </div>
     </div>
   </footer>
 
-  <!-- TRANSPARENT BACKDROP FOR POPOVERS (CONTEXT MENU + SERVER PICKER) -->
+  <!-- TRANSPARENT BACKDROP FOR POPOVERS -->
   <div
     v-if="hasOpenPopover"
     class="ctx-backdrop"
@@ -1201,7 +1433,7 @@
     @contextmenu.prevent="closeAllPopovers"
   ></div>
 
-  <!-- FLOATING NEON SERVER PICKER DROPDOWN -->
+  <!-- FLOATING SERVER PICKER DROPDOWN -->
   <div
     v-if="srvPicker.visible && srvPicker.slot"
     ref="srvPickerEl"
@@ -1215,9 +1447,25 @@
       type="text"
       class="srv-dd-search"
       v-model="srvPicker.query"
-      placeholder="Поиск страны / сервера..."
+      :placeholder="t('picker_search_placeholder')"
     />
     <div class="srv-dd-list">
+      <!-- ALWAYS FIRST: EMPTY (DISCONNECTED) OPTION -->
+      <div
+        class="srv-dd-item srv-dd-empty"
+        :class="{ selected: !srvPicker.slot.profile_id }"
+        @click="clearServerForSlot(srvPicker.slot)"
+      >
+        <span class="srv-dd-left">
+          <span class="empty-socket-badge">⭕</span>
+          <span class="srv-dd-title">{{ t('picker_empty_option') }}</span>
+        </span>
+        <span class="srv-dd-right">
+          <span v-if="!srvPicker.slot.profile_id" class="srv-dd-check">✓</span>
+        </span>
+      </div>
+      <div class="ctx-sep" style="margin: 3px 4px;"></div>
+
       <div
         v-for="prof in filteredPickerProfiles"
         :key="prof.id"
@@ -1235,17 +1483,17 @@
             v-if="displayPing(prof.last_check) !== null"
             class="ping-pill"
             :class="pingClass(displayPing(prof.last_check))"
-          >{{ displayPing(prof.last_check) }} мс</span>
+          >{{ displayPing(prof.last_check) }} {{ t('ms_unit') }}</span>
           <span v-if="srvPicker.slot.profile_id === prof.id" class="srv-dd-check">✓</span>
         </span>
       </div>
       <div v-if="filteredPickerProfiles.length === 0" class="hint" style="padding: 10px; text-align: center;">
-        Нет подходящих серверов
+        {{ t('picker_no_results') }}
       </div>
     </div>
   </div>
 
-  <!-- CONTEXT MENU (RMB FOR BOTH PORTS & PROFILES) -->
+  <!-- CONTEXT MENU -->
   <div
     v-if="ctxMenu.visible && ctxMenu.item"
     ref="ctxMenuEl"
@@ -1255,24 +1503,25 @@
     @click.stop
   >
     <template v-if="ctxMenu.kind === 'slot'">
-      <div class="ctx-item" @click="ctxAction('slot_check')">🌐 Проверить IP и пинг</div>
+      <div v-if="ctxMenu.item.profile_id" class="ctx-item" @click="ctxAction('slot_check')">🌐 {{ t('ctx_check_slot') }}</div>
+      <div v-if="ctxMenu.item.profile_id" class="ctx-item" @click="ctxAction('slot_clear')">⭕ {{ t('picker_empty_option') }}</div>
+      <div v-if="ctxMenu.item.profile_id" class="ctx-sep"></div>
+      <div class="ctx-item" @click="ctxAction('copy_host')">📋 {{ t('ctx_copy_addr', { addr: `127.0.0.1:${ctxMenu.item.port}` }) }}</div>
+      <div class="ctx-item" @click="ctxAction('copy_http')">📋 {{ t('ctx_copy_addr', { addr: `http://127.0.0.1:${ctxMenu.item.port}` }) }}</div>
+      <div class="ctx-item" @click="ctxAction('copy_socks')">📋 {{ t('ctx_copy_addr', { addr: `socks5://127.0.0.1:${ctxMenu.item.port}` }) }}</div>
       <div class="ctx-sep"></div>
-      <div class="ctx-item" @click="ctxAction('copy_host')">📋 Копировать 127.0.0.1:{{ ctxMenu.item.port }}</div>
-      <div class="ctx-item" @click="ctxAction('copy_http')">📋 Копировать http://127.0.0.1:{{ ctxMenu.item.port }}</div>
-      <div class="ctx-item" @click="ctxAction('copy_socks')">📋 Копировать socks5://127.0.0.1:{{ ctxMenu.item.port }}</div>
-      <div class="ctx-sep"></div>
-      <div class="ctx-item" @click="ctxAction('slot_edit')">✎ Изменить порт / подпись…</div>
+      <div class="ctx-item" @click="ctxAction('slot_edit')">✎ {{ t('ctx_edit_slot') }}</div>
       <div class="ctx-item" @click="ctxAction('slot_toggle')">
-        {{ ctxMenu.item.enabled ? '⏸ Выключить порт' : '⚡ Включить порт' }}
+        {{ ctxMenu.item.enabled ? `⏸ ${t('ctx_disable_slot')}` : `⚡ ${t('ctx_enable_slot')}` }}
       </div>
-      <div class="ctx-item danger" @click="ctxAction('slot_delete')">🗑 Удалить порт</div>
+      <div class="ctx-item danger" @click="ctxAction('slot_delete')">🗑 {{ t('ctx_delete_slot') }}</div>
     </template>
     <template v-else>
-      <div class="ctx-item" @click="ctxAction('prof_assign')">🔌 Поставить на порт…</div>
-      <div class="ctx-item" @click="ctxAction('prof_ping')">📶 Проверить TCP-пинг</div>
-      <div class="ctx-item" @click="ctxAction('prof_rename')">✎ Переименовать…</div>
+      <div class="ctx-item" @click="ctxAction('prof_assign')">🔌 {{ t('ctx_assign_prof') }}</div>
+      <div class="ctx-item" @click="ctxAction('prof_ping')">📶 {{ t('ctx_ping_prof') }}</div>
+      <div class="ctx-item" @click="ctxAction('prof_rename')">✎ {{ t('ctx_rename_prof') }}</div>
       <div class="ctx-sep"></div>
-      <div class="ctx-item danger" @click="ctxAction('prof_delete')">🗑 Удалить профиль</div>
+      <div class="ctx-item danger" @click="ctxAction('prof_delete')">🗑 {{ t('ctx_delete_prof') }}</div>
     </template>
   </div>
 
@@ -1280,34 +1529,34 @@
   <div v-if="slotModal.open" class="modal-backdrop" @click.self="slotModal.open = false">
     <div class="modal" style="max-width: 440px;">
       <div class="modal-head">
-        <span>{{ slotModal.id ? '✎ Редактировать порт' : '➕ Добавить локальный порт' }}</span>
+        <span>{{ slotModal.id ? `✎ ${t('modal_edit_port')}` : `➕ ${t('modal_add_port')}` }}</span>
         <button class="icon-btn" @click="slotModal.open = false">✕</button>
       </div>
       <div class="modal-body">
         <div class="field">
-          <label>Локальный порт (1024..65535)</label>
+          <label>{{ t('modal_port_label') }}</label>
           <div style="display: flex; gap: 8px;">
             <input type="number" min="1024" max="65535" v-model.number="slotModal.port" @keyup.enter="submitSlotModal" />
             <button type="button" @click="slotModal.port = nextFreePort" style="white-space: nowrap;">
-              ⚡ Свободный ({{ nextFreePort }})
+              ⚡ {{ t('modal_free_port', { port: nextFreePort }) }}
             </button>
           </div>
         </div>
         <div class="field">
-          <label>Подпись розетки (например: Chrome Главный, YouTube 4K)</label>
-          <input type="text" v-model="slotModal.label" placeholder="Оставьте пустым для автоподписи" @keyup.enter="submitSlotModal" />
+          <label>{{ t('modal_slot_name') }}</label>
+          <input type="text" v-model="slotModal.label" :placeholder="t('modal_slot_name_placeholder')" @keyup.enter="submitSlotModal" />
         </div>
         <div class="field" v-if="!slotModal.id" style="margin-bottom: 0;">
-          <label>Начальный сервер</label>
+          <label>{{ t('modal_initial_server') }}</label>
           <select v-model="slotModal.profile_id">
-            <option value="">— Выбрать позже —</option>
+            <option value="">{{ t('modal_pick_later') }}</option>
             <option v-for="p in profiles" :key="p.id" :value="p.id">{{ displayName(p) }} ({{ p.protocol.toUpperCase() }})</option>
           </select>
         </div>
       </div>
       <div class="modal-foot">
-        <button @click="slotModal.open = false">Отмена</button>
-        <button class="primary" @click="submitSlotModal">Сохранить</button>
+        <button @click="slotModal.open = false">{{ t('btn_cancel') }}</button>
+        <button class="primary" @click="submitSlotModal">{{ t('btn_save') }}</button>
       </div>
     </div>
   </div>
@@ -1316,11 +1565,11 @@
   <div v-if="assignModal.open && assignModal.profile" class="modal-backdrop" @click.self="assignModal.open = false">
     <div class="modal" style="max-width: 440px;">
       <div class="modal-head">
-        <span>🔌 Поставить «{{ displayName(assignModal.profile) }}» на порт</span>
+        <span>🔌 {{ t('modal_assign_title', { name: displayName(assignModal.profile) }) }}</span>
         <button class="icon-btn" @click="assignModal.open = false">✕</button>
       </div>
       <div class="modal-body">
-        <div class="hint" style="margin-bottom: 10px;">Кликните по существующему порту, чтобы мгновенно переключить его на этот сервер, или создайте новый порт:</div>
+        <div class="hint" style="margin-bottom: 10px;">{{ t('modal_assign_hint') }}</div>
         <div class="assign-list">
           <div
             v-for="s in ports"
@@ -1330,16 +1579,16 @@
           >
             <div>
               <span class="mono" style="color: var(--accent); font-weight: 700;">127.0.0.1:{{ s.port }}</span>
-              <span class="hint" style="margin-left: 8px;">{{ s.label }}</span>
+              <span class="hint" style="margin-inline-start: 8px;">{{ s.label }}</span>
             </div>
-            <span class="src-tag">{{ s.profile_name ? stripEmoji(s.profile_name) : 'пусто' }}</span>
+            <span class="src-tag">{{ s.profile_name ? stripEmoji(s.profile_name) : t('modal_empty_slot') }}</span>
           </div>
         </div>
       </div>
       <div class="modal-foot">
-        <button @click="assignModal.open = false">Отмена</button>
+        <button @click="assignModal.open = false">{{ t('btn_cancel') }}</button>
         <button class="primary" @click="createNewSlotForProfile(assignModal.profile)">
-          ➕ Новый порт ({{ nextFreePort }})
+          ➕ {{ t('btn_new_port', { port: nextFreePort }) }}
         </button>
       </div>
     </div>
@@ -1349,18 +1598,18 @@
   <div v-if="renameModal.open" class="modal-backdrop" @click.self="renameModal.open = false">
     <div class="modal" style="max-width: 400px;">
       <div class="modal-head">
-        <span>✎ Переименовать профиль</span>
+        <span>✎ {{ t('modal_rename_title') }}</span>
         <button class="icon-btn" @click="renameModal.open = false">✕</button>
       </div>
       <div class="modal-body">
         <div class="field" style="margin-bottom: 0;">
-          <label>Новое название</label>
+          <label>{{ t('modal_rename_label') }}</label>
           <input type="text" v-model="renameModal.name" @keyup.enter="submitRenameProfile" />
         </div>
       </div>
       <div class="modal-foot">
-        <button @click="renameModal.open = false">Отмена</button>
-        <button class="primary" @click="submitRenameProfile">Сохранить</button>
+        <button @click="renameModal.open = false">{{ t('btn_cancel') }}</button>
+        <button class="primary" @click="submitRenameProfile">{{ t('btn_save') }}</button>
       </div>
     </div>
   </div>
@@ -1369,19 +1618,19 @@
   <div v-if="addModal.open" class="modal-backdrop" @click.self="addModal.open = false">
     <div class="modal">
       <div class="modal-head">
-        <span>➕ Добавить ссылки (VLESS / VMess / Trojan / SS)</span>
+        <span>➕ {{ t('modal_add_links_title') }}</span>
         <button class="icon-btn" @click="addModal.open = false">✕</button>
       </div>
       <div class="modal-body">
         <div class="field" style="margin-bottom: 0;">
-          <label>Вставьте одну или несколько ссылок (по одной на строку или Base64)</label>
+          <label>{{ t('modal_add_links_label') }}</label>
           <textarea v-model="addModal.text" placeholder="vless://...&#10;trojan://...&#10;ss://..."></textarea>
         </div>
       </div>
       <div class="modal-foot">
-        <button @click="addModal.open = false">Отмена</button>
+        <button @click="addModal.open = false">{{ t('btn_cancel') }}</button>
         <button class="primary" :disabled="busy.addLinks || !addModal.text.trim()" @click="submitAddLinks">
-          {{ busy.addLinks ? 'Добавление...' : 'Добавить' }}
+          {{ busy.addLinks ? t('btn_adding') : t('btn_add') }}
         </button>
       </div>
     </div>
@@ -1391,43 +1640,40 @@
   <div v-if="updateModal.open" class="modal-backdrop" @click.self="updateModal.open = false">
     <div class="modal" style="max-width: 520px;">
       <div class="modal-head">
-        <span>🚀 Обновление {{ appInfo.name || 'NodeFlowPC' }}</span>
+        <span>🚀 {{ t('modal_upd_title', { name: appInfo.name || 'NodeFlowPC' }) }}</span>
         <button class="icon-btn" @click="updateModal.open = false">✕</button>
       </div>
       <div class="modal-body">
         <div class="update-kv">
-          <span class="k">Текущая версия</span>
+          <span class="k">{{ t('modal_upd_cur_ver') }}</span>
           <span class="v mono">v{{ appInfo.version }}</span>
-          <span class="k">Платформа</span>
+          <span class="k">{{ t('modal_upd_platform') }}</span>
           <span class="v">{{ appInfo.platform }}</span>
-          <span class="k">Репозиторий</span>
+          <span class="k">{{ t('modal_upd_repo') }}</span>
           <span class="v mono">{{ settingsForm.update_repo || appInfo.repo }}</span>
           <template v-if="updateInfo && updateInfo.checked_at">
-            <span class="k">Проверено</span>
+            <span class="k">{{ t('modal_upd_checked') }}</span>
             <span class="v">{{ updateInfo.checked_at }}</span>
           </template>
         </div>
 
         <div v-if="!updateInfo" class="update-box">
-          Нажмите <b>«🔄 Проверить обновления»</b>, чтобы проверить последний релиз на GitHub Releases.
+          {{ t('modal_upd_idle') }}
         </div>
 
-        <div
-          v-else-if="updateInfo.status === 'update_available'"
-          class="update-box avail"
-        >
+        <div v-else-if="updateInfo.status === 'update_available'" class="update-box avail">
           <div style="font-weight: 700; color: var(--green); margin-bottom: 4px;">
-            ✨ Доступна новая версия: v{{ updateInfo.latest_version }}
-            <span v-if="updateInfo.asset_size" class="src-tag" style="margin-left: 6px;">
+            ✨ {{ t('modal_upd_avail', { ver: updateInfo.latest_version }) }}
+            <span v-if="updateInfo.asset_size" class="src-tag" style="margin-inline-start: 6px;">
               {{ formatBytes(updateInfo.asset_size) }}
             </span>
           </div>
           <div v-if="updateInfo.asset_name" class="hint mono" style="margin-bottom: 8px;">
-            Архив: {{ updateInfo.asset_name }}
+            {{ t('modal_upd_archive') }} {{ updateInfo.asset_name }}
           </div>
-          <div class="changelog-box">{{ updateInfo.changelog || 'Описание изменений не указано.' }}</div>
+          <div class="changelog-box">{{ updateInfo.changelog || t('modal_upd_no_notes') }}</div>
           <div class="hint" style="margin-bottom: 10px;">
-            💾 Ваши настройки, подписки и порты в <code>data/state.json</code> сохраняются автоматически.
+            {{ t('modal_upd_preserve') }}
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button
@@ -1435,7 +1681,7 @@
               :disabled="busy.updateInstall || !updateInfo.download_url"
               @click="installUpdate()"
             >
-              ⬇️ {{ busy.updateInstall ? 'Загрузка и установка...' : 'Скачать и установить' }}
+              ⬇️ {{ busy.updateInstall ? t('btn_installing') : t('btn_download_install') }}
             </button>
             <a
               v-if="updateInfo.html_url"
@@ -1443,34 +1689,34 @@
               :href="updateInfo.html_url"
               target="_blank"
               rel="noopener noreferrer"
-            >🔗 Открыть на GitHub</a>
+            >🔗 {{ t('btn_open_github') }}</a>
           </div>
         </div>
 
         <div v-else-if="updateInfo.status === 'up_to_date'" class="update-box ok">
-          ✅ {{ updateInfo.message || `Установлена актуальная версия v${appInfo.version}` }}
+          ✅ {{ t('modal_upd_up_to_date', { ver: appInfo.version }) }}
         </div>
 
         <div v-else-if="updateInfo.status === 'not_published'" class="update-box">
-          ℹ️ {{ updateInfo.message || 'Репозиторий обновлений ещё не опубликован на GitHub' }}
+          ℹ️ {{ t('modal_upd_not_pub') }}
         </div>
 
         <div v-else class="update-box err">
-          ⚠️ {{ updateInfo.message || 'Не удалось проверить обновления' }}
+          ⚠️ {{ updateInfo.message || t('modal_upd_err') }}
         </div>
       </div>
       <div class="modal-foot">
         <button :disabled="busy.updateCheck" @click="checkUpdates(false)">
-          🔄 {{ busy.updateCheck ? 'Проверка...' : 'Проверить обновления' }}
+          🔄 {{ busy.updateCheck ? t('btn_checking') : t('btn_check_updates') }}
         </button>
-        <button class="primary" @click="updateModal.open = false">Закрыть</button>
+        <button class="primary" @click="updateModal.open = false">{{ t('btn_close') }}</button>
       </div>
     </div>
   </div>
 
   <!-- TOASTS -->
   <div class="toasts">
-    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">{{ t.text }}</div>
+    <div v-for="tItem in toasts" :key="tItem.id" class="toast" :class="tItem.kind">{{ tItem.text }}</div>
   </div>
 </div>
 

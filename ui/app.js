@@ -1,17 +1,26 @@
 const { createApp, ref, reactive, computed, nextTick, onMounted, onUnmounted } = Vue;
 
 const PORT_NEON_PALETTE = ["#39ff14", "#00f5ff", "#ff00ff", "#ffe600", "#ff6b00"];
+const PORT_LIGHT_PALETTE = ["#16a34a", "#2563eb", "#7c3aed", "#d97706", "#db2777"];
 
-function colorForPort(portNum) {
+const THEME_OPTIONS = [
+  { id: "neon", icon: "⚡", labelKey: "theme_neon" },
+  { id: "light", icon: "☀️", labelKey: "theme_light" },
+  { id: "dark", icon: "🌑", labelKey: "theme_dark" },
+  { id: "system", icon: "🖥", labelKey: "theme_system" },
+];
+
+function colorForPort(portNum, resolvedTheme = "neon") {
   const n = Number(portNum) || 0;
-  return PORT_NEON_PALETTE[Math.abs(n) % PORT_NEON_PALETTE.length];
+  const pal = resolvedTheme === "light" ? PORT_LIGHT_PALETTE : PORT_NEON_PALETTE;
+  return pal[Math.abs(n) % pal.length];
 }
 
 /**
- * XSS-safe acid-neon tokenizer for Xray & sing-box log lines.
+ * XSS-safe tokenizer for Xray & sing-box log lines.
  * Returns array of plain text segments { text, cls, style } rendered with Vue text interpolation.
  */
-function tokenizeLogLine(rawLine) {
+function tokenizeLogLine(rawLine, resolvedTheme = "neon") {
   const line = String(rawLine || "");
   if (!line) return [];
 
@@ -29,18 +38,18 @@ function tokenizeLogLine(rawLine) {
 
     const full = m[0];
     if (m[2] && m[3]) {
-      const col = colorForPort(m[2]);
+      const col = colorForPort(m[2], resolvedTheme);
       out.push({
         text: full,
         cls: "tok-route",
-        style: { color: col, textShadow: `0 0 7px ${col}88` },
+        style: resolvedTheme === "neon" ? { color: col, textShadow: `0 0 7px ${col}88` } : { color: col },
       });
     } else if (m[4]) {
-      const col = colorForPort(m[4]);
+      const col = colorForPort(m[4], resolvedTheme);
       out.push({
         text: full,
         cls: "tok-route",
-        style: { color: col, textShadow: `0 0 6px ${col}66` },
+        style: resolvedTheme === "neon" ? { color: col, textShadow: `0 0 6px ${col}66` } : { color: col },
       });
     } else if (full === "[NodeFlowPC]" || full === "[NodeFlow]" || full === "[PortRouter]") {
       out.push({ text: full, cls: "tok-info", style: null });
@@ -106,8 +115,19 @@ async function apiFetch(path, options = {}) {
 
 createApp({
   setup() {
-    // 1st tab "ports" is active by default!
+    const i18n = window.NodeFlowI18n || {
+      SUPPORTED_LANGUAGES: [{ code: "ru", short: "RU", label: "Русский", rtl: false }],
+      isRtl: () => false,
+      t: (_l, k) => k,
+    };
+
     const tab = ref("ports");
+    const language = ref("ru");
+    const themePref = ref("neon");
+    const resolvedTheme = ref("neon");
+    const supportedLanguages = i18n.SUPPORTED_LANGUAGES;
+    const themeOptions = THEME_OPTIONS;
+
     const ports = ref([]);
     const profiles = ref([]);
     const subscriptions = ref([]);
@@ -124,7 +144,7 @@ createApp({
       name: "NodeFlowPC",
       subtitle: "Proxy Client",
       title: "NodeFlowPC — Proxy Client",
-      version: "1.0.0",
+      version: "1.0.1",
       platform: "Python + Vue 3 · Windows 10/11 x64",
       frozen: false,
       repo: "gryuser/nodeflowpc",
@@ -133,6 +153,7 @@ createApp({
     const settings = ref({
       autostart: false,
       theme: "neon",
+      language: "ru",
       core_engine: "xray",
       utls_fingerprint: "ios",
       sync_enabled: true,
@@ -149,6 +170,7 @@ createApp({
     const settingsForm = reactive({
       autostart: false,
       theme: "neon",
+      language: "ru",
       core_engine: "xray",
       utls_fingerprint: "ios",
       sync_enabled: true,
@@ -196,7 +218,7 @@ createApp({
     const drag = reactive({ sourceId: "", overId: "", position: "before" });
     let lastMouseDownInteractive = false;
 
-    // Live Logs (polled independently every 1000ms)
+    // Live Logs
     const logEntries = ref([]);
     let lastLogSeq = 0;
     const logPortFilter = ref("");
@@ -210,23 +232,107 @@ createApp({
 
     const toasts = ref([]);
     let toastSeq = 0;
+    let systemColorMq = null;
 
-    function applyTheme(themeName) {
-      document.body.setAttribute("data-theme", themeName === "dark" ? "dark" : "neon");
+    // ------------------------------------------------------------------
+    // I18N & THEMES (5 LANGUAGES + 4 THEMES)
+    // ------------------------------------------------------------------
+    function t(key, vars = null) {
+      return i18n.t(language.value, key, vars);
     }
+
+    function applyLanguage(langCode) {
+      const valid = supportedLanguages.some((l) => l.code === langCode) ? langCode : "ru";
+      language.value = valid;
+      settingsForm.language = valid;
+      document.documentElement.lang = valid;
+      document.documentElement.dir = i18n.isRtl(valid) ? "rtl" : "ltr";
+    }
+
+    function resolveThemeMode(pref) {
+      if (pref === "light") return "light";
+      if (pref === "dark") return "dark";
+      if (pref === "system") {
+        const prefersDark =
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches;
+        return prefersDark ? "dark" : "light";
+      }
+      return "neon";
+    }
+
+    function applyTheme(pref) {
+      const validPref = ["neon", "light", "dark", "system"].includes(pref) ? pref : "neon";
+      themePref.value = validPref;
+      settingsForm.theme = validPref;
+      const actual = resolveThemeMode(validPref);
+      const changed = resolvedTheme.value !== actual;
+      resolvedTheme.value = actual;
+      document.body.setAttribute("data-theme", actual);
+      if (changed && logEntries.value.length > 0) {
+        logEntries.value = logEntries.value.map((e) => ({
+          ...e,
+          tokens: tokenizeLogLine(e.text, actual),
+        }));
+      }
+    }
+
+    function onSystemThemeChange() {
+      if (themePref.value === "system") {
+        applyTheme("system");
+      }
+    }
+
+    async function setLanguage(langCode) {
+      applyLanguage(langCode);
+      try {
+        await apiFetch("/api/settings", { method: "POST", body: { language: language.value } });
+        settings.value.language = language.value;
+      } catch (err) {
+        notify(err.message, "err");
+      }
+    }
+
+    async function setTheme(pref) {
+      applyTheme(pref);
+      try {
+        await apiFetch("/api/settings", { method: "POST", body: { theme: themePref.value } });
+        settings.value.theme = themePref.value;
+      } catch (err) {
+        notify(err.message, "err");
+      }
+    }
+
+    async function cycleTheme() {
+      const order = ["neon", "light", "dark", "system"];
+      const idx = order.indexOf(themePref.value);
+      const next = order[(idx + 1) % order.length];
+      await setTheme(next);
+    }
+
+    const themeIcon = computed(() => {
+      const item = THEME_OPTIONS.find((x) => x.id === themePref.value);
+      return item ? item.icon : "⚡";
+    });
+
+    const themeCycleTooltip = computed(() => {
+      const item = THEME_OPTIONS.find((x) => x.id === themePref.value) || THEME_OPTIONS[0];
+      return t("tooltip_theme_cycle", { current: t(item.labelKey) });
+    });
 
     function notify(text, kind = "ok") {
       const id = ++toastSeq;
       toasts.value.push({ id, text, kind });
       setTimeout(() => {
-        toasts.value = toasts.value.filter((t) => t.id !== id);
+        toasts.value = toasts.value.filter((item) => item.id !== id);
       }, 3200);
     }
 
-    async function copyText(value, message = "Скопировано!") {
+    async function copyText(value, message = null) {
+      const msg = message || t("toast_copied");
       try {
         await navigator.clipboard.writeText(value);
-        notify(message, "ok");
+        notify(msg, "ok");
       } catch {
         const ta = document.createElement("textarea");
         ta.value = value;
@@ -234,7 +340,7 @@ createApp({
         ta.select();
         document.execCommand("copy");
         document.body.removeChild(ta);
-        notify(message, "ok");
+        notify(msg, "ok");
       }
     }
 
@@ -268,14 +374,14 @@ createApp({
       if (!engine.value.running) return [];
       const activeSet = new Set((engine.value.active_ports || []).map(Number));
       return ports.value
-        .filter((s) => s.enabled && s.port && activeSet.has(Number(s.port)))
+        .filter((s) => s.enabled && s.port && s.profile_id && activeSet.has(Number(s.port)))
         .map((s) => {
           const cc = slotCountryCode(s);
           return {
             id: s.id,
             port: s.port,
             label: cc || stripEmoji(s.profile_name || s.label).slice(0, 10),
-            color: colorForPort(s.port),
+            color: colorForPort(s.port, resolvedTheme.value),
           };
         });
     });
@@ -311,11 +417,11 @@ createApp({
       settings.value = d.settings || settings.value;
       if (d.app_info) appInfo.value = d.app_info;
       if (d.update_info) updateInfo.value = d.update_info;
-      applyTheme(settings.value.theme || "neon");
 
       if (!settingsInitialized || syncSettingsForm) {
+        applyTheme(settings.value.theme || "neon");
+        applyLanguage(settings.value.language || "ru");
         settingsForm.autostart = Boolean(settings.value.autostart);
-        settingsForm.theme = settings.value.theme || "neon";
         settingsForm.core_engine = settings.value.core_engine || "xray";
         settingsForm.utls_fingerprint = settings.value.utls_fingerprint || "ios";
         settingsForm.sync_enabled = Boolean(settings.value.sync_enabled);
@@ -361,7 +467,7 @@ createApp({
           logEntries.value = (res.items || []).map((it) => ({
             seq: it.seq,
             text: it.text,
-            tokens: tokenizeLogLine(it.text),
+            tokens: tokenizeLogLine(it.text, resolvedTheme.value),
           }));
           lastLogSeq = Number(res.seq || 0);
           scrollLogViews();
@@ -378,7 +484,7 @@ createApp({
             logEntries.value.push({
               seq: it.seq,
               text: it.text,
-              tokens: tokenizeLogLine(it.text),
+              tokens: tokenizeLogLine(it.text, resolvedTheme.value),
             });
           }
           if (logEntries.value.length > 500) {
@@ -395,7 +501,7 @@ createApp({
         const res = await apiFetch("/api/logs/clear", { method: "POST", body: {} });
         logEntries.value = [];
         lastLogSeq = Number(res.seq || lastLogSeq);
-        notify("Логи очищены");
+        notify(t("toast_logs_cleared"));
       } catch (err) {
         notify(err.message, "err");
       }
@@ -403,7 +509,7 @@ createApp({
 
     function copyVisibleLogs() {
       const txt = filteredLogs.value.map((e) => e.text).join("\n");
-      copyText(txt || "", `Скопировано строк: ${filteredLogs.value.length}`);
+      copyText(txt || "", t("toast_logs_copied", { count: filteredLogs.value.length }));
     }
 
     // Resizable bottom dock height
@@ -433,7 +539,7 @@ createApp({
         await apiFetch(`/api/engine/${action}`, { method: "POST", body: {} });
         await loadState();
         await pollLogs(false);
-        notify(action === "stop" ? "Ядро остановлено" : "Ядро запущено и конфиг применён");
+        notify(action === "stop" ? t("toast_core_stopped") : t("toast_core_started"));
       } catch (err) {
         notify(err.message, "err");
       } finally {
@@ -455,7 +561,8 @@ createApp({
         slotModal.id = "";
         slotModal.port = nextFreePort.value;
         slotModal.label = "";
-        slotModal.profile_id = profiles.value.length ? profiles.value[0].id : "";
+        // Empty by default so user can create an unplugged socket immediately!
+        slotModal.profile_id = "";
       }
       slotModal.open = true;
     }
@@ -472,19 +579,20 @@ createApp({
             },
           });
           applySnapshot(res.data);
-          notify(`Порт ${slotModal.port} обновлён`);
+          notify(t("toast_port_updated", { port: slotModal.port }));
         } else {
+          const hasProf = Boolean(slotModal.profile_id);
           const res = await apiFetch("/api/port/add", {
             method: "POST",
             body: {
               port: Number(slotModal.port),
               label: slotModal.label,
-              profile_id: slotModal.profile_id || null,
-              enabled: Boolean(slotModal.profile_id),
+              profile_id: hasProf ? slotModal.profile_id : null,
+              enabled: hasProf,
             },
           });
           applySnapshot(res.data);
-          notify(`Порт ${slotModal.port} добавлен ⚡`);
+          notify(t("toast_port_added", { port: slotModal.port }));
         }
         slotModal.open = false;
       } catch (err) {
@@ -492,42 +600,12 @@ createApp({
       }
     }
 
-    async function toggleSlot(slot) {
-      try {
-        const nextEnabled = !slot.enabled;
-        const res = await apiFetch("/api/port/update", {
-          method: "POST",
-          body: { id: slot.id, enabled: nextEnabled },
-        });
-        applySnapshot(res.data);
-        notify(nextEnabled ? `Порт ${slot.port} включён` : `Порт ${slot.port} выключен`);
-      } catch (err) {
-        await loadState();
-        notify(err.message, "err");
-      }
-    }
-
-    async function deleteSlot(slot) {
-      if (!confirm(`Удалить розетку 127.0.0.1:${slot.port} (${slot.label})?`)) return;
-      try {
-        const res = await apiFetch("/api/port/delete", {
-          method: "POST",
-          body: { id: slot.id },
-        });
-        applySnapshot(res.data);
-        notify(`Порт ${slot.port} удалён`);
-      } catch (err) {
-        notify(err.message, "err");
-      }
-    }
-
-    function openServerPicker(ev, slot) {
+    function openServerPickerAtElement(btnEl, slot) {
       ctxMenu.visible = false;
       ctxMenu.item = null;
-      const btn = ev.currentTarget;
-      const rect = btn.getBoundingClientRect();
-      const ddW = 295;
-      const ddH = Math.min(330, Math.max(120, profiles.value.length * 40 + 48));
+      const rect = btnEl.getBoundingClientRect();
+      const ddW = 300;
+      const ddH = Math.min(350, Math.max(150, (profiles.value.length + 1) * 40 + 54));
       let x = rect.left;
       let y = rect.bottom + 4;
       if (x + ddW > window.innerWidth - 8) x = Math.max(8, window.innerWidth - ddW - 8);
@@ -546,16 +624,71 @@ createApp({
       });
     }
 
+    function openServerPicker(ev, slot) {
+      openServerPickerAtElement(ev.currentTarget, slot);
+    }
+
+    async function toggleSlot(slot, ev = null) {
+      if (!slot.enabled && !slot.profile_id) {
+        if (ev && ev.target) ev.target.checked = false;
+        notify(t("toast_pick_server_first"), "err");
+        const btn = document.querySelector(`[data-slot-picker="${slot.id}"]`);
+        if (btn) openServerPickerAtElement(btn, slot);
+        return;
+      }
+      try {
+        const nextEnabled = !slot.enabled;
+        const res = await apiFetch("/api/port/update", {
+          method: "POST",
+          body: { id: slot.id, enabled: nextEnabled },
+        });
+        applySnapshot(res.data);
+        notify(nextEnabled ? t("toast_port_on", { port: slot.port }) : t("toast_port_off", { port: slot.port }));
+      } catch (err) {
+        await loadState();
+        notify(err.message, "err");
+      }
+    }
+
+    async function deleteSlot(slot) {
+      if (!confirm(t("confirm_delete_port", { port: slot.port, label: slot.label }))) return;
+      try {
+        const res = await apiFetch("/api/port/delete", {
+          method: "POST",
+          body: { id: slot.id },
+        });
+        applySnapshot(res.data);
+        notify(t("toast_port_deleted", { port: slot.port }));
+      } catch (err) {
+        notify(err.message, "err");
+      }
+    }
+
     async function selectServerForSlot(slot, prof) {
       closeAllPopovers();
       if (!slot || !prof) return;
       try {
         const res = await apiFetch("/api/port/update", {
           method: "POST",
-          body: { id: slot.id, profile_id: prof.id },
+          body: { id: slot.id, profile_id: prof.id, enabled: true },
         });
         applySnapshot(res.data);
-        notify(`Порт ${slot.port} переключён на ${displayName(prof)} ⚡`);
+        notify(t("toast_port_switched", { port: slot.port, name: displayName(prof) }));
+      } catch (err) {
+        notify(err.message, "err");
+      }
+    }
+
+    async function clearServerForSlot(slot) {
+      closeAllPopovers();
+      if (!slot) return;
+      try {
+        const res = await apiFetch("/api/port/update", {
+          method: "POST",
+          body: { id: slot.id, profile_id: null, enabled: false },
+        });
+        applySnapshot(res.data);
+        notify(t("toast_port_cleared", { port: slot.port }));
       } catch (err) {
         notify(err.message, "err");
       }
@@ -576,7 +709,7 @@ createApp({
         await loadState();
         const checked = res.checked || [];
         const okCount = checked.filter((c) => c.ok).length;
-        notify(`Проверка завершена: ${okCount}/${checked.length} онлайн`, okCount === checked.length ? "ok" : "err");
+        notify(t("toast_check_done", { ok: okCount, total: checked.length }), okCount === checked.length ? "ok" : "err");
       } catch (err) {
         notify(err.message, "err");
       } finally {
@@ -606,7 +739,7 @@ createApp({
         });
         addModal.open = false;
         await loadState();
-        notify(`Добавлено серверов в каталог: ${res.added}`);
+        notify(t("toast_links_added", { count: res.added }));
       } catch (err) {
         notify(err.message, "err");
       } finally {
@@ -638,7 +771,7 @@ createApp({
           },
         });
         applySnapshot(res.data);
-        notify(`Создан порт ${res.slot.port} → ${displayName(prof)} ⚡`);
+        notify(t("toast_slot_created", { port: res.slot.port, name: displayName(prof) }));
         tab.value = "ports";
       } catch (err) {
         notify(err.message, "err");
@@ -660,21 +793,21 @@ createApp({
         });
         renameModal.open = false;
         await loadState();
-        notify("Профиль переименован");
+        notify(t("toast_profile_renamed"));
       } catch (err) {
         notify(err.message, "err");
       }
     }
 
     async function deleteProfile(p) {
-      if (!confirm(`Удалить профиль «${displayName(p)}» из каталога?`)) return;
+      if (!confirm(t("confirm_delete_profile", { name: displayName(p) }))) return;
       try {
         await apiFetch("/api/profile/update", {
           method: "POST",
           body: { id: p.id, action: "delete" },
         });
         await loadState();
-        notify(`Профиль «${displayName(p)}» удалён`);
+        notify(t("toast_profile_deleted", { name: displayName(p) }));
       } catch (err) {
         notify(err.message, "err");
       }
@@ -695,7 +828,7 @@ createApp({
         await loadState();
         const checked = res.checked || [];
         const okCount = checked.filter((c) => c.ok).length;
-        notify(`TCP-пинг завершён: ${okCount}/${checked.length} отвечают`, okCount === checked.length ? "ok" : "err");
+        notify(t("toast_ping_done", { ok: okCount, total: checked.length }), okCount === checked.length ? "ok" : "err");
       } catch (err) {
         notify(err.message, "err");
       } finally {
@@ -716,12 +849,12 @@ createApp({
       try {
         await apiFetch("/api/subscription/add", {
           method: "POST",
-          body: { name: newSub.name || "Подписка", url: newSub.url },
+          body: { name: newSub.name || "Subscription", url: newSub.url },
         });
         newSub.name = "";
         newSub.url = "";
         await loadState();
-        notify("Подписка добавлена и синхронизирована");
+        notify(t("toast_sub_added"));
       } catch (err) {
         notify(err.message, "err");
       } finally {
@@ -740,10 +873,9 @@ createApp({
         const items = (res.sync && res.sync.results) || [];
         const failed = items.filter((i) => !i.ok);
         if (failed.length) {
-          notify(`Ошибка синхронизации: ${failed[0].error}`, "err");
+          notify(t("toast_sub_sync_err", { err: failed[0].error }), "err");
         } else {
-          const suffix = res.sync && res.sync.restarted ? " (ядро перезапущено)" : "";
-          notify(`Подписки обновлены${suffix}`);
+          notify(res.sync && res.sync.restarted ? t("toast_sub_updated_restarted") : t("toast_sub_updated"));
         }
       } catch (err) {
         notify(err.message, "err");
@@ -753,14 +885,14 @@ createApp({
     }
 
     async function deleteSub(s) {
-      if (!confirm(`Удалить подписку «${s.name}» и связанные профили?`)) return;
+      if (!confirm(t("confirm_delete_sub", { name: s.name }))) return;
       try {
         await apiFetch("/api/subscription/delete", {
           method: "POST",
           body: { id: s.id, remove_profiles: true },
         });
         await loadState();
-        notify(`Подписка «${s.name}» удалена`);
+        notify(t("toast_sub_deleted", { name: s.name }));
       } catch (err) {
         notify(err.message, "err");
       }
@@ -769,12 +901,13 @@ createApp({
     async function saveSettings() {
       busy.settings = true;
       try {
-        const payload = { ...settingsForm };
+        const payload = { ...settingsForm, language: language.value, theme: themePref.value };
         if (!payload.tg_bot_token) delete payload.tg_bot_token;
         await apiFetch("/api/settings", { method: "POST", body: payload });
-        applyTheme(settingsForm.theme);
+        applyTheme(themePref.value);
+        applyLanguage(language.value);
         await loadState(true);
-        notify("Настройки сохранены");
+        notify(t("toast_settings_saved"));
       } catch (err) {
         notify(err.message, "err");
       } finally {
@@ -792,7 +925,7 @@ createApp({
         if (settingsForm.tg_bot_token) payload.tg_bot_token = settingsForm.tg_bot_token;
         const res = await apiFetch("/api/settings", { method: "POST", body: payload });
         await loadState(true);
-        notify(`Telegram: ${res.message || "Успешно"}`);
+        notify(t("toast_tg_res", { msg: res.message || "OK" }));
       } catch (err) {
         notify(err.message, "err");
       } finally {
@@ -806,9 +939,9 @@ createApp({
     function formatBytes(bytes) {
       const n = Number(bytes || 0);
       if (!n || n <= 0) return "";
-      if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} МБ`;
-      if (n >= 1024) return `${Math.round(n / 1024)} КБ`;
-      return `${n} Б`;
+      if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} ${t("unit_mb")}`;
+      if (n >= 1024) return `${Math.round(n / 1024)} ${t("unit_kb")}`;
+      return `${n} ${t("unit_b")}`;
     }
 
     function openUpdateModal() {
@@ -829,13 +962,13 @@ createApp({
         if (updateInfo.value) {
           const st = updateInfo.value.status;
           if (st === "update_available") {
-            notify(`Доступно обновление v${updateInfo.value.latest_version}!`, "ok");
+            notify(t("toast_upd_avail", { ver: updateInfo.value.latest_version }), "ok");
           } else if (st === "up_to_date") {
-            notify(`Установлена актуальная версия v${appInfo.value.version}`, "ok");
+            notify(t("toast_upd_latest", { ver: appInfo.value.version }), "ok");
           } else if (st === "not_published") {
-            notify(updateInfo.value.message || "Репозиторий обновлений ещё не опубликован", "ok");
+            notify(t("modal_upd_not_pub"), "ok");
           } else {
-            notify(updateInfo.value.message || "Не удалось проверить обновления", "err");
+            notify(updateInfo.value.message || t("modal_upd_err"), "err");
           }
         }
       } catch (err) {
@@ -853,7 +986,7 @@ createApp({
           method: "POST",
           body: { download_url: updateInfo.value.download_url },
         });
-        notify(res.message || "Обновление загружено! Перезапуск...", "ok");
+        notify(res.message || t("toast_upd_downloading"), "ok");
       } catch (err) {
         notify(err.message, "err");
       } finally {
@@ -884,7 +1017,7 @@ createApp({
       ctxMenu.kind = "slot";
       ctxMenu.item = slot;
       ctxMenu.visible = true;
-      positionMenu(ev, 248, 295);
+      positionMenu(ev, 248, 320);
     }
 
     function openProfileCtxMenu(ev, prof) {
@@ -905,11 +1038,11 @@ createApp({
 
     function onGlobalMouseDown(ev) {
       if (!hasOpenPopover.value) return;
-      const t = ev.target;
+      const target = ev.target;
       if (
-        t &&
-        typeof t.closest === "function" &&
-        (t.closest(".ctx-menu") || t.closest(".srv-dropdown"))
+        target &&
+        typeof target.closest === "function" &&
+        (target.closest(".ctx-menu") || target.closest(".srv-dropdown"))
       ) {
         return;
       }
@@ -932,9 +1065,10 @@ createApp({
       closeAllPopovers();
       if (!item) return;
       if (kind === "slot_check") checkSlots(item.id);
-      else if (kind === "copy_host") copyText(`127.0.0.1:${item.port}`, `Скопировано 127.0.0.1:${item.port}`);
-      else if (kind === "copy_http") copyText(`http://127.0.0.1:${item.port}`, `Скопировано http://127.0.0.1:${item.port}`);
-      else if (kind === "copy_socks") copyText(`socks5://127.0.0.1:${item.port}`, `Скопировано socks5://127.0.0.1:${item.port}`);
+      else if (kind === "slot_clear") clearServerForSlot(item);
+      else if (kind === "copy_host") copyText(`127.0.0.1:${item.port}`, t("toast_copied_val", { val: `127.0.0.1:${item.port}` }));
+      else if (kind === "copy_http") copyText(`http://127.0.0.1:${item.port}`, t("toast_copied_val", { val: `http://127.0.0.1:${item.port}` }));
+      else if (kind === "copy_socks") copyText(`socks5://127.0.0.1:${item.port}`, t("toast_copied_val", { val: `socks5://127.0.0.1:${item.port}` }));
       else if (kind === "slot_edit") openSlotModal(item);
       else if (kind === "slot_toggle") toggleSlot(item);
       else if (kind === "slot_delete") deleteSlot(item);
@@ -968,7 +1102,7 @@ createApp({
     }
 
     function slotCountryCode(slot) {
-      if (!slot) return null;
+      if (!slot || !slot.profile_id) return null;
       const pseudo = {
         name: slot.profile_name || slot.label || "",
         match_key: slot.profile_match_key || "",
@@ -983,7 +1117,7 @@ createApp({
     }
 
     function slotServerPing(slot) {
-      if (!slot) return null;
+      if (!slot || !slot.profile_id) return null;
       if (slot.last_check && typeof slot.last_check.ping_ms === "number") return slot.last_check.ping_ms;
       if (typeof slot.profile_ping_ms === "number") return slot.profile_ping_ms;
       return null;
@@ -1050,7 +1184,7 @@ createApp({
         applySnapshot(res.data);
       } catch (err) {
         ports.value = prevOrder;
-        notify(`Не удалось сохранить порядок портов: ${err.message}`, "err");
+        notify(t("toast_order_ports_err", { err: err.message }), "err");
       }
     }
 
@@ -1109,7 +1243,7 @@ createApp({
         applySnapshot(res.data);
       } catch (err) {
         profiles.value = prevOrder;
-        notify(`Не удалось сохранить порядок профилей: ${err.message}`, "err");
+        notify(t("toast_order_profiles_err", { err: err.message }), "err");
       }
     }
 
@@ -1136,15 +1270,22 @@ createApp({
 
     function pingTooltip(chk) {
       if (!chk) return "";
-      const tcpPart = typeof chk.ping_ms === "number" ? `${chk.ping_ms} мс` : "—";
+      const u = t("ms_unit");
+      const tcpPart = typeof chk.ping_ms === "number" ? `${chk.ping_ms} ${u}` : "—";
       const httpVal = typeof chk.http_ms === "number" ? chk.http_ms : chk.latency_ms;
-      const httpPart = typeof httpVal === "number" ? `${httpVal} мс` : "—";
-      return `TCP пинг до сервера: ${tcpPart} • Полный HTTPS-чек через прокси: ${httpPart}`;
+      const httpPart = typeof httpVal === "number" ? `${httpVal} ${u}` : "—";
+      return t("tooltip_ping", { tcp: tcpPart, http: httpPart });
     }
 
     let stateTimer = null;
     let logTimer = null;
     onMounted(() => {
+      if (typeof window.matchMedia === "function") {
+        systemColorMq = window.matchMedia("(prefers-color-scheme: dark)");
+        if (systemColorMq.addEventListener) {
+          systemColorMq.addEventListener("change", onSystemThemeChange);
+        }
+      }
       loadState(true);
       pollLogs(true);
       stateTimer = setInterval(() => loadState(false), 4000);
@@ -1158,6 +1299,9 @@ createApp({
     onUnmounted(() => {
       if (stateTimer) clearInterval(stateTimer);
       if (logTimer) clearInterval(logTimer);
+      if (systemColorMq && systemColorMq.removeEventListener) {
+        systemColorMq.removeEventListener("change", onSystemThemeChange);
+      }
       stopDockResize();
       document.removeEventListener("mousedown", onGlobalMouseDown, true);
       document.removeEventListener("keydown", onGlobalKeyDown, true);
@@ -1167,7 +1311,8 @@ createApp({
     });
 
     return {
-      tab, ports, profiles, subscriptions, nextFreePort, engine, appInfo, updateInfo, settings, settingsForm,
+      tab, language, supportedLanguages, themeOptions, themeIcon, themeCycleTooltip,
+      ports, profiles, subscriptions, nextFreePort, engine, appInfo, updateInfo, settings, settingsForm,
       busy, checkingSlotIds, pingingProfileIds,
       newSub, addModal, slotModal, assignModal, renameModal, updateModal,
       ctxMenu, ctxMenuEl, srvPicker, srvPickerEl, hasOpenPopover,
@@ -1175,9 +1320,9 @@ createApp({
       logEntries, filteredLogs, logPortFilter, logTextFilter, logAutoScroll, logPaused,
       dockCollapsed, dockHeight, dockLogEl, fullLogEl, knownPorts, activePortBadges,
       enabledPortsCount, engineDotClass, filteredPickerProfiles,
-      applyTheme, loadState, engineAction,
+      t, applyTheme, setTheme, cycleTheme, setLanguage, loadState, engineAction,
       openSlotModal, submitSlotModal, toggleSlot, deleteSlot,
-      openServerPicker, selectServerForSlot, checkSlots,
+      openServerPicker, selectServerForSlot, clearServerForSlot, checkSlots,
       openAddModal, submitAddLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
       openRenameProfileModal, submitRenameProfile, deleteProfile, pingProfiles,
       addSubscription, syncSubs, deleteSub, saveSettings, testTelegram,

@@ -5,7 +5,7 @@ import re
 APP_NAME = "NodeFlowPC"
 APP_SUBTITLE = "Proxy Client"
 APP_TITLE = "NodeFlowPC — Proxy Client"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 APP_PLATFORM = "Python + Vue 3 · Windows 10/11 x64"
 DEFAULT_UPDATE_REPO = "gryuser/nodeflowpc"
 

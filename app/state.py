@@ -40,6 +40,7 @@ def default_settings() -> dict[str, Any]:
     return {
         "autostart": False,
         "theme": "neon",
+        "language": "ru",
         "core_engine": "xray",
         "utls_fingerprint": "ios",
         "sync_enabled": True,
@@ -776,8 +777,10 @@ class StateStore:
                 want = bool(patch["autostart"])
                 set_windows_autostart(want)
                 s["autostart"] = get_windows_autostart() if winreg is not None else want
-            if "theme" in patch and patch["theme"] in ("neon", "dark"):
+            if "theme" in patch and patch["theme"] in ("neon", "light", "dark", "system"):
                 s["theme"] = patch["theme"]
+            if "language" in patch and patch["language"] in ("en", "ru", "zh-CN", "zh-TW", "fa"):
+                s["language"] = patch["language"]
             if "core_engine" in patch and patch["core_engine"] in ("xray", "sing-box"):
                 s["core_engine"] = patch["core_engine"]
             if "utls_fingerprint" in patch and patch["utls_fingerprint"] in ("ios", "link", "chrome", "firefox"):
