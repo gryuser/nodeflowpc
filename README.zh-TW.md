@@ -9,7 +9,7 @@
 <h1 align="center">NodeFlowPC</h1>
 
 <p align="center">
-  <strong>專為 Windows 設計的連接埠優先（Port-First）多連接埠代理用戶端</strong>
+  <strong>NodeFlowPC：基於 Xray-core 與 sing-box 的代理/VPN 客戶端——一切圍繞本地埠口展開，而非地區節點列表。</strong>
 </p>
 
 <p align="center">
@@ -39,6 +39,12 @@
 - **設定一次，永久一鍵換國：** 將 Chrome 設定檔 A 指向 `127.0.0.1:20846`、設定檔 B 指向 `127.0.0.1:10801`、Telegram / WebView2 指向 `127.0.0.1:10803`，隨時一鍵在瑞典、美國、台灣或 **`⭕ 空（未連線）`** 之間切換。
 - **零連接埠與標籤衝突：** 多個本機連接埠插座可**同時指向同一個上游 VPN 伺服器**，也可保持空插座（`空`）待需要時再接入。
 - **自動承接訂閱 IP 輪替：** 當 Gist 或訂閱來源的伺服器 IP／金鑰輪替時，所有連接埠插座的埠號、名稱、排序與啟用狀態皆會完整保留。
+
+### 介面預覽
+
+<p align="center">
+  <img src="docs/screenshot-ui.png" alt="NodeFlowPC UI" width="880">
+</p>
 
 ---
 

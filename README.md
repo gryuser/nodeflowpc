@@ -9,7 +9,7 @@
 <h1 align="center">NodeFlowPC</h1>
 
 <p align="center">
-  <strong>Port-First Multi-Port Proxy Client for Windows</strong>
+  <strong>NodeFlowPC: a proxy &amp; VPN client powered by Xray-core &amp; sing-box built around local ports, not a list of regions.</strong>
 </p>
 
 <p align="center">
@@ -39,6 +39,12 @@
 - **Configure each app once, never touch flags again:** Bind Chrome Profile A to `127.0.0.1:20846`, Chrome Profile B to `127.0.0.1:10801`, Telegram / WebView2 to `127.0.0.1:10803`, and switch any of them between Sweden, USA, Taiwan, or **Empty (unplugged)** in 1 click.
 - **Zero port or tag conflicts:** Multiple local port sockets can route through the **exact same upstream VPN server simultaneously**, or remain cleanly unplugged (`⭕ None / Empty`) until you need them.
 - **Survives IP & key rotation automatically:** When your subscription/Gist rotates server IPs, every port socket keeps its exact port number, label, order, and active state automatically.
+
+### Interface Preview
+
+<p align="center">
+  <img src="docs/screenshot-ui.png" alt="NodeFlowPC UI" width="880">
+</p>
 
 ---
 
