@@ -144,7 +144,7 @@ createApp({
       name: "NodeFlowPC",
       subtitle: "Proxy Client",
       title: "NodeFlowPC — Proxy Client",
-      version: "1.0.1",
+      version: "1.0.2",
       platform: "Python + Vue 3 · Windows 10/11 x64",
       frozen: false,
       repo: "gryuser/nodeflowpc",

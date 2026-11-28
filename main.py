@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
+import os
 import sys
 import threading
 import urllib.request
@@ -177,22 +178,37 @@ def main() -> int:
             except Exception:
                 pass
 
-    def shutdown_app() -> None:
+    def shutdown_app(force_exit: bool = False) -> None:
         if quitting.is_set():
+            if force_exit:
+                threading.Timer(0.6, lambda: os._exit(0)).start()
             return
         quitting.set()
         controller.stop_background_tasks()
+        try:
+            engine.stop()
+        except Exception:
+            pass
+        if force_exit:
+            # Guarantee PID terminates promptly even if WebView2/tray threads linger during self-update
+            threading.Timer(0.6, lambda: os._exit(0)).start()
         if tray_ref:
-            tray_ref[0].stop()
-        engine.stop()
-        api.stop()
+            try:
+                tray_ref[0].stop()
+            except Exception:
+                pass
+        try:
+            api.stop()
+        except Exception:
+            pass
         if window_ref:
             try:
                 window_ref[0].destroy()
             except Exception:
                 pass
+        guard.release()
 
-    api.on_shutdown = shutdown_app
+    api.on_shutdown = lambda: shutdown_app(force_exit=True)
 
     tray = TrayManager(controller, on_open_window=show_window, on_quit=shutdown_app)
     tray_ref.append(tray)

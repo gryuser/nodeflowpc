@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import json
 import socket
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -23,9 +25,11 @@ from app.singbox import SingBoxManager
 from app.state import StateStore
 from app.updater import (
     check_github_release,
+    launch_apply_update_script,
     parse_github_release_payload,
     safe_extract_zip,
     select_release_asset,
+    write_apply_update_script,
 )
 from app.version import (
     APP_NAME,
@@ -347,7 +351,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
     def test_brand_constants_and_semver_comparison(self) -> None:
         self.assertEqual(APP_NAME, "NodeFlowPC")
         self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
-        self.assertEqual(APP_VERSION, "1.0.1")
+        self.assertEqual(APP_VERSION, "1.0.2")
         self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
 
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
@@ -453,6 +457,80 @@ class UpdaterAndVersionTests(unittest.TestCase):
             self.assertIsNone(cleared["profile_id"])
             self.assertFalse(cleared["enabled"])
             self.assertIsNone(cleared["last_check"])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows-only PowerShell self-updater test")
+    def test_silent_ps1_updater_kills_stuck_pid_and_preserves_state_json(self) -> None:
+        # Use Cyrillic directory name to prove UTF-8 BOM handles paths like "Дашборд впн"
+        with tempfile.TemporaryDirectory(prefix="nfpc_тест_") as td:
+            root = Path(td)
+            app_dir = root / "Папка Клиента"
+            runtime_dir = app_dir / "runtime"
+            data_dir = app_dir / "data"
+            stage_root = runtime_dir / "update_stage"
+            stage_src = stage_root / "NodeFlowPC"
+            zip_path = runtime_dir / "update_pkg.zip"
+            ps1_path = runtime_dir / "apply_update.ps1"
+            log_path = runtime_dir / "update.log"
+
+            data_dir.mkdir(parents=True)
+            runtime_dir.mkdir(parents=True)
+            (stage_src / "_internal" / "ui").mkdir(parents=True)
+            (stage_src / "data").mkdir(parents=True)
+
+            # User's sacred state.json vs decoy inside update archive
+            sentinel_state = json.dumps({"ports": [{"port": 20846, "label": "Sweden"}], "keep": True})
+            (data_dir / "state.json").write_text(sentinel_state, encoding="utf-8")
+            (app_dir / "NodeFlowPC.exe").write_bytes(b"OLD_EXE_1_0_0")
+            zip_path.write_bytes(b"FAKE_ZIP_BYTES")
+
+            (stage_src / "NodeFlowPC.exe").write_bytes(b"NEW_EXE_1_0_2")
+            (stage_src / "_internal" / "ui" / "index.html").write_text("<html>v1.0.2</html>", encoding="utf-8")
+            (stage_src / "data" / "state.json").write_text('{"corrupted": true}', encoding="utf-8")
+
+            # Spawn a dummy stuck child process simulating a hanging old NodeFlowPC.exe
+            stuck = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(60)"],
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+            )
+            try:
+                write_apply_update_script(
+                    ps1_path,
+                    old_pid=stuck.pid,
+                    src_dir=stage_src,
+                    app_dir=app_dir,
+                    zip_path=zip_path,
+                    stage_dir=stage_root,
+                    log_path=log_path,
+                    wait_iterations=2,  # 1s timeout in test so it exercises force-kill path quickly
+                    launch_exe=False,
+                )
+                updater_proc = launch_apply_update_script(ps1_path)
+                rc = updater_proc.wait(timeout=20)
+                self.assertEqual(rc, 0)
+
+                # 1. Stuck old PID must be terminated
+                stuck_rc = stuck.wait(timeout=5)
+                self.assertIsNotNone(stuck_rc)
+
+                # 2. New files copied cleanly
+                self.assertEqual((app_dir / "NodeFlowPC.exe").read_bytes(), b"NEW_EXE_1_0_2")
+                self.assertEqual(
+                    (app_dir / "_internal" / "ui" / "index.html").read_text(encoding="utf-8"),
+                    "<html>v1.0.2</html>",
+                )
+
+                # 3. User's data/state.json strictly untouched
+                self.assertEqual((data_dir / "state.json").read_text(encoding="utf-8"), sentinel_state)
+
+                # 4. Temp artifacts cleaned & update.log recorded SUCCESS
+                self.assertFalse(zip_path.exists())
+                self.assertFalse(stage_root.exists())
+                self.assertFalse(ps1_path.exists())
+                log_txt = log_path.read_text(encoding="utf-8")
+                self.assertIn("SUCCESS: Update applied cleanly.", log_txt)
+            finally:
+                if stuck.poll() is None:
+                    stuck.kill()
 
 
 if __name__ == "__main__":

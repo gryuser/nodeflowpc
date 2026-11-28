@@ -25,7 +25,137 @@ ALLOWED_DOWNLOAD_PREFIXES = (
 )
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-DETACHED_PROCESS = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+
+
+def _ps_quote(value: str) -> str:
+    """Safely single-quote a string literal for PowerShell."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def write_apply_update_script(
+    ps1_path: Path,
+    *,
+    old_pid: int,
+    src_dir: Path,
+    app_dir: Path,
+    zip_path: Path,
+    stage_dir: Path,
+    log_path: Path,
+    wait_iterations: int = 10,
+    launch_exe: bool = True,
+) -> Path:
+    """
+    Generate a 100% hidden UTF-8-with-BOM PowerShell self-updater script.
+    UTF-8 BOM is mandatory so Windows PowerShell 5.1 handles Cyrillic paths cleanly.
+    """
+    launch_flag = "$true" if launch_exe else "$false"
+    lines = [
+        "$ErrorActionPreference = 'Continue'",
+        f"$OldPid = {int(old_pid)}",
+        f"$SrcDir = {_ps_quote(str(src_dir.resolve()))}",
+        f"$AppDir = {_ps_quote(str(app_dir.resolve()))}",
+        f"$ZipPath = {_ps_quote(str(zip_path.resolve()))}",
+        f"$StageDir = {_ps_quote(str(stage_dir.resolve()))}",
+        f"$LogPath = {_ps_quote(str(log_path.resolve()))}",
+        f"$SelfPath = {_ps_quote(str(ps1_path.resolve()))}",
+        f"$WaitIters = {max(1, int(wait_iterations))}",
+        f"$LaunchExe = {launch_flag}",
+        "",
+        "function Write-UpdateLog([string]$msg) {",
+        "  try {",
+        "    $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'",
+        "    $dir = Split-Path -Parent $LogPath",
+        "    if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }",
+        "    Add-Content -Path $LogPath -Value \"[$ts] $msg\" -Encoding UTF8",
+        "  } catch {}",
+        "}",
+        "",
+        "Write-UpdateLog \"Starting update: OldPid=$OldPid Src=$SrcDir Dst=$AppDir\"",
+        "",
+        "# 1. Wait up to 5 seconds (10 x 500ms) for old process to exit cleanly",
+        "for ($i = 1; $i -le $WaitIters; $i++) {",
+        "  $p = Get-Process -Id $OldPid -ErrorAction SilentlyContinue",
+        "  if (-not $p) {",
+        "    Write-UpdateLog \"Old process $OldPid exited cleanly on check $i.\"",
+        "    break",
+        "  }",
+        "  Start-Sleep -Milliseconds 500",
+        "}",
+        "",
+        "# 2. Force-terminate old process & any bundled core binaries still locking $AppDir",
+        "$stillAlive = Get-Process -Id $OldPid -ErrorAction SilentlyContinue",
+        "if ($stillAlive) {",
+        "  Write-UpdateLog \"Old process $OldPid still alive after timeout; force stopping.\"",
+        "  Stop-Process -Id $OldPid -Force -ErrorAction SilentlyContinue",
+        "  Start-Sleep -Milliseconds 400",
+        "}",
+        "try {",
+        "  $normApp = $AppDir.TrimEnd('\\').ToLowerInvariant()",
+        "  $cores = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {",
+        "    ($_.Name -match '^(xray|sing-box)\\.exe$') -and $_.ExecutablePath -and $_.ExecutablePath.ToLowerInvariant().StartsWith($normApp)",
+        "  }",
+        "  foreach ($c in $cores) {",
+        "    Write-UpdateLog \"Stopping lingering core process $($c.Name) (PID $($c.ProcessId))\"",
+        "    Stop-Process -Id $c.ProcessId -Force -ErrorAction SilentlyContinue",
+        "  }",
+        "} catch {",
+        "  Write-UpdateLog \"Core cleanup warning: $_\"",
+        "}",
+        "Start-Sleep -Milliseconds 300",
+        "",
+        "# 3. Copy updated files via robocopy, strictly excluding user data/ and runtime/",
+        "Write-UpdateLog 'Running robocopy /E /R:3 /W:1 /XD data runtime ...'",
+        "$null = & robocopy $SrcDir $AppDir /E /R:3 /W:1 /XD data runtime /NFL /NDL /NJH /NJS /NP",
+        "$rc = $LASTEXITCODE",
+        "Write-UpdateLog \"robocopy exited with code $rc\"",
+        "if ($rc -ge 8) {",
+        "  Write-UpdateLog \"ERROR: robocopy failed with code $rc; aborting launch.\"",
+        "  exit 1",
+        "}",
+        "",
+        "# 4. Clean temporary update artifacts",
+        "try { if (Test-Path $ZipPath) { Remove-Item -Path $ZipPath -Force -ErrorAction SilentlyContinue } } catch {}",
+        "try { if (Test-Path $StageDir) { Remove-Item -Path $StageDir -Recurse -Force -ErrorAction SilentlyContinue } } catch {}",
+        "",
+        "# 5. Launch updated NodeFlowPC.exe",
+        "if ($LaunchExe) {",
+        "  $exePath = Join-Path $AppDir 'NodeFlowPC.exe'",
+        "  if (Test-Path $exePath) {",
+        "    Write-UpdateLog \"Launching updated $exePath\"",
+        "    Start-Process -FilePath $exePath -WorkingDirectory $AppDir",
+        "  } else {",
+        "    Write-UpdateLog \"WARNING: $exePath not found after robocopy.\"",
+        "  }",
+        "}",
+        "Write-UpdateLog 'SUCCESS: Update applied cleanly.'",
+        "try { if (Test-Path $SelfPath) { Remove-Item -Path $SelfPath -Force -ErrorAction SilentlyContinue } } catch {}",
+    ]
+    ps1_path.parent.mkdir(parents=True, exist_ok=True)
+    # UTF-8 with BOM so Windows PowerShell 5.1 parses Cyrillic paths accurately
+    ps1_path.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8-sig"))
+    return ps1_path
+
+
+def launch_apply_update_script(ps1_path: Path) -> subprocess.Popen[bytes]:
+    """Launch PowerShell updater completely hidden (CREATE_NO_WINDOW, NO DETACHED_PROCESS)."""
+    return subprocess.Popen(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(ps1_path),
+        ],
+        creationflags=CREATE_NO_WINDOW,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+    )
 
 
 def validate_repo_slug(repo: str) -> str:
@@ -252,7 +382,8 @@ def install_update_from_zip(
     runtime_dir.mkdir(parents=True, exist_ok=True)
     zip_path = runtime_dir / "update_pkg.zip"
     stage_dir = runtime_dir / "update_stage"
-    bat_path = runtime_dir / "apply_update.bat"
+    ps1_path = runtime_dir / "apply_update.ps1"
+    log_path = runtime_dir / "update.log"
 
     headers = {
         "User-Agent": f"{APP_NAME}/{APP_VERSION}",
@@ -275,39 +406,21 @@ def install_update_from_zip(
     target_dir = app_dir.resolve()
     pid = os.getpid()
 
-    bat_lines = [
-        "@echo off",
-        "chcp 65001 >nul",
-        f'set "PID={pid}"',
-        f'set "SRC={src_dir}"',
-        f'set "DST={target_dir}"',
-        f'set "ZIP={zip_path.resolve()}"',
-        f'set "STAGE={stage_dir.resolve()}"',
-        "set /a tries=0",
-        ":wait_loop",
-        'tasklist /FI "PID eq %PID%" 2>nul | find "%PID%" >nul',
-        "if errorlevel 1 goto :apply_copy",
-        "set /a tries+=1",
-        "if %tries% GEQ 40 goto :apply_copy",
-        "ping -n 2 127.0.0.1 >nul",
-        "goto :wait_loop",
-        ":apply_copy",
-        'robocopy "%SRC%" "%DST%" /E /XD data runtime /R:3 /W:1 >nul',
-        'start "" "%DST%\\NodeFlowPC.exe"',
-        'del /f /q "%ZIP%" >nul 2>&1',
-        'rmdir /s /q "%STAGE%" >nul 2>&1',
-        'del /f /q "%~f0" >nul 2>&1',
-    ]
-    bat_path.write_bytes(("\r\n".join(bat_lines) + "\r\n").encode("utf-8"))
-
-    subprocess.Popen(
-        ["cmd.exe", "/c", str(bat_path)],
-        creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW,
-        close_fds=True,
+    write_apply_update_script(
+        ps1_path,
+        old_pid=pid,
+        src_dir=src_dir,
+        app_dir=target_dir,
+        zip_path=zip_path,
+        stage_dir=stage_dir,
+        log_path=log_path,
+        wait_iterations=10,
+        launch_exe=True,
     )
+    launch_apply_update_script(ps1_path)
 
     if on_before_restart:
-        threading.Timer(0.45, on_before_restart).start()
+        threading.Timer(0.35, on_before_restart).start()
 
     return {
         "ok": True,
