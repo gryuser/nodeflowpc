@@ -1,0 +1,193 @@
+name: Build & Release Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Portable
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js (for JS syntax check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Download official Xray-core & sing-box binaries
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+
+          $xrayZip = Join-Path $env:RUNNER_TEMP 'xray.zip'
+          $xrayDir = Join-Path $env:RUNNER_TEMP 'xray_ext'
+          Invoke-WebRequest -Uri 'https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-windows-64.zip' -OutFile $xrayZip
+          Expand-Archive -Path $xrayZip -DestinationPath $xrayDir -Force
+          $xrayExe = Get-ChildItem -Path $xrayDir -Filter 'xray.exe' -Recurse | Select-Object -First 1
+          if (-not $xrayExe) { throw 'xray.exe not found in archive' }
+          Copy-Item $xrayExe.FullName 'bin\xray.exe' -Force
+
+          $sbZip = Join-Path $env:RUNNER_TEMP 'sing-box.zip'
+          $sbDir = Join-Path $env:RUNNER_TEMP 'sb_ext'
+          Invoke-WebRequest -Uri 'https://github.com/SagerNet/sing-box/releases/download/v1.12.12/sing-box-1.12.12-windows-amd64.zip' -OutFile $sbZip
+          Expand-Archive -Path $sbZip -DestinationPath $sbDir -Force
+          $sbExe = Get-ChildItem -Path $sbDir -Filter 'sing-box.exe' -Recurse | Select-Object -First 1
+          if (-not $sbExe) { throw 'sing-box.exe not found in archive' }
+          Copy-Item $sbExe.FullName 'bin\sing-box.exe' -Force
+
+          & .\bin\xray.exe version | Select-Object -First 1
+          & .\bin\sing-box.exe version | Select-Object -First 1
+
+      - name: Verify JS syntax and run unit tests
+        run: |
+          node --check ui/i18n.js
+          node --check ui/flags.js
+          node --check ui/app.js
+          python -m unittest discover -s tests -v
+
+      - name: Build NodeFlowPC.exe with PyInstaller
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --noconsole `
+            --name NodeFlowPC --icon ui/nodeflow.ico `
+            --add-data "ui;ui" --add-data "bin;bin" `
+            --hidden-import pystray._win32 --collect-all webview --collect-all clr_loader main.py
+
+      - name: Run headless smoke-test & enforce sterile dist
+        run: |
+          $smokeHome = Join-Path $env:RUNNER_TEMP 'nfpc_smoke_home'
+          $smokeReport = Join-Path $env:RUNNER_TEMP 'nfpc_smoke.json'
+          $env:NODEFLOWPC_HOME = $smokeHome
+          $proc = Start-Process -FilePath (Resolve-Path 'dist\NodeFlowPC\NodeFlowPC.exe') `
+            -ArgumentList @('--smoke-test', '--smoke-report', $smokeReport) -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Smoke test failed with exit code $($proc.ExitCode)" }
+          Get-Content $smokeReport -Raw
+
+          # Strictly ensure zero user data or runtime files exist in dist
+          foreach ($dir in @('dist\NodeFlowPC\data', 'dist\NodeFlowPC\runtime')) {
+            if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+          }
+
+      - name: Package sterile ZIP and generate SHA-256 + VirusTotal notes
+        id: pack
+        run: |
+          $isTag = '${{ github.ref }}'.StartsWith('refs/tags/v')
+          if ($isTag) {
+            $ver = '${{ github.ref_name }}'
+          } else {
+            $appVer = python -c "from app.version import APP_VERSION; print(APP_VERSION)"
+            $sha = git rev-parse --short HEAD
+            $ver = "v$appVer-ci-$sha"
+          }
+          $zipName = "NodeFlowPC-$ver-win64.zip"
+          $zipPath = Join-Path $env:RUNNER_TEMP $zipName
+
+          $env:PACK_VER = $ver
+          $env:PACK_ZIP_NAME = $zipName
+          $env:PACK_ZIP_PATH = $zipPath
+
+          $py = @'
+          import hashlib, os, textwrap, zipfile
+          from pathlib import Path
+
+          ver = os.environ["PACK_VER"]
+          zip_name = os.environ["PACK_ZIP_NAME"]
+          out_zip = Path(os.environ["PACK_ZIP_PATH"])
+          dist_dir = Path("dist/NodeFlowPC")
+          excluded_top = {"data", "runtime"}
+
+          with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+              for root, dirs, files in os.walk(dist_dir):
+                  rel_root = Path(root).relative_to(dist_dir)
+                  if rel_root == Path("."):
+                      dirs[:] = [d for d in dirs if d.lower() not in excluded_top]
+                  for fname in sorted(files):
+                      if fname.lower().endswith((".bak", ".log")):
+                          continue
+                      full = Path(root) / fname
+                      arcname = (Path("NodeFlowPC") / full.relative_to(dist_dir)).as_posix()
+                      zf.write(full, arcname)
+
+          with zipfile.ZipFile(out_zip, "r") as zf:
+              names = zf.namelist()
+              bad = [n for n in names if n.lower().startswith(("nodeflowpc/data/", "nodeflowpc/runtime/")) or n.lower().endswith(("state.json", "config.json", ".bak"))]
+              assert not bad, f"Forbidden files in archive: {bad}"
+              assert "NodeFlowPC/NodeFlowPC.exe" in names, "Missing NodeFlowPC.exe"
+
+          def sha256(p: Path) -> str:
+              h = hashlib.sha256()
+              with open(p, "rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(chunk)
+              return h.hexdigest().lower()
+
+          zip_sha = sha256(out_zip)
+          exe_sha = sha256(dist_dir / "NodeFlowPC.exe")
+          print(f"ZIP_SHA256={zip_sha}")
+          print(f"EXE_SHA256={exe_sha}")
+
+          notes = textwrap.dedent(f"""\
+              ## NodeFlowPC {ver}
+
+              Portable Windows 10/11 x64 build generated transparently by GitHub Actions from this open-source repository.
+
+              ### Quick Start
+              1. Download **`{zip_name}`** below.
+              2. Extract the `NodeFlowPC` folder anywhere on your PC.
+              3. Run **`NodeFlowPC.exe`** — no installation or administrator privileges required.
+
+              ### 🛡️ Verification & VirusTotal
+
+              | File | SHA-256 | VirusTotal |
+              |---|---|---|
+              | `{zip_name}` | `{zip_sha}` | [View on VirusTotal](https://www.virustotal.com/gui/file/{zip_sha}) |
+              | `NodeFlowPC.exe` | `{exe_sha}` | [View on VirusTotal](https://www.virustotal.com/gui/file/{exe_sha}) |
+
+              Built with PyInstaller on `windows-latest` via GitHub Actions. You can verify the SHA-256 checksum or inspect the build logs in Actions.
+          """)
+          Path(os.environ["RUNNER_TEMP"], "release_notes.md").write_text(notes, encoding="utf-8")
+          '@
+          $py | python -
+
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload artifact (workflow_dispatch test run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.zip_name }}
+          path: ${{ steps.pack.outputs.zip_path }}
+          retention-days: 14
+
+      - name: Publish GitHub Release (tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release_notes.md'
+          gh release create '${{ github.ref_name }}' '${{ steps.pack.outputs.zip_path }}' `
+            --title 'NodeFlowPC ${{ github.ref_name }}' `
+            --notes-file $notesFile
