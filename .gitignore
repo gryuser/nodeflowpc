@@ -1,0 +1,17 @@
+# Runtime, user data & secrets
+data/
+runtime/
+*.bak
+*.log
+
+# Bundled core binaries & release archives
+bin/*.exe
+*.zip
+
+# Python & build artifacts
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec

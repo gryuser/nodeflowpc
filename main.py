@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import argparse
+import ctypes
+import json
+import sys
+import threading
+import urllib.request
+from pathlib import Path
+
+from app.monitor import PortRouterController
+from app.paths import get_singbox_bin, get_ui_dir
+from app.server import LocalAPIServer
+from app.singbox import SingBoxManager
+from app.state import StateStore
+from app.version import APP_NAME, APP_TITLE, APP_VERSION
+
+MUTEX_NAME = "Local\\NodeFlowPCSingleInstanceMutex"
+SHOW_EVENT_NAME = "Local\\NodeFlowPCShowWindowEvent"
+ERROR_ALREADY_EXISTS = 183
+
+
+class SingleInstanceGuard:
+    def __init__(self) -> None:
+        self._mutex = None
+        self._event = None
+
+    def acquire_or_signal_existing(self) -> bool:
+        if sys.platform != "win32":
+            return True
+        kernel32 = ctypes.windll.kernel32
+        self._mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+        last_err = kernel32.GetLastError()
+        if last_err == ERROR_ALREADY_EXISTS:
+            # Signal running instance to show its window
+            ev = kernel32.OpenEventW(0x0002, False, SHOW_EVENT_NAME)  # EVENT_MODIFY_STATE
+            if ev:
+                kernel32.SetEvent(ev)
+                kernel32.CloseHandle(ev)
+            return False
+        self._event = kernel32.CreateEventW(None, False, False, SHOW_EVENT_NAME)
+        return True
+
+    def watch_show_event(self, on_show: callable, stop_event: threading.Event) -> None:  # type: ignore[valid-type]
+        if sys.platform != "win32" or not self._event:
+            return
+        kernel32 = ctypes.windll.kernel32
+
+        def _loop() -> None:
+            while not stop_event.is_set():
+                res = kernel32.WaitForSingleObject(self._event, 500)
+                if res == 0:  # WAIT_OBJECT_0
+                    try:
+                        on_show()
+                    except Exception:
+                        pass
+
+        threading.Thread(target=_loop, daemon=True).start()
+
+    def release(self) -> None:
+        if sys.platform != "win32":
+            return
+        kernel32 = ctypes.windll.kernel32
+        if self._event:
+            kernel32.CloseHandle(self._event)
+            self._event = None
+        if self._mutex:
+            kernel32.CloseHandle(self._mutex)
+            self._mutex = None
+
+
+def run_smoke_test(report_file: str | None = None) -> int:
+    """Headless self-test for both dev Python and frozen PyInstaller PortRouter.exe."""
+    store = StateStore()
+    engine = SingBoxManager()
+    controller = PortRouterController(store, engine)
+    api = LocalAPIServer(controller)
+    port = api.start()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/state",
+            headers={"X-Api-Token": api.api_token},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            state_json = json.loads(resp.read().decode("utf-8"))
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
+            html = resp.read().decode("utf-8")
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/vendor/vue.global.prod.js", timeout=5) as resp:
+            vue_bytes = resp.read()
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/nodeflow.png", timeout=5) as resp:
+            icon_bytes = resp.read()
+
+        app_info = state_json["data"].get("app_info") or {}
+        result = {
+            "ok": (
+                bool(state_json.get("ok"))
+                and APP_NAME in html
+                and len(vue_bytes) > 80000
+                and len(icon_bytes) > 1000
+            ),
+            "app_name": app_info.get("name", APP_NAME),
+            "version": app_info.get("version", APP_VERSION),
+            "repo": app_info.get("repo"),
+            "api_port": port,
+            "ports_count": len(state_json["data"].get("ports", [])),
+            "ports": [
+                {"port": s["port"], "enabled": s["enabled"], "profile": s.get("profile_name")}
+                for s in state_json["data"].get("ports", [])
+            ],
+            "profiles_count": len(state_json["data"]["profiles"]),
+            "subscriptions_count": len(state_json["data"]["subscriptions"]),
+            "singbox_exists": get_singbox_bin().exists(),
+            "ui_dir_exists": get_ui_dir().exists(),
+            "vue_size": len(vue_bytes),
+            "icon_size": len(icon_bytes),
+            "frozen": bool(getattr(sys, "frozen", False)),
+        }
+        out_str = json.dumps(result, ensure_ascii=False, indent=2)
+        if report_file:
+            Path(report_file).write_text(out_str, encoding="utf-8")
+        else:
+            print(out_str)
+        return 0 if result["ok"] else 1
+    finally:
+        api.stop()
+        engine.stop()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=APP_TITLE)
+    parser.add_argument("--minimized", action="store_true", help="Запустить свёрнутым в системный трей")
+    parser.add_argument("--smoke-test", action="store_true", help="Запустить быстрый smoke-test API и ресурсов")
+    parser.add_argument("--smoke-report", type=str, default=None, help="Путь для сохранения JSON-отчёта smoke-test")
+    args = parser.parse_args()
+
+    if args.smoke_test:
+        return run_smoke_test(args.smoke_report)
+
+    guard = SingleInstanceGuard()
+    if not guard.acquire_or_signal_existing():
+        return 0
+
+    import webview
+    from app.tray import TrayManager
+
+    quitting = threading.Event()
+    tray_ref: list[TrayManager] = []
+    window_ref: list[webview.Window] = []
+
+    def on_any_change() -> None:
+        if tray_ref:
+            tray_ref[0].refresh()
+
+    store = StateStore()
+    engine = SingBoxManager(on_status_change=on_any_change)
+    controller = PortRouterController(store, engine, on_change=on_any_change)
+    api = LocalAPIServer(controller)
+    api.start()
+
+    # Auto-start sing-box if enabled profiles exist
+    controller.auto_start_if_enabled()
+    controller.start_background_tasks()
+
+    def show_window() -> None:
+        if window_ref:
+            try:
+                window_ref[0].show()
+                window_ref[0].restore()
+            except Exception:
+                pass
+
+    def shutdown_app() -> None:
+        if quitting.is_set():
+            return
+        quitting.set()
+        controller.stop_background_tasks()
+        if tray_ref:
+            tray_ref[0].stop()
+        engine.stop()
+        api.stop()
+        if window_ref:
+            try:
+                window_ref[0].destroy()
+            except Exception:
+                pass
+
+    api.on_shutdown = shutdown_app
+
+    tray = TrayManager(controller, on_open_window=show_window, on_quit=shutdown_app)
+    tray_ref.append(tray)
+    tray.start()
+
+    window = webview.create_window(
+        title=APP_TITLE,
+        url=api.base_url + "/",
+        width=1180,
+        height=820,
+        min_size=(860, 620),
+        background_color="#05050c",
+        hidden=args.minimized,
+    )
+    window_ref.append(window)
+
+    def on_closing() -> bool:
+        if quitting.is_set():
+            return True
+        try:
+            window.hide()
+        except Exception:
+            pass
+        return False
+
+    window.events.closing += on_closing
+    guard.watch_show_event(show_window, quitting)
+
+    try:
+        webview.start(debug=False)
+    finally:
+        shutdown_app()
+        guard.release()
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

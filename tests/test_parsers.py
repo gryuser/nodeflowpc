@@ -1,0 +1,418 @@
+from __future__ import annotations
+
+import base64
+import json
+import socket
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from app.monitor import measure_tcp_ping
+from app.parsers import (
+    build_singbox_config,
+    build_singbox_config_from_ports,
+    build_xray_config,
+    build_xray_config_from_ports,
+    derive_ports_map_url,
+    parse_proxy_link,
+    parse_subscription_content,
+)
+from app.singbox import SingBoxManager
+from app.state import StateStore
+from app.updater import (
+    check_github_release,
+    parse_github_release_payload,
+    safe_extract_zip,
+    select_release_asset,
+)
+from app.version import (
+    APP_NAME,
+    APP_TITLE,
+    APP_VERSION,
+    DEFAULT_UPDATE_REPO,
+    is_newer_version,
+    parse_semver,
+)
+
+
+class ParserAndStateTests(unittest.TestCase):
+    def test_vless_reality_and_empty_params(self) -> None:
+        link = (
+            "vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443"
+            "?security=reality&type=tcp&headerType=&path=&host=&flow=xtls-rprx-vision"
+            "&sni=dl.google.com&fp=chrome&pbk=TEST_PBK_VALUE_123456&sid=a1b2c3d4e5f60718"
+            "#%F0%9F%87%BA%F0%9F%87%B8%20USA%20mrgr"
+        )
+        p = parse_proxy_link(link)
+        self.assertEqual(p["protocol"], "vless")
+        self.assertEqual(p["server"], "203.0.113.10")
+        self.assertEqual(p["match_key"], "usa")
+        self.assertNotIn("headerType=&", p["raw_link"])
+        out = p["outbound"]
+        self.assertEqual(out["flow"], "xtls-rprx-vision")
+        self.assertEqual(out["packet_encoding"], "xudp")
+        self.assertTrue(out["tls"]["reality"]["enabled"])
+        self.assertEqual(out["tls"]["utls"]["fingerprint"], "chrome")
+
+    def test_vmess_ws_tls(self) -> None:
+        vm_json = {
+            "v": "2",
+            "ps": "🇩🇪 Frankfurt WS",
+            "add": "198.51.100.20",
+            "port": "443",
+            "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            "aid": "0",
+            "scy": "auto",
+            "net": "ws",
+            "host": "cdn.example.com",
+            "path": "/ws?ed=2048",
+            "tls": "tls",
+            "sni": "cdn.example.com",
+            "fp": "chrome",
+        }
+        link = "vmess://" + base64.b64encode(json.dumps(vm_json).encode()).decode()
+        p = parse_proxy_link(link)
+        self.assertEqual(p["protocol"], "vmess")
+        self.assertEqual(p["match_key"], "germany")
+        self.assertEqual(p["outbound"]["transport"]["type"], "ws")
+        self.assertEqual(p["outbound"]["transport"]["path"], "/ws")
+        self.assertEqual(p["outbound"]["transport"]["max_early_data"], 2048)
+
+    def test_trojan_grpc(self) -> None:
+        link = "trojan://secretpass@198.51.100.30:443?type=grpc&serviceName=mygrpc&sni=example.org#🇫🇮%20Finland"
+        p = parse_proxy_link(link)
+        self.assertEqual(p["protocol"], "trojan")
+        self.assertEqual(p["match_key"], "finland")
+        self.assertEqual(p["outbound"]["transport"]["service_name"], "mygrpc")
+        self.assertTrue(p["outbound"]["tls"]["enabled"])
+
+    def test_ss_sip002_and_legacy(self) -> None:
+        cred_b64 = base64.urlsafe_b64encode(b"2022-blake3-aes-128-gcm:pass123").decode().rstrip("=")
+        p1 = parse_proxy_link(f"ss://{cred_b64}@203.0.113.40:8388#🇯🇵%20Tokyo")
+        self.assertEqual(p1["protocol"], "shadowsocks")
+        self.assertEqual(p1["outbound"]["method"], "2022-blake3-aes-128-gcm")
+        self.assertEqual(p1["match_key"], "japan")
+
+        legacy_b64 = base64.b64encode(b"chacha20-ietf-poly1305:mypass@203.0.113.41:8389").decode()
+        p2 = parse_proxy_link(f"ss://{legacy_b64}#🇸🇬%20Singapore")
+        self.assertEqual(p2["outbound"]["server"], "203.0.113.41")
+        self.assertEqual(p2["outbound"]["server_port"], 8389)
+        self.assertEqual(p2["match_key"], "singapore")
+
+    def test_base64_subscription_and_port_preservation_on_ip_rotation(self) -> None:
+        v1 = (
+            "vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443?security=reality&pbk=PBK1&sid=1111&sni=dl.google.com#🇺🇸%20USA\n"
+            "vless://22222222-2222-2222-2222-222222222222@203.0.113.2:443?security=reality&pbk=PBK2&sid=2222&sni=dl.google.com#🇸🇪%20Швеция\n"
+        )
+        b64_sub = base64.b64encode(v1.encode("utf-8")).decode("ascii")
+        parsed1, errs1 = parse_subscription_content(b64_sub)
+        self.assertEqual(len(errs1), 0)
+        self.assertEqual(len(parsed1), 2)
+
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            sub = store.add_subscription("TestGist", "https://gist.githubusercontent.com/user/abc/raw/config.txt")
+            store.merge_subscription_profiles(sub["id"], parsed1)
+
+            # Customize port & disable Sweden
+            profs = store.get_profiles()
+            usa = next(p for p in profs if p["match_key"] == "usa")
+            swe = next(p for p in profs if p["match_key"] == "sweden")
+            store.update_profile(usa["id"], port=19001, enabled=True)
+            store.update_profile(swe["id"], port=19002, enabled=False)
+
+            # Rotate IP on both servers in subscription feed!
+            v2 = (
+                "vless://11111111-1111-1111-1111-111111111111@198.51.100.99:443?security=reality&pbk=PBK1&sid=1111&sni=dl.google.com#🇺🇸%20USA\n"
+                "vless://22222222-2222-2222-2222-222222222222@198.51.100.88:443?security=reality&pbk=PBK2&sid=2222&sni=dl.google.com#🇸🇪%20Швеция\n"
+            )
+            parsed2, _ = parse_subscription_content(v2)
+            changed, count = store.merge_subscription_profiles(sub["id"], parsed2)
+            self.assertTrue(changed)
+            self.assertEqual(count, 2)
+
+            after = store.get_profiles()
+            usa_after = next(p for p in after if p["match_key"] == "usa")
+            swe_after = next(p for p in after if p["match_key"] == "sweden")
+            self.assertEqual(usa_after["server"], "198.51.100.99")
+            self.assertEqual(usa_after["port"], 19001)
+            self.assertTrue(usa_after["enabled"])
+            self.assertEqual(swe_after["server"], "198.51.100.88")
+            self.assertEqual(swe_after["port"], 19002)
+            self.assertFalse(swe_after["enabled"])
+
+    def test_duplicate_port_rejected_and_ports_map_url(self) -> None:
+        p1 = parse_proxy_link("vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443?security=reality&pbk=P1&sni=dl.google.com#USA")
+        p2 = parse_proxy_link("vless://22222222-2222-2222-2222-222222222222@203.0.113.2:443?security=reality&pbk=P2&sni=dl.google.com#SE")
+        p1.update(port=10801, enabled=True)
+        p2.update(port=10801, enabled=True)
+        with self.assertRaises(ValueError):
+            build_singbox_config([p1, p2])
+
+        self.assertEqual(
+            derive_ports_map_url("https://gist.githubusercontent.com/alice/12345/raw/config.txt"),
+            "https://gist.githubusercontent.com/alice/12345/raw/ports-map.json",
+        )
+
+    def test_build_xray_and_singbox_configs(self) -> None:
+        p1 = parse_proxy_link("vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443?security=reality&pbk=P1&sid=aa11&sni=dl.google.com&flow=xtls-rprx-vision#USA")
+        p1.update(port=10801, enabled=True)
+        sb = build_singbox_config([p1])
+        xr = build_xray_config([p1], fp_override="ios")
+        self.assertEqual(sb["inbounds"][0]["listen_port"], 10801)
+        self.assertEqual(sb["route"]["final"], "direct")
+        self.assertEqual(xr["inbounds"][0]["protocol"], "mixed")
+        self.assertEqual(xr["inbounds"][0]["port"], 10801)
+        self.assertEqual(xr["outbounds"][0]["streamSettings"]["realitySettings"]["fingerprint"], "ios")
+
+    def test_measure_tcp_ping_loopback(self) -> None:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(4)
+        port = srv.getsockname()[1]
+        try:
+            ms = measure_tcp_ping("127.0.0.1", port, attempts=2, timeout=2.0)
+            self.assertIsNotNone(ms)
+            self.assertGreaterEqual(ms, 1)
+            self.assertLess(ms, 500)
+        finally:
+            srv.close()
+
+    def test_reorder_profiles_and_preserve_order_after_subscription_sync(self) -> None:
+        feed1 = (
+            "vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443?security=reality&pbk=PBK1&sid=1111&sni=dl.google.com#🇺🇸%20USA\n"
+            "vless://22222222-2222-2222-2222-222222222222@203.0.113.2:443?security=reality&pbk=PBK2&sid=2222&sni=dl.google.com#🇸🇪%20Швеция\n"
+            "vless://33333333-3333-3333-3333-333333333333@203.0.113.3:443?security=reality&pbk=PBK3&sid=3333&sni=dl.google.com#🇹🇼%20Тайвань\n"
+        )
+        parsed1, _ = parse_subscription_content(feed1)
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            sub = store.add_subscription("Sub", "https://gist.githubusercontent.com/u/1/raw/config.txt")
+            store.merge_subscription_profiles(sub["id"], parsed1)
+
+            profs = store.get_profiles()
+            id_by_key = {p["match_key"]: p["id"] for p in profs}
+            # Custom drag-and-drop order: taiwan -> usa -> sweden
+            custom_ids = [id_by_key["taiwan"], id_by_key["usa"], id_by_key["sweden"]]
+            store.reorder_profiles(custom_ids)
+            self.assertEqual([p["match_key"] for p in store.get_profiles()], ["taiwan", "usa", "sweden"])
+
+            # Re-sync subscription with rotated IP & new 4th country -> existing 3 keep exact order!
+            feed2 = (
+                "vless://11111111-1111-1111-1111-111111111111@198.51.100.10:443?security=reality&pbk=PBK1&sid=1111&sni=dl.google.com#🇺🇸%20USA\n"
+                "vless://22222222-2222-2222-2222-222222222222@198.51.100.20:443?security=reality&pbk=PBK2&sid=2222&sni=dl.google.com#🇸🇪%20Швеция\n"
+                "vless://33333333-3333-3333-3333-333333333333@198.51.100.30:443?security=reality&pbk=PBK3&sid=3333&sni=dl.google.com#🇹🇼%20Тайвань\n"
+                "vless://44444444-4444-4444-4444-444444444444@198.51.100.40:443?security=reality&pbk=PBK4&sid=4444&sni=dl.google.com#🇫🇮%20Finland\n"
+            )
+            parsed2, _ = parse_subscription_content(feed2)
+            store.merge_subscription_profiles(sub["id"], parsed2)
+            self.assertEqual(
+                [p["match_key"] for p in store.get_profiles()],
+                ["taiwan", "usa", "sweden", "finland"],
+            )
+
+    def test_ports_map_order_sync_and_xray_info_sniffing(self) -> None:
+        feed = (
+            "vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443?security=reality&pbk=PBK1&sid=1111&sni=dl.google.com#🇺🇸%20USA\n"
+            "vless://22222222-2222-2222-2222-222222222222@203.0.113.2:443?security=reality&pbk=PBK2&sid=2222&sni=dl.google.com#🇸🇪%20Швеция\n"
+            "vless://33333333-3333-3333-3333-333333333333@203.0.113.3:443?security=reality&pbk=PBK3&sid=3333&sni=dl.google.com#🇹🇼%20Тайвань\n"
+        )
+        parsed, _ = parse_subscription_content(feed)
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            # Add a manual profile too — must never be lost!
+            manual = parse_proxy_link(
+                "vless://99999999-9999-9999-9999-999999999999@203.0.113.9:443?security=reality&pbk=PBK9&sid=9999&sni=dl.google.com#🇩🇪%20Germany"
+            )
+            store.add_manual_profiles([manual], auto_assign=True)
+            sub = store.add_subscription("Sub", "https://gist.githubusercontent.com/u/1/raw/config.txt")
+            store.merge_subscription_profiles(
+                sub["id"],
+                parsed,
+                ports_map={
+                    "ports": {"sweden": 10802, "usa": 20841, "taiwan": 10803},
+                    "order": ["sweden", "usa", "taiwan"],
+                },
+            )
+            profs = store.get_profiles()
+            self.assertEqual([p["match_key"] for p in profs], ["sweden", "usa", "taiwan", "germany"])
+            self.assertEqual(next(p for p in profs if p["match_key"] == "usa")["port"], 20841)
+
+            xr = build_xray_config(profs, fp_override="ios")
+            self.assertEqual(xr["log"]["loglevel"], "info")
+            self.assertNotIn("access", xr["log"])
+            for ib in xr["inbounds"]:
+                self.assertEqual(ib["protocol"], "mixed")
+                self.assertTrue(ib["sniffing"]["enabled"])
+                self.assertIn("tls", ib["sniffing"]["destOverride"])
+
+    def test_auto_migration_shared_profile_two_ports_and_reorder(self) -> None:
+        dummy_pbk1 = base64.urlsafe_b64encode(b"\x11" * 32).decode().rstrip("=")
+        dummy_pbk2 = base64.urlsafe_b64encode(b"\x22" * 32).decode().rstrip("=")
+        # 1. Legacy state.json WITHOUT "ports" key must auto-migrate cleanly
+        legacy_state = {
+            "profiles": [
+                {
+                    "id": "p_se",
+                    "name": "🇸🇪 Швеция",
+                    "protocol": "vless",
+                    "server": "203.0.113.2",
+                    "server_port": 443,
+                    "raw_link": f"vless://22222222-2222-2222-2222-222222222222@203.0.113.2:443?security=reality&pbk={dummy_pbk2}&sid=2222&sni=dl.google.com#🇸🇪%20Швеция",
+                    "outbound": {},
+                    "match_key": "sweden",
+                    "credential_hash": "h_se",
+                    "source_type": "subscription",
+                    "source_id": "sub_1",
+                    "port": 20840,
+                    "enabled": True,
+                    "last_check": None,
+                },
+                {
+                    "id": "p_us",
+                    "name": "🇺🇸 США",
+                    "protocol": "vless",
+                    "server": "203.0.113.1",
+                    "server_port": 443,
+                    "raw_link": f"vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443?security=reality&pbk={dummy_pbk1}&sid=1111&sni=dl.google.com#🇺🇸%20США",
+                    "outbound": {},
+                    "match_key": "usa",
+                    "credential_hash": "h_us",
+                    "source_type": "subscription",
+                    "source_id": "sub_1",
+                    "port": 20841,
+                    "enabled": True,
+                    "last_check": None,
+                },
+            ],
+            "subscriptions": [{"id": "sub_1", "name": "Gist", "url": "https://gist.githubusercontent.com/u/1/raw/config.txt"}],
+            "settings": {},
+        }
+        with tempfile.TemporaryDirectory() as td:
+            sp = Path(td) / "state.json"
+            sp.write_text(json.dumps(legacy_state, ensure_ascii=False), encoding="utf-8")
+            store = StateStore(sp)
+
+            ports = store.get_ports()
+            self.assertEqual([s["port"] for s in ports], [20840, 20841])
+            self.assertEqual([s["label"] for s in ports], ["Швеция", "США"])
+            self.assertEqual([s["profile_id"] for s in ports], ["p_se", "p_us"])
+
+            # 2. Duplicate port among two enabled sockets must raise ValueError
+            with self.assertRaises(ValueError):
+                store.add_port(20840, label="Dup", profile_id="p_us", enabled=True)
+
+            # 3. Switch 20840 -> p_us so BOTH 20840 and 20841 share the SAME profile_id!
+            s20840 = ports[0]
+            s20841 = ports[1]
+            store.update_port(s20840["id"], profile_id="p_us")
+            ports_now = store.get_ports()
+            self.assertEqual([s["profile_id"] for s in ports_now], ["p_us", "p_us"])
+
+            # Validate BOTH xray.exe run -test AND sing-box.exe check with shared profile!
+            profs = store.get_profiles()
+            eng = SingBoxManager()
+            xr_cfg = build_xray_config_from_ports(ports_now, profs, fp_override="ios")
+            xr_path = Path(td) / "xr_shared.json"
+            xr_path.write_text(json.dumps(xr_cfg, indent=2), encoding="utf-8")
+            xr_ok, xr_out = eng.check_config_file(xr_path, engine_kind="xray")
+            self.assertTrue(xr_ok, f"xray -test failed: {xr_out}")
+
+            sb_cfg = build_singbox_config_from_ports(ports_now, profs)
+            sb_path = Path(td) / "sb_shared.json"
+            sb_path.write_text(json.dumps(sb_cfg, indent=2), encoding="utf-8")
+            sb_ok, sb_out = eng.check_config_file(sb_path, engine_kind="sing-box")
+            self.assertTrue(sb_ok, f"sing-box check failed: {sb_out}")
+
+            # 4. Reorder ports & verify socket binding survives Gist IP rotation!
+            store.reorder_ports([s20841["id"], s20840["id"]])
+            self.assertEqual([s["port"] for s in store.get_ports()], [20841, 20840])
+
+            rotated_feed = (
+                "vless://11111111-1111-1111-1111-111111111111@198.51.100.77:443?security=reality&pbk=PBK1&sid=1111&sni=dl.google.com#🇺🇸%20США\n"
+                "vless://22222222-2222-2222-2222-222222222222@198.51.100.88:443?security=reality&pbk=PBK2&sid=2222&sni=dl.google.com#🇸🇪%20Швеция\n"
+            )
+            parsed_rot, _ = parse_subscription_content(rotated_feed)
+            changed, _ = store.merge_subscription_profiles("sub_1", parsed_rot)
+            self.assertTrue(changed)
+            # Both sockets still point to p_us, and p_us now has the rotated IP!
+            self.assertEqual([s["profile_id"] for s in store.get_ports()], ["p_us", "p_us"])
+            us_prof = next(p for p in store.get_profiles() if p["id"] == "p_us")
+            self.assertEqual(us_prof["server"], "198.51.100.77")
+
+
+class UpdaterAndVersionTests(unittest.TestCase):
+    def test_brand_constants_and_semver_comparison(self) -> None:
+        self.assertEqual(APP_NAME, "NodeFlowPC")
+        self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
+        self.assertEqual(APP_VERSION, "1.0.0")
+        self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
+
+        self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
+        self.assertEqual(parse_semver("1.10.0-beta.1"), (1, 10, 0))
+        self.assertTrue(is_newer_version("v1.0.1", "1.0.0"))
+        self.assertTrue(is_newer_version("1.10.0", "1.2.0"))
+        self.assertTrue(is_newer_version("2.0", "1.9.9"))
+        self.assertFalse(is_newer_version("v1.0.0", "1.0.0"))
+        self.assertFalse(is_newer_version("0.9.9", "1.0.0"))
+
+    def test_github_release_parsing_and_404_not_published(self) -> None:
+        payload = {
+            "tag_name": "v1.2.0",
+            "name": "NodeFlowPC v1.2.0",
+            "body": "- Новые фичи\n- Исправлен баг",
+            "html_url": "https://github.com/gryuser/nodeflowpc/releases/tag/v1.2.0",
+            "assets": [
+                {
+                    "name": "source-extra.zip",
+                    "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.2.0/source-extra.zip",
+                    "size": 12000,
+                },
+                {
+                    "name": "NodeFlowPC-1.2.0-win64.zip",
+                    "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.2.0/NodeFlowPC-1.2.0-win64.zip",
+                    "size": 31457280,
+                },
+            ],
+        }
+        picked = select_release_asset(payload["assets"])
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked["name"], "NodeFlowPC-1.2.0-win64.zip")
+
+        parsed = parse_github_release_payload(payload, repo="gryuser/nodeflowpc", current_version="1.0.0")
+        self.assertTrue(parsed["ok"])
+        self.assertEqual(parsed["status"], "update_available")
+        self.assertEqual(parsed["latest_version"], "1.2.0")
+        self.assertEqual(parsed["asset_size"], 31457280)
+        self.assertIn("Новые фичи", parsed["changelog"])
+
+        same = parse_github_release_payload(payload, repo="gryuser/nodeflowpc", current_version="1.2.0")
+        self.assertEqual(same["status"], "up_to_date")
+
+        with mock.patch("app.updater._open_url_with_fallback", return_value=(404, b'{"message":"Not Found"}')):
+            res_404 = check_github_release("gryuser/nodeflowpc", current_version="1.0.0")
+        self.assertTrue(res_404["ok"])
+        self.assertEqual(res_404["status"], "not_published")
+
+    def test_safe_extract_zip_blocks_zip_slip_and_allows_clean_zip(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            evil_zip = root / "evil.zip"
+            with zipfile.ZipFile(evil_zip, "w") as zf:
+                zf.writestr("../escape.txt", "pwned")
+            with self.assertRaises(ValueError):
+                safe_extract_zip(evil_zip, root / "out_evil")
+            self.assertFalse((root / "escape.txt").exists())
+
+            good_zip = root / "good.zip"
+            with zipfile.ZipFile(good_zip, "w") as zf:
+                zf.writestr("NodeFlowPC/NodeFlowPC.exe", b"MZ")
+                zf.writestr("NodeFlowPC/ui/index.html", "<html>NodeFlowPC</html>")
+            safe_extract_zip(good_zip, root / "out_good")
+            self.assertTrue((root / "out_good" / "NodeFlowPC" / "NodeFlowPC.exe").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,916 @@
+from __future__ import annotations
+
+import copy
+import datetime
+import json
+import os
+import re
+import secrets
+import threading
+from pathlib import Path
+from typing import Any
+
+from .paths import get_executable_command, get_state_path, is_frozen
+from .version import APP_NAME, APP_PLATFORM, APP_SUBTITLE, APP_TITLE, APP_VERSION, DEFAULT_UPDATE_REPO
+
+try:
+    import winreg
+except ImportError:  # pragma: no cover
+    winreg = None  # type: ignore[assignment]
+
+RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_REG_NAME = "NodeFlowPC"
+
+DEFAULT_REGION_PORTS: dict[str, int] = {
+    "usa": 10801,
+    "sweden": 10802,
+    "taiwan": 10803,
+}
+
+LEADING_FLAG_RE = re.compile(r"^(?:[\U0001F1E6-\U0001F1FF]{2}\s*)+")
+
+
+def strip_flag_prefix(name: str) -> str:
+    raw = (name or "").strip()
+    cleaned = LEADING_FLAG_RE.sub("", raw).strip()
+    return cleaned or raw
+
+
+def default_settings() -> dict[str, Any]:
+    return {
+        "autostart": False,
+        "theme": "neon",
+        "core_engine": "xray",
+        "utls_fingerprint": "ios",
+        "sync_enabled": True,
+        "sync_interval_min": 5,
+        "health_check_enabled": True,
+        "health_check_interval_min": 5,
+        "tg_bot_token": "",
+        "tg_chat_id": "",
+        "base_port": 10801,
+        "update_repo": DEFAULT_UPDATE_REPO,
+        "auto_check_updates": False,
+    }
+
+
+def default_state() -> dict[str, Any]:
+    return {
+        "ports": [],
+        "profiles": [],
+        "subscriptions": [],
+        "settings": default_settings(),
+    }
+
+
+def mask_token(token: str) -> str:
+    s = (token or "").strip()
+    if not s:
+        return ""
+    if len(s) <= 10:
+        return "***"
+    return f"{s[:4]}...{s[-4:]}"
+
+
+def set_windows_autostart(enabled: bool) -> bool:
+    if winreg is None:
+        return False
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_REG_PATH, 0, winreg.KEY_SET_VALUE)
+        try:
+            if enabled:
+                winreg.SetValueEx(key, RUN_REG_NAME, 0, winreg.REG_SZ, get_executable_command())
+            else:
+                try:
+                    winreg.DeleteValue(key, RUN_REG_NAME)
+                except FileNotFoundError:
+                    pass
+        finally:
+            winreg.CloseKey(key)
+        return True
+    except OSError:
+        return False
+
+
+def get_windows_autostart() -> bool:
+    if winreg is None:
+        return False
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_REG_PATH, 0, winreg.KEY_READ)
+        try:
+            val, _ = winreg.QueryValueEx(key, RUN_REG_NAME)
+            return bool(val)
+        except FileNotFoundError:
+            return False
+        finally:
+            winreg.CloseKey(key)
+    except OSError:
+        return False
+
+
+class StateStore:
+    def __init__(self, state_path: Path | None = None) -> None:
+        self._lock = threading.RLock()
+        self._path = state_path or get_state_path()
+        self._state: dict[str, Any] = default_state()
+        self.load()
+
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    def load(self) -> None:
+        migrated = False
+        with self._lock:
+            if self._path.exists():
+                try:
+                    raw = json.loads(self._path.read_text(encoding="utf-8"))
+                    merged = default_state()
+                    if isinstance(raw.get("profiles"), list):
+                        merged["profiles"] = raw["profiles"]
+                    if isinstance(raw.get("subscriptions"), list):
+                        merged["subscriptions"] = raw["subscriptions"]
+                    if isinstance(raw.get("settings"), dict):
+                        merged["settings"].update(raw["settings"])
+                        if merged["settings"].get("update_repo") in ("gryuser/port-router", "gryuser/nodeflow"):
+                            merged["settings"]["update_repo"] = DEFAULT_UPDATE_REPO
+                            migrated = True
+
+                    if isinstance(raw.get("ports"), list):
+                        merged["ports"] = raw["ports"]
+                    else:
+                        # One-time zero-loss auto-migration from legacy profile-bound ports -> ports sockets
+                        migrated_ports: list[dict[str, Any]] = []
+                        seen_enabled_ports: set[int] = set()
+                        for p in merged["profiles"]:
+                            raw_port = p.get("port")
+                            if isinstance(raw_port, int) and 1024 <= raw_port <= 65535:
+                                is_enabled = bool(p.get("enabled", True))
+                                if is_enabled and raw_port in seen_enabled_ports:
+                                    is_enabled = False
+                                if is_enabled:
+                                    seen_enabled_ports.add(raw_port)
+                                migrated_ports.append(
+                                    {
+                                        "id": "slot_" + secrets.token_hex(5),
+                                        "port": raw_port,
+                                        "label": strip_flag_prefix(str(p.get("name") or f"Порт {raw_port}")),
+                                        "enabled": is_enabled,
+                                        "profile_id": p["id"],
+                                        "last_check": copy.deepcopy(p.get("last_check")),
+                                    }
+                                )
+                        merged["ports"] = migrated_ports
+                        migrated = True
+
+                    self._state = merged
+                except Exception:
+                    self._state = default_state()
+            else:
+                self._state = default_state()
+
+            if winreg is not None:
+                self._state["settings"]["autostart"] = get_windows_autostart()
+            if migrated:
+                self.save()
+
+    def save(self) -> None:
+        with self._lock:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(self._state, indent=2, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self._path)
+
+    def get_ports(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return copy.deepcopy(self._state["ports"])
+
+    def get_profiles(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return copy.deepcopy(self._state["profiles"])
+
+    def get_subscriptions(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return copy.deepcopy(self._state["subscriptions"])
+
+    def get_settings(self) -> dict[str, Any]:
+        with self._lock:
+            return copy.deepcopy(self._state["settings"])
+
+    def _used_ports_locked(self, exclude_slot_id: str | None = None) -> set[int]:
+        ports: set[int] = set()
+        for slot in self._state["ports"]:
+            if exclude_slot_id and slot.get("id") == exclude_slot_id:
+                continue
+            val = slot.get("port")
+            if isinstance(val, int) and 1024 <= val <= 65535:
+                ports.add(val)
+        return ports
+
+    def get_next_free_port(self, preferred: int | None = None) -> int:
+        with self._lock:
+            used = self._used_ports_locked()
+            if preferred and 1024 <= preferred <= 65535 and preferred not in used:
+                return preferred
+            base = int(self._state["settings"].get("base_port") or 10801)
+            port = max(1024, base)
+            while port in used and port < 65535:
+                port += 1
+            return port
+
+    # ------------------------------------------------------------------
+    # PORTS (SOCKETS) CRUD & REORDER
+    # ------------------------------------------------------------------
+
+    def add_port(
+        self,
+        port: int | str | None,
+        label: str = "",
+        profile_id: str | None = None,
+        enabled: bool = True,
+    ) -> dict[str, Any]:
+        with self._lock:
+            if port is None or str(port).strip() == "":
+                p_num = self.get_next_free_port()
+            else:
+                try:
+                    p_num = int(port)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("Порт должен быть целым числом (1024..65535)") from exc
+                if p_num < 1024 or p_num > 65535:
+                    raise ValueError("Порт должен быть в диапазоне 1024..65535")
+
+            pid = (profile_id or "").strip() or None
+            prof = None
+            if pid:
+                prof = next((p for p in self._state["profiles"] if p["id"] == pid), None)
+                if not prof:
+                    raise KeyError("Выбранный профиль не найден")
+
+            final_enabled = bool(enabled) and bool(pid)
+            if final_enabled:
+                conflict = next(
+                    (s for s in self._state["ports"] if s.get("enabled") and s.get("port") == p_num),
+                    None,
+                )
+                if conflict:
+                    raise ValueError(
+                        f"Порт {p_num} уже занят включённой розеткой «{conflict.get('label') or conflict['port']}»"
+                    )
+
+            clean_label = (label or "").strip()
+            if not clean_label:
+                clean_label = strip_flag_prefix(prof["name"]) if prof else f"Порт {p_num}"
+
+            slot = {
+                "id": "slot_" + secrets.token_hex(5),
+                "port": p_num,
+                "label": clean_label,
+                "enabled": final_enabled,
+                "profile_id": pid,
+                "last_check": None,
+            }
+            self._state["ports"].append(slot)
+            self.save()
+            return copy.deepcopy(slot)
+
+    def update_port(
+        self,
+        slot_id: str,
+        *,
+        port: int | str | object = ...,
+        label: str | None = None,
+        profile_id: str | None | object = ...,
+        enabled: bool | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            slot = next((s for s in self._state["ports"] if s["id"] == slot_id), None)
+            if not slot:
+                raise KeyError("Розетка порта не найдена")
+
+            next_port = slot["port"]
+            if port is not ...:
+                try:
+                    p_num = int(port)  # type: ignore[arg-type]
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("Порт должен быть целым числом (1024..65535)") from exc
+                if p_num < 1024 or p_num > 65535:
+                    raise ValueError("Порт должен быть в диапазоне 1024..65535")
+                next_port = p_num
+
+            next_pid = slot.get("profile_id")
+            profile_changed = False
+            if profile_id is not ...:
+                if profile_id is None or str(profile_id).strip() == "":
+                    next_pid = None
+                else:
+                    pid_str = str(profile_id).strip()
+                    prof = next((p for p in self._state["profiles"] if p["id"] == pid_str), None)
+                    if not prof:
+                        raise KeyError("Выбранный сервер не найден")
+                    next_pid = pid_str
+                if next_pid != slot.get("profile_id"):
+                    profile_changed = True
+
+            next_enabled = slot["enabled"] if enabled is None else bool(enabled)
+            if not next_pid:
+                if enabled is True:
+                    raise ValueError("Сначала выберите сервер для этого порта")
+                next_enabled = False
+
+            if next_enabled:
+                conflict = next(
+                    (
+                        s
+                        for s in self._state["ports"]
+                        if s["id"] != slot_id and s.get("enabled") and s.get("port") == next_port
+                    ),
+                    None,
+                )
+                if conflict:
+                    raise ValueError(
+                        f"Конфликт портов: порт {next_port} уже занят включённой розеткой «{conflict.get('label') or conflict['port']}»"
+                    )
+
+            slot["port"] = next_port
+            slot["profile_id"] = next_pid
+            slot["enabled"] = next_enabled
+            if label is not None:
+                clean_lbl = label.strip()
+                if clean_lbl:
+                    slot["label"] = clean_lbl
+            if profile_changed:
+                slot["last_check"] = None
+
+            self.save()
+            return copy.deepcopy(slot)
+
+    def delete_port(self, slot_id: str) -> bool:
+        with self._lock:
+            before = len(self._state["ports"])
+            self._state["ports"] = [s for s in self._state["ports"] if s["id"] != slot_id]
+            removed = len(self._state["ports"]) < before
+            if removed:
+                self.save()
+            return removed
+
+    def reorder_ports(self, ordered_ids: list[str]) -> list[dict[str, Any]]:
+        with self._lock:
+            by_id = {s["id"]: s for s in self._state["ports"]}
+            reordered: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            for sid in ordered_ids:
+                if sid in by_id and sid not in seen:
+                    reordered.append(by_id[sid])
+                    seen.add(sid)
+            for s in self._state["ports"]:
+                if s["id"] not in seen:
+                    reordered.append(s)
+                    seen.add(s["id"])
+            self._state["ports"] = reordered
+            self.save()
+            return copy.deepcopy(self._state["ports"])
+
+    def set_port_check(self, slot_id: str, result: dict[str, Any]) -> None:
+        with self._lock:
+            slot = next((s for s in self._state["ports"] if s["id"] == slot_id), None)
+            if not slot:
+                return
+            slot["last_check"] = result
+            pid = slot.get("profile_id")
+            if pid:
+                prof = next((p for p in self._state["profiles"] if p["id"] == pid), None)
+                if prof:
+                    prof["last_check"] = copy.deepcopy(result)
+            self.save()
+
+    # ------------------------------------------------------------------
+    # PROFILES (SERVER CATALOG) CRUD & REORDER
+    # ------------------------------------------------------------------
+
+    def add_manual_profiles(
+        self,
+        parsed_list: list[dict[str, Any]],
+        auto_assign: bool = True,
+        create_slots: bool = False,
+    ) -> list[dict[str, Any]]:
+        added: list[dict[str, Any]] = []
+        with self._lock:
+            for item in parsed_list:
+                port = item.get("port")
+                if port is None and auto_assign:
+                    pref = DEFAULT_REGION_PORTS.get(item.get("match_key", ""))
+                    port = self.get_next_free_port(preferred=pref)
+                prof = {
+                    "id": "p_" + secrets.token_hex(6),
+                    "name": item["name"],
+                    "custom_name": False,
+                    "protocol": item["protocol"],
+                    "server": item["server"],
+                    "server_port": item["server_port"],
+                    "raw_link": item.get("raw_link", ""),
+                    "outbound": item.get("outbound", {}),
+                    "match_key": item["match_key"],
+                    "credential_hash": item.get("credential_hash", ""),
+                    "source_type": "manual",
+                    "source_id": None,
+                    "port": int(port) if port else None,
+                    "enabled": bool(item.get("enabled", bool(port))),
+                    "last_check": None,
+                }
+                self._state["profiles"].append(prof)
+                if create_slots and prof["port"]:
+                    self._state["ports"].append(
+                        {
+                            "id": "slot_" + secrets.token_hex(5),
+                            "port": prof["port"],
+                            "label": strip_flag_prefix(prof["name"]),
+                            "enabled": prof["enabled"],
+                            "profile_id": prof["id"],
+                            "last_check": None,
+                        }
+                    )
+                added.append(copy.deepcopy(prof))
+            self.save()
+        return added
+
+    def update_profile(
+        self,
+        profile_id: str,
+        *,
+        name: str | None = None,
+        port: int | None | object = ...,
+        enabled: bool | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            target = next((p for p in self._state["profiles"] if p["id"] == profile_id), None)
+            if not target:
+                raise KeyError("Профиль не найден")
+
+            if name is not None:
+                clean_name = name.strip()
+                if clean_name:
+                    target["name"] = clean_name
+                    target["custom_name"] = True
+
+            if port is not ...:
+                if port is None or port == "":
+                    target["port"] = None
+                    target["enabled"] = False
+                else:
+                    try:
+                        p_num = int(port)  # type: ignore[arg-type]
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError("Порт должен быть целым числом (1024..65535)") from exc
+                    if p_num < 1024 or p_num > 65535:
+                        raise ValueError("Порт должен быть в диапазоне 1024..65535")
+                    target["port"] = p_num
+
+            if enabled is not None:
+                target["enabled"] = bool(enabled)
+
+            self.save()
+            return copy.deepcopy(target)
+
+    def delete_profile(self, profile_id: str) -> bool:
+        with self._lock:
+            before = len(self._state["profiles"])
+            self._state["profiles"] = [p for p in self._state["profiles"] if p["id"] != profile_id]
+            removed = len(self._state["profiles"]) < before
+            if removed:
+                # Safely unbind & disable any sockets pointing to the deleted profile
+                for slot in self._state["ports"]:
+                    if slot.get("profile_id") == profile_id:
+                        slot["profile_id"] = None
+                        slot["enabled"] = False
+                        slot["last_check"] = None
+                self.save()
+            return removed
+
+    def reorder_profiles(self, ordered_ids: list[str]) -> list[dict[str, Any]]:
+        """Persist custom profile ordering while keeping any unknown/new profiles at the end."""
+        with self._lock:
+            by_id = {p["id"]: p for p in self._state["profiles"]}
+            reordered: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            for pid in ordered_ids:
+                if pid in by_id and pid not in seen:
+                    reordered.append(by_id[pid])
+                    seen.add(pid)
+            for p in self._state["profiles"]:
+                if p["id"] not in seen:
+                    reordered.append(p)
+                    seen.add(p["id"])
+            self._state["profiles"] = reordered
+            self.save()
+            return copy.deepcopy(self._state["profiles"])
+
+    def set_profile_check(self, profile_id: str, result: dict[str, Any]) -> None:
+        with self._lock:
+            target = next((p for p in self._state["profiles"] if p["id"] == profile_id), None)
+            if target:
+                target["last_check"] = result
+                self.save()
+
+    # ------------------------------------------------------------------
+    # SUBSCRIPTIONS & MERGE
+    # ------------------------------------------------------------------
+
+    def add_subscription(self, name: str, url: str) -> dict[str, Any]:
+        clean_url = url.strip()
+        if not clean_url.startswith(("http://", "https://")):
+            raise ValueError("URL подписки должен начинаться с http:// или https://")
+        clean_name = name.strip() or "Подписка"
+        with self._lock:
+            existing = next((s for s in self._state["subscriptions"] if s["url"] == clean_url), None)
+            if existing:
+                return copy.deepcopy(existing)
+            sub = {
+                "id": "sub_" + secrets.token_hex(5),
+                "name": clean_name,
+                "url": clean_url,
+                "last_sync": None,
+                "last_count": 0,
+                "last_error": None,
+                "ports_map_applied": False,
+            }
+            self._state["subscriptions"].append(sub)
+            self.save()
+            return copy.deepcopy(sub)
+
+    def delete_subscription(self, sub_id: str, remove_profiles: bool = True) -> bool:
+        with self._lock:
+            before = len(self._state["subscriptions"])
+            self._state["subscriptions"] = [s for s in self._state["subscriptions"] if s["id"] != sub_id]
+            removed = len(self._state["subscriptions"]) < before
+            if removed and remove_profiles:
+                removed_pids = {
+                    p["id"] for p in self._state["profiles"] if p.get("source_id") == sub_id
+                }
+                self._state["profiles"] = [
+                    p for p in self._state["profiles"] if p.get("source_id") != sub_id
+                ]
+                for slot in self._state["ports"]:
+                    if slot.get("profile_id") in removed_pids:
+                        slot["profile_id"] = None
+                        slot["enabled"] = False
+                        slot["last_check"] = None
+            if removed:
+                self.save()
+            return removed
+
+    def update_subscription_meta(
+        self,
+        sub_id: str,
+        *,
+        last_count: int | None = None,
+        last_error: str | None = None,
+        ports_map_applied: bool | None = None,
+    ) -> None:
+        with self._lock:
+            sub = next((s for s in self._state["subscriptions"] if s["id"] == sub_id), None)
+            if not sub:
+                return
+            sub["last_sync"] = datetime.datetime.now().strftime("%d.%m %H:%M:%S")
+            if last_count is not None:
+                sub["last_count"] = last_count
+            sub["last_error"] = last_error
+            if ports_map_applied is not None:
+                sub["ports_map_applied"] = ports_map_applied
+            self.save()
+
+    def merge_subscription_profiles(
+        self,
+        sub_id: str,
+        parsed_profiles: list[dict[str, Any]],
+        ports_map: dict[str, Any] | None = None,
+        ports_order: list[str] | None = None,
+    ) -> tuple[bool, int]:
+        """
+        Merge fresh subscription links into state while preserving profile IDs (so all bound sockets
+        automatically receive rotated IPs/keys!), assigned ports, enabled states, and custom order.
+        """
+        active_changed = False
+        now_matched_ids: set[str] = set()
+
+        port_lookup: dict[str, int] = {}
+        order_keys: list[str] = []
+        if isinstance(ports_map, dict):
+            raw_ports = ports_map.get("ports") if isinstance(ports_map.get("ports"), dict) else ports_map
+            for k, v in raw_ports.items():
+                if k == "order":
+                    continue
+                if isinstance(v, int) and 1024 <= v <= 65535:
+                    port_lookup[str(k).strip().lower()] = v
+            if isinstance(ports_map.get("order"), list):
+                order_keys = [str(x).strip().lower() for x in ports_map["order"] if str(x).strip()]
+        if isinstance(ports_order, list) and ports_order:
+            order_keys = [str(x).strip().lower() for x in ports_order if str(x).strip()]
+
+        with self._lock:
+            existing_sub_profiles = [
+                p for p in self._state["profiles"] if p.get("source_id") == sub_id
+            ]
+            by_match_key = {p["match_key"]: p for p in existing_sub_profiles if p.get("match_key")}
+            by_cred_hash = {
+                (p.get("protocol"), p.get("credential_hash")): p
+                for p in existing_sub_profiles
+                if p.get("credential_hash")
+            }
+
+            # Track which profile IDs are bound to active sockets
+            active_bound_pids = {
+                s.get("profile_id")
+                for s in self._state["ports"]
+                if s.get("enabled") and s.get("profile_id")
+            }
+
+            new_sub_profiles: list[dict[str, Any]] = []
+            for item in parsed_profiles:
+                mk = item["match_key"]
+                ch_key = (item["protocol"], item.get("credential_hash", ""))
+                existing = by_match_key.get(mk)
+                if existing is None or existing["id"] in now_matched_ids:
+                    cand = by_cred_hash.get(ch_key)
+                    if cand is not None and cand["id"] not in now_matched_ids:
+                        existing = cand
+                    else:
+                        existing = None
+
+                mapped_port = None
+                if port_lookup:
+                    raw_mp = port_lookup.get(mk.lower()) or port_lookup.get(item["name"].lower())
+                    if isinstance(raw_mp, int) and 1024 <= raw_mp <= 65535:
+                        mapped_port = raw_mp
+
+                if existing is not None:
+                    now_matched_ids.add(existing["id"])
+                    old_sig = (
+                        existing.get("raw_link"),
+                        existing.get("server"),
+                        existing.get("server_port"),
+                        existing.get("port"),
+                        existing.get("enabled"),
+                    )
+                    if not existing.get("custom_name"):
+                        existing["name"] = item["name"]
+                    existing["protocol"] = item["protocol"]
+                    existing["server"] = item["server"]
+                    existing["server_port"] = item["server_port"]
+                    existing["raw_link"] = item.get("raw_link", "")
+                    existing["outbound"] = item.get("outbound", {})
+                    existing["match_key"] = mk
+                    existing["credential_hash"] = item.get("credential_hash", "")
+                    if mapped_port:
+                        existing["port"] = mapped_port
+                        # Also update matching socket port if no conflict
+                        for slot in self._state["ports"]:
+                            if slot.get("profile_id") == existing["id"] and slot.get("port") != mapped_port:
+                                conflict = next(
+                                    (
+                                        o
+                                        for o in self._state["ports"]
+                                        if o["id"] != slot["id"] and o.get("enabled") and o.get("port") == mapped_port
+                                    ),
+                                    None,
+                                )
+                                if not conflict:
+                                    slot["port"] = mapped_port
+                                    if slot.get("enabled"):
+                                        active_changed = True
+                    new_sig = (
+                        existing.get("raw_link"),
+                        existing.get("server"),
+                        existing.get("server_port"),
+                        existing.get("port"),
+                        existing.get("enabled"),
+                    )
+                    if old_sig != new_sig and (existing["id"] in active_bound_pids or existing.get("enabled")):
+                        active_changed = True
+                    new_sub_profiles.append(existing)
+                else:
+                    pref_port = mapped_port or DEFAULT_REGION_PORTS.get(mk)
+                    assigned_port = self.get_next_free_port(preferred=pref_port)
+                    prof = {
+                        "id": "p_" + secrets.token_hex(6),
+                        "name": item["name"],
+                        "custom_name": False,
+                        "protocol": item["protocol"],
+                        "server": item["server"],
+                        "server_port": item["server_port"],
+                        "raw_link": item.get("raw_link", ""),
+                        "outbound": item.get("outbound", {}),
+                        "match_key": mk,
+                        "credential_hash": item.get("credential_hash", ""),
+                        "source_type": "subscription",
+                        "source_id": sub_id,
+                        "port": assigned_port,
+                        "enabled": True,
+                        "last_check": None,
+                    }
+                    self._state["profiles"].append(prof)
+                    # If no sockets exist yet (fresh setup via subscription), auto-create socket for convenience
+                    if not any(s.get("profile_id") == prof["id"] for s in self._state["ports"]):
+                        if mapped_port or len(self._state["ports"]) < 8:
+                            if not any(s.get("port") == assigned_port for s in self._state["ports"]):
+                                self._state["ports"].append(
+                                    {
+                                        "id": "slot_" + secrets.token_hex(5),
+                                        "port": assigned_port,
+                                        "label": strip_flag_prefix(prof["name"]),
+                                        "enabled": True,
+                                        "profile_id": prof["id"],
+                                        "last_check": None,
+                                    }
+                                )
+                    new_sub_profiles.append(prof)
+                    active_changed = True
+
+            # Remove obsolete profiles from this subscription & safely unbind sockets
+            kept_ids = {p["id"] for p in new_sub_profiles}
+            removed_ids: set[str] = set()
+            for old_p in existing_sub_profiles:
+                if old_p["id"] not in kept_ids:
+                    removed_ids.add(old_p["id"])
+                    if old_p["id"] in active_bound_pids or old_p.get("enabled"):
+                        active_changed = True
+            self._state["profiles"] = [
+                p
+                for p in self._state["profiles"]
+                if p.get("source_id") != sub_id or p["id"] in kept_ids
+            ]
+            if removed_ids:
+                for slot in self._state["ports"]:
+                    if slot.get("profile_id") in removed_ids:
+                        slot["profile_id"] = None
+                        slot["enabled"] = False
+                        slot["last_check"] = None
+
+            if order_keys:
+                ordered: list[dict[str, Any]] = []
+                used_ids: set[str] = set()
+                for key_wanted in order_keys:
+                    for p in self._state["profiles"]:
+                        if p["id"] in used_ids:
+                            continue
+                        if str(p.get("match_key") or "").strip().lower() == key_wanted:
+                            ordered.append(p)
+                            used_ids.add(p["id"])
+                for p in self._state["profiles"]:
+                    if p["id"] not in used_ids:
+                        ordered.append(p)
+                self._state["profiles"] = ordered
+
+            self.save()
+
+        return active_changed, len(new_sub_profiles)
+
+    # ------------------------------------------------------------------
+    # SETTINGS & PUBLIC SNAPSHOT
+    # ------------------------------------------------------------------
+
+    def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            s = self._state["settings"]
+            if "autostart" in patch:
+                want = bool(patch["autostart"])
+                set_windows_autostart(want)
+                s["autostart"] = get_windows_autostart() if winreg is not None else want
+            if "theme" in patch and patch["theme"] in ("neon", "dark"):
+                s["theme"] = patch["theme"]
+            if "core_engine" in patch and patch["core_engine"] in ("xray", "sing-box"):
+                s["core_engine"] = patch["core_engine"]
+            if "utls_fingerprint" in patch and patch["utls_fingerprint"] in ("ios", "link", "chrome", "firefox"):
+                s["utls_fingerprint"] = patch["utls_fingerprint"]
+            if "sync_enabled" in patch:
+                s["sync_enabled"] = bool(patch["sync_enabled"])
+            if "sync_interval_min" in patch:
+                s["sync_interval_min"] = max(1, min(1440, int(patch["sync_interval_min"])))
+            if "health_check_enabled" in patch:
+                s["health_check_enabled"] = bool(patch["health_check_enabled"])
+            if "health_check_interval_min" in patch:
+                s["health_check_interval_min"] = max(1, min(1440, int(patch["health_check_interval_min"])))
+            if "tg_chat_id" in patch:
+                s["tg_chat_id"] = str(patch["tg_chat_id"] or "").strip()
+            if "tg_bot_token" in patch:
+                tok = str(patch["tg_bot_token"] or "").strip()
+                if tok:
+                    s["tg_bot_token"] = tok
+            if patch.get("clear_tg_token"):
+                s["tg_bot_token"] = ""
+            if "base_port" in patch:
+                bp = int(patch["base_port"])
+                if 1024 <= bp <= 65000:
+                    s["base_port"] = bp
+            if "update_repo" in patch:
+                repo_val = str(patch["update_repo"] or "").strip().strip("/")
+                if repo_val:
+                    s["update_repo"] = repo_val
+            if "auto_check_updates" in patch:
+                s["auto_check_updates"] = bool(patch["auto_check_updates"])
+            self.save()
+            return self.get_public_settings()
+
+    def get_public_settings(self) -> dict[str, Any]:
+        with self._lock:
+            s = copy.deepcopy(self._state["settings"])
+            raw_tok = s.pop("tg_bot_token", "")
+            s["has_bot_token"] = bool(raw_tok)
+            s["tg_bot_token_masked"] = mask_token(raw_tok)
+            return s
+
+    def get_public_snapshot(
+        self,
+        engine_status: dict[str, Any],
+        logs: list[str],
+        update_info: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            subs_map = {s["id"]: s["name"] for s in self._state["subscriptions"]}
+            profs_by_id = {p["id"]: p for p in self._state["profiles"]}
+
+            # Map profile_id -> list of bound socket port numbers
+            bound_by_pid: dict[str, list[dict[str, Any]]] = {}
+            for slot in self._state["ports"]:
+                pid = slot.get("profile_id")
+                if pid:
+                    bound_by_pid.setdefault(pid, []).append(
+                        {"id": slot["id"], "port": slot["port"], "enabled": bool(slot.get("enabled"))}
+                    )
+
+            safe_ports = []
+            for slot in self._state["ports"]:
+                pid = slot.get("profile_id")
+                prof = profs_by_id.get(pid) if pid else None
+                prof_chk = (prof.get("last_check") or {}) if prof else {}
+                safe_ports.append(
+                    {
+                        "id": slot["id"],
+                        "port": slot["port"],
+                        "label": slot.get("label") or f"Порт {slot['port']}",
+                        "enabled": bool(slot.get("enabled")),
+                        "profile_id": pid if prof else None,
+                        "profile_name": prof["name"] if prof else None,
+                        "profile_protocol": prof["protocol"] if prof else None,
+                        "profile_server": prof["server"] if prof else None,
+                        "profile_server_port": prof["server_port"] if prof else None,
+                        "profile_match_key": prof.get("match_key", "") if prof else "",
+                        "profile_ping_ms": prof_chk.get("ping_ms") if isinstance(prof_chk, dict) else None,
+                        "last_check": slot.get("last_check"),
+                    }
+                )
+
+            safe_profiles = []
+            for p in self._state["profiles"]:
+                safe_profiles.append(
+                    {
+                        "id": p["id"],
+                        "name": p["name"],
+                        "protocol": p["protocol"],
+                        "server": p["server"],
+                        "server_port": p["server_port"],
+                        "match_key": p.get("match_key", ""),
+                        "source_type": p.get("source_type", "manual"),
+                        "source_id": p.get("source_id"),
+                        "source_name": subs_map.get(p.get("source_id"), "Вручную"),
+                        "port": p.get("port"),
+                        "enabled": bool(p.get("enabled")),
+                        "bound_ports": bound_by_pid.get(p["id"], []),
+                        "last_check": p.get("last_check"),
+                    }
+                )
+
+            safe_subs = []
+            for s in self._state["subscriptions"]:
+                safe_subs.append(
+                    {
+                        "id": s["id"],
+                        "name": s["name"],
+                        "url": s["url"],
+                        "last_sync": s.get("last_sync"),
+                        "last_count": s.get("last_count", 0),
+                        "last_error": s.get("last_error"),
+                        "ports_map_applied": bool(s.get("ports_map_applied")),
+                    }
+                )
+
+            pub_settings = self.get_public_settings()
+            return {
+                "ports": safe_ports,
+                "profiles": safe_profiles,
+                "subscriptions": safe_subs,
+                "settings": pub_settings,
+                "engine": engine_status,
+                "logs": logs,
+                "next_free_port": self.get_next_free_port(),
+                "app_info": {
+                    "name": APP_NAME,
+                    "subtitle": APP_SUBTITLE,
+                    "title": APP_TITLE,
+                    "version": APP_VERSION,
+                    "platform": APP_PLATFORM,
+                    "frozen": is_frozen(),
+                    "repo": pub_settings.get("update_repo") or DEFAULT_UPDATE_REPO,
+                },
+                "update_info": update_info,
+            }
