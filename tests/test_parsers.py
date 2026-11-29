@@ -200,6 +200,8 @@ class ParserAndStateTests(unittest.TestCase):
             store.merge_subscription_profiles(sub["id"], parsed1)
 
             profs = store.get_profiles()
+            # Adding/syncing a subscription must populate Profiles ONLY and never auto-create Port sockets
+            self.assertEqual(store.get_ports(), [])
             id_by_key = {p["match_key"]: p["id"] for p in profs}
             # Custom drag-and-drop order: taiwan -> usa -> sweden
             custom_ids = [id_by_key["taiwan"], id_by_key["usa"], id_by_key["sweden"]]
@@ -233,7 +235,8 @@ class ParserAndStateTests(unittest.TestCase):
             manual = parse_proxy_link(
                 "vless://99999999-9999-9999-9999-999999999999@203.0.113.9:443?security=reality&pbk=PBK9&sid=9999&sni=dl.google.com#🇩🇪%20Germany"
             )
-            store.add_manual_profiles([manual], auto_assign=True)
+            store.add_manual_profiles([manual], auto_assign=False, create_slots=False)
+            self.assertEqual(store.get_ports(), [])
             sub = store.add_subscription("Sub", "https://gist.githubusercontent.com/u/1/raw/config.txt")
             store.merge_subscription_profiles(
                 sub["id"],
@@ -244,6 +247,7 @@ class ParserAndStateTests(unittest.TestCase):
                 },
             )
             profs = store.get_profiles()
+            self.assertEqual(store.get_ports(), [])
             self.assertEqual([p["match_key"] for p in profs], ["sweden", "usa", "taiwan", "germany"])
             self.assertEqual(next(p for p in profs if p["match_key"] == "usa")["port"], 20841)
 
@@ -354,7 +358,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
     def test_brand_constants_and_semver_comparison(self) -> None:
         self.assertEqual(APP_NAME, "NodeFlowPC")
         self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
-        self.assertEqual(APP_VERSION, "1.0.2")
+        self.assertEqual(APP_VERSION, "1.1.0")
         self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
 
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))

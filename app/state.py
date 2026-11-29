@@ -441,7 +441,7 @@ class StateStore:
     def add_manual_profiles(
         self,
         parsed_list: list[dict[str, Any]],
-        auto_assign: bool = True,
+        auto_assign: bool = False,
         create_slots: bool = False,
     ) -> list[dict[str, Any]]:
         added: list[dict[str, Any]] = []
@@ -713,21 +713,6 @@ class StateStore:
                     existing["credential_hash"] = item.get("credential_hash", "")
                     if mapped_port:
                         existing["port"] = mapped_port
-                        # Also update matching socket port if no conflict
-                        for slot in self._state["ports"]:
-                            if slot.get("profile_id") == existing["id"] and slot.get("port") != mapped_port:
-                                conflict = next(
-                                    (
-                                        o
-                                        for o in self._state["ports"]
-                                        if o["id"] != slot["id"] and o.get("enabled") and o.get("port") == mapped_port
-                                    ),
-                                    None,
-                                )
-                                if not conflict:
-                                    slot["port"] = mapped_port
-                                    if slot.get("enabled"):
-                                        active_changed = True
                     new_sig = (
                         existing.get("raw_link"),
                         existing.get("server"),
@@ -759,22 +744,7 @@ class StateStore:
                         "last_check": None,
                     }
                     self._state["profiles"].append(prof)
-                    # If no sockets exist yet (fresh setup via subscription), auto-create socket for convenience
-                    if not any(s.get("profile_id") == prof["id"] for s in self._state["ports"]):
-                        if mapped_port or len(self._state["ports"]) < 8:
-                            if not any(s.get("port") == assigned_port for s in self._state["ports"]):
-                                self._state["ports"].append(
-                                    {
-                                        "id": "slot_" + secrets.token_hex(5),
-                                        "port": assigned_port,
-                                        "label": strip_flag_prefix(prof["name"]),
-                                        "enabled": True,
-                                        "profile_id": prof["id"],
-                                        "last_check": None,
-                                    }
-                                )
                     new_sub_profiles.append(prof)
-                    active_changed = True
 
             # Remove obsolete profiles from this subscription & safely unbind sockets
             kept_ids = {p["id"] for p in new_sub_profiles}
