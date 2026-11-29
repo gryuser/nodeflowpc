@@ -381,11 +381,25 @@ class UpdaterAndVersionTests(unittest.TestCase):
                     "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.2.0/NodeFlowPC-1.2.0-win64.zip",
                     "size": 31457280,
                 },
+                {
+                    "name": "NodeFlowPC-1.2.0-macos-arm64.zip",
+                    "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.2.0/NodeFlowPC-1.2.0-macos-arm64.zip",
+                    "size": 31457280,
+                },
+                {
+                    "name": "NodeFlowPC-1.2.0-macos-x64.zip",
+                    "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.2.0/NodeFlowPC-1.2.0-macos-x64.zip",
+                    "size": 31457280,
+                },
             ],
         }
-        picked = select_release_asset(payload["assets"])
-        self.assertIsNotNone(picked)
-        self.assertEqual(picked["name"], "NodeFlowPC-1.2.0-win64.zip")
+        picked_win = select_release_asset(payload["assets"], platform_name="win32", arch="AMD64")
+        self.assertIsNotNone(picked_win)
+        self.assertEqual(picked_win["name"], "NodeFlowPC-1.2.0-win64.zip")
+
+        picked_cur = select_release_asset(payload["assets"])
+        self.assertIsNotNone(picked_cur)
+        self.assertIn("NodeFlowPC-1.2.0-", picked_cur["name"])
 
         parsed = parse_github_release_payload(payload, repo="gryuser/nodeflowpc", current_version="1.0.0")
         self.assertTrue(parsed["ok"])

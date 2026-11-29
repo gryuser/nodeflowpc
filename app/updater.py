@@ -107,8 +107,8 @@ def write_apply_update_script(
         "Start-Sleep -Milliseconds 300",
         "",
         "# 3. Copy updated files via robocopy, strictly excluding user data/ and runtime/",
-        "Write-UpdateLog 'Running robocopy /E /R:3 /W:1 /XD data runtime ...'",
-        "$null = & robocopy $SrcDir $AppDir /E /R:3 /W:1 /XD data runtime /NFL /NDL /NJH /NJS /NP",
+        "Write-UpdateLog 'Running robocopy /E /IS /IT /R:3 /W:1 /XD data runtime ...'",
+        "$null = & robocopy $SrcDir $AppDir /E /IS /IT /R:3 /W:1 /XD data runtime /NFL /NDL /NJH /NJS /NP",
         "$rc = $LASTEXITCODE",
         "Write-UpdateLog \"robocopy exited with code $rc\"",
         "if ($rc -ge 8) {",
@@ -289,9 +289,13 @@ def select_release_asset(
     def score(a: dict[str, Any]) -> int:
         name = str(a.get("name") or "").lower()
         s = 0
+        if "source" in name:
+            s -= 50
         if is_mac:
-            if "macos" in name or "darwin" in name or "mac" in name:
+            if "macos" in name or "darwin" in name:
                 s += 20
+            elif not name.endswith(".dmg"):
+                s -= 100
             if "win64" in name or "windows" in name or "win-x64" in name:
                 s -= 100
             if is_arm64:
