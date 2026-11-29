@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 from app.monitor import PortRouterController
-from app.paths import get_singbox_bin, get_ui_dir
+from app.paths import get_runtime_dir, get_singbox_bin, get_ui_dir
 from app.server import LocalAPIServer
 from app.singbox import SingBoxManager
 from app.state import StateStore
@@ -25,10 +25,32 @@ class SingleInstanceGuard:
     def __init__(self) -> None:
         self._mutex = None
         self._event = None
+        self._lock_fp = None
 
     def acquire_or_signal_existing(self) -> bool:
         if sys.platform != "win32":
-            return True
+            try:
+                import fcntl
+                lock_path = get_runtime_dir() / "nodeflowpc.lock"
+                fp = open(lock_path, "a+", encoding="utf-8")
+                try:
+                    fcntl.flock(fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self._lock_fp = fp
+                    return True
+                except OSError:
+                    fp.close()
+                    if sys.platform == "darwin":
+                        try:
+                            import AppKit  # type: ignore[import-not-found]
+                            apps = AppKit.NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.nodeflowpc.app")
+                            for app in apps:
+                                if app.processIdentifier() != os.getpid():
+                                    app.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
+                        except Exception:
+                            pass
+                    return False
+            except Exception:
+                return True
         kernel32 = ctypes.windll.kernel32
         self._mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
         last_err = kernel32.GetLastError()
@@ -60,6 +82,17 @@ class SingleInstanceGuard:
 
     def release(self) -> None:
         if sys.platform != "win32":
+            if self._lock_fp is not None:
+                try:
+                    import fcntl
+                    fcntl.flock(self._lock_fp.fileno(), fcntl.LOCK_UN)
+                except Exception:
+                    pass
+                try:
+                    self._lock_fp.close()
+                except Exception:
+                    pass
+                self._lock_fp = None
             return
         kernel32 = ctypes.windll.kernel32
         if self._event:
@@ -175,6 +208,15 @@ def main() -> int:
             try:
                 window_ref[0].show()
                 window_ref[0].restore()
+                if sys.platform == "darwin":
+                    try:
+                        from PyObjCTools import AppHelper  # type: ignore[import-not-found]
+                        import AppKit  # type: ignore[import-not-found]
+                        AppHelper.callAfter(
+                            lambda: AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+                        )
+                    except Exception:
+                        pass
             except Exception:
                 pass
 
@@ -212,7 +254,8 @@ def main() -> int:
 
     tray = TrayManager(controller, on_open_window=show_window, on_quit=shutdown_app)
     tray_ref.append(tray)
-    tray.start()
+    if sys.platform != "darwin":
+        tray.start()
 
     window = webview.create_window(
         title=APP_TITLE,
@@ -237,8 +280,12 @@ def main() -> int:
     window.events.closing += on_closing
     guard.watch_show_event(show_window, quitting)
 
+    def _on_webview_ready() -> None:
+        if sys.platform == "darwin":
+            tray.start()
+
     try:
-        webview.start(debug=False)
+        webview.start(_on_webview_ready if sys.platform == "darwin" else None, debug=False)
     finally:
         shutdown_app()
         guard.release()

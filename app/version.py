@@ -1,13 +1,29 @@
 from __future__ import annotations
 
+import platform
 import re
+import sys
 
 APP_NAME = "NodeFlowPC"
 APP_SUBTITLE = "Proxy Client"
 APP_TITLE = "NodeFlowPC — Proxy Client"
 APP_VERSION = "1.0.2"
-APP_PLATFORM = "Python + Vue 3 · Windows 10/11 x64"
 DEFAULT_UPDATE_REPO = "gryuser/nodeflowpc"
+
+
+def get_app_platform() -> str:
+    """Return human-readable platform label for UI & API metadata."""
+    if sys.platform == "win32":
+        return "Python + Vue 3 · Windows 10/11 x64"
+    if sys.platform == "darwin":
+        arch = platform.machine().lower()
+        if arch in ("arm64", "aarch64"):
+            return "Python + Vue 3 · macOS (Apple Silicon)"
+        return "Python + Vue 3 · macOS (Intel x64)"
+    return f"Python + Vue 3 · {sys.platform}"
+
+
+APP_PLATFORM = get_app_platform()
 
 
 def parse_semver(version: str) -> tuple[int, ...]:

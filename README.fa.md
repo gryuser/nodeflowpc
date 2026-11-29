@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/github/v/release/gryuser/nodeflowpc?label=Release&color=00f5ff&style=flat-square" alt="GitHub Release">
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-39ff14?style=flat-square" alt="Windows 10/11 x64">
-  <img src="https://img.shields.io/badge/macOS-Coming%20Soon-7c3aed?style=flat-square&logo=apple&logoColor=white" alt="macOS Coming Soon">
+  <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-39ff14?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon & Intel">
   <img src="https://img.shields.io/badge/Cores-Xray--core%20%7C%20sing--box-b026ff?style=flat-square" alt="Xray-core | sing-box">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-38bdf8?style=flat-square" alt="MIT License">
@@ -94,11 +94,17 @@
 
 ## نصب و شروع سریع
 
-### نسخه قابل‌حمل (پیشنهادی)
+### نسخه‌های آماده (پیشنهادی)
 
-1. فایل **`NodeFlowPC-v1.0.1-win64.zip`** را از [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) دانلود کنید.
+**Windows 10/11 (x64):**
+1. فایل **`NodeFlowPC-win64.zip`** را از [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) دانلود کنید.
 2. پوشه `NodeFlowPC` را در مسیر دلخواه استخراج کنید (مثلاً `D:\Apps\NodeFlowPC`).
 3. **`NodeFlowPC.exe`** را اجرا کنید — بدون نیاز به نصب یا دسترسی ادمین.
+
+**macOS (Apple Silicon M1–M4 و Intel):**
+1. فایل **`NodeFlowPC-macos-arm64.dmg`** (برای Apple Silicon) یا **`NodeFlowPC-macos-x64.dmg`** (برای Intel) را از [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) دانلود کنید.
+2. فایل `.dmg` را باز کرده و **NodeFlowPC.app** را به پوشه **Applications** بکشید.
+3. در اولین اجرا (نسخه متن‌باز بدون امضای اپل)، از **System Settings → Privacy & Security → Open Anyway** اجازه اجرا بدهید (یا دستور `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app` را اجرا کنید). تنظیمات در `~/Library/Application Support/NodeFlowPC/` ذخیره می‌شوند.
 
 ### اجرا و ساخت از سورس‌کد
 
@@ -146,10 +152,9 @@ python -m venv .venv
 
 ## برنامه‌های آینده (Upcoming Features)
 
-- **نسخه macOS (مک‌بوک) — به‌زودی منتشر می‌شود** (بسته بومی `.dmg` برای Apple Silicon M1–M4 و Intel همراه با کنترل از نوار منو)
 - پشتیبانی از اشتراک‌های Clash / Mihomo YAML
 - شمارنده زنده سرعت و حجم ترافیک برای هر پورت
-- ساخت و انتشار خودکار نسخه‌ها از طریق GitHub Actions
+- خروجی گرفتن از لیست پراکسی‌ها
 
 ## قدردانی (Credits)
 

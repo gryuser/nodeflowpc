@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/github/v/release/gryuser/nodeflowpc?label=Release&color=00f5ff&style=flat-square" alt="GitHub Release">
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-39ff14?style=flat-square" alt="Windows 10/11 x64">
-  <img src="https://img.shields.io/badge/macOS-Coming%20Soon-7c3aed?style=flat-square&logo=apple&logoColor=white" alt="macOS Coming Soon">
+  <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-39ff14?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon & Intel">
   <img src="https://img.shields.io/badge/Cores-Xray--core%20%7C%20sing--box-b026ff?style=flat-square" alt="Xray-core | sing-box">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-38bdf8?style=flat-square" alt="MIT License">
@@ -92,11 +92,17 @@
 
 ## Installation & Quick Start
 
-### Portable Release (Recommended)
+### Prebuilt Releases (Recommended)
 
-1. Download **`NodeFlowPC-v1.0.1-win64.zip`** from [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases).
+**Windows 10/11 (x64):**
+1. Download **`NodeFlowPC-win64.zip`** from [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases).
 2. Extract the `NodeFlowPC` folder anywhere on your PC (e.g. `D:\Apps\NodeFlowPC`).
 3. Run **`NodeFlowPC.exe`** — no installation or administrator privileges required.
+
+**macOS (Apple Silicon M1–M4 & Intel):**
+1. Download **`NodeFlowPC-macos-arm64.dmg`** (Apple Silicon) or **`NodeFlowPC-macos-x64.dmg`** (Intel) from [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases).
+2. Open the `.dmg` and drag **NodeFlowPC.app** to **Applications**.
+3. On first launch (unsigned open-source build), allow it in **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`). User config is safely stored in `~/Library/Application Support/NodeFlowPC/`.
 
 ### Run or Build from Source
 
@@ -132,10 +138,9 @@ Build a standalone portable Windows package with PyInstaller:
 
 ## Upcoming Features
 
-- **macOS (MacBook) build — coming soon** (native Apple Silicon M1–M4 & Intel `.dmg` via GitHub Actions with Menu Bar control)
 - Clash / Mihomo YAML subscription import
 - Per-port live traffic speed & session byte counters
-- Automated GitHub Actions release pipeline for transparent portable `.zip` builds
+- Export proxy endpoints list
 
 ## Credits
 

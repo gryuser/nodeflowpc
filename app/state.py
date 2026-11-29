@@ -4,13 +4,15 @@ import copy
 import datetime
 import json
 import os
+import plistlib
 import re
 import secrets
+import sys
 import threading
 from pathlib import Path
 from typing import Any
 
-from .paths import get_executable_command, get_state_path, is_frozen
+from .paths import get_executable_args, get_executable_command, get_state_path, is_frozen
 from .version import APP_NAME, APP_PLATFORM, APP_SUBTITLE, APP_TITLE, APP_VERSION, DEFAULT_UPDATE_REPO
 
 try:
@@ -20,6 +22,7 @@ except ImportError:  # pragma: no cover
 
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_REG_NAME = "NodeFlowPC"
+MACOS_LAUNCH_AGENT_LABEL = "com.nodeflowpc.app"
 
 DEFAULT_REGION_PORTS: dict[str, int] = {
     "usa": 10801,
@@ -109,6 +112,51 @@ def get_windows_autostart() -> bool:
         return False
 
 
+def get_macos_launch_agent_path() -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / f"{MACOS_LAUNCH_AGENT_LABEL}.plist"
+
+
+def set_macos_autostart(enabled: bool, plist_path: Path | None = None) -> bool:
+    target = plist_path or get_macos_launch_agent_path()
+    try:
+        if enabled:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "Label": MACOS_LAUNCH_AGENT_LABEL,
+                "ProgramArguments": get_executable_args(),
+                "RunAtLoad": True,
+                "ProcessType": "Interactive",
+            }
+            with open(target, "wb") as f:
+                plistlib.dump(payload, f)
+        else:
+            target.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
+
+
+def get_macos_autostart(plist_path: Path | None = None) -> bool:
+    target = plist_path or get_macos_launch_agent_path()
+    return target.is_file()
+
+
+def set_autostart(enabled: bool) -> bool:
+    if sys.platform == "win32":
+        return set_windows_autostart(enabled)
+    if sys.platform == "darwin":
+        return set_macos_autostart(enabled)
+    return False
+
+
+def get_autostart() -> bool | None:
+    if sys.platform == "win32" and winreg is not None:
+        return get_windows_autostart()
+    if sys.platform == "darwin":
+        return get_macos_autostart()
+    return None
+
+
 class StateStore:
     def __init__(self, state_path: Path | None = None) -> None:
         self._lock = threading.RLock()
@@ -170,8 +218,9 @@ class StateStore:
             else:
                 self._state = default_state()
 
-            if winreg is not None:
-                self._state["settings"]["autostart"] = get_windows_autostart()
+            detected_autostart = get_autostart()
+            if detected_autostart is not None:
+                self._state["settings"]["autostart"] = detected_autostart
             if migrated:
                 self.save()
 
@@ -775,8 +824,9 @@ class StateStore:
             s = self._state["settings"]
             if "autostart" in patch:
                 want = bool(patch["autostart"])
-                set_windows_autostart(want)
-                s["autostart"] = get_windows_autostart() if winreg is not None else want
+                set_autostart(want)
+                detected = get_autostart()
+                s["autostart"] = detected if detected is not None else want
             if "theme" in patch and patch["theme"] in ("neon", "light", "dark", "system"):
                 s["theme"] = patch["theme"]
             if "language" in patch and patch["language"] in ("en", "ru", "zh-CN", "zh-TW", "fa"):

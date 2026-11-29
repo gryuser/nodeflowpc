@@ -22,7 +22,7 @@ from app.parsers import (
     parse_subscription_content,
 )
 from app.singbox import SingBoxManager
-from app.state import StateStore
+from app.state import StateStore, get_macos_autostart, set_macos_autostart
 from app.updater import (
     check_github_release,
     launch_apply_update_script,
@@ -30,12 +30,14 @@ from app.updater import (
     safe_extract_zip,
     select_release_asset,
     write_apply_update_script,
+    write_macos_apply_update_script,
 )
 from app.version import (
     APP_NAME,
     APP_TITLE,
     APP_VERSION,
     DEFAULT_UPDATE_REPO,
+    get_app_platform,
     is_newer_version,
     parse_semver,
 )
@@ -531,6 +533,79 @@ class UpdaterAndVersionTests(unittest.TestCase):
             finally:
                 if stuck.poll() is None:
                     stuck.kill()
+
+    def test_cross_platform_asset_selection_and_macos_autostart_plist(self) -> None:
+        assets = [
+            {
+                "name": "NodeFlowPC-v1.1.0-win64.zip",
+                "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.1.0/NodeFlowPC-v1.1.0-win64.zip",
+                "size": 30_000_000,
+            },
+            {
+                "name": "NodeFlowPC-v1.1.0-macos-arm64.dmg",
+                "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.1.0/NodeFlowPC-v1.1.0-macos-arm64.dmg",
+                "size": 32_000_000,
+            },
+            {
+                "name": "NodeFlowPC-v1.1.0-macos-arm64.zip",
+                "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.1.0/NodeFlowPC-v1.1.0-macos-arm64.zip",
+                "size": 31_000_000,
+            },
+            {
+                "name": "NodeFlowPC-v1.1.0-macos-x64.dmg",
+                "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.1.0/NodeFlowPC-v1.1.0-macos-x64.dmg",
+                "size": 33_000_000,
+            },
+            {
+                "name": "NodeFlowPC-v1.1.0-macos-x64.zip",
+                "browser_download_url": "https://github.com/gryuser/nodeflowpc/releases/download/v1.1.0/NodeFlowPC-v1.1.0-macos-x64.zip",
+                "size": 32_500_000,
+            },
+        ]
+
+        win_pick = select_release_asset(assets, platform_name="win32", arch="AMD64")
+        self.assertIsNotNone(win_pick)
+        self.assertEqual(win_pick["name"], "NodeFlowPC-v1.1.0-win64.zip")
+
+        mac_arm_pick = select_release_asset(assets, platform_name="darwin", arch="arm64")
+        self.assertIsNotNone(mac_arm_pick)
+        self.assertEqual(mac_arm_pick["name"], "NodeFlowPC-v1.1.0-macos-arm64.zip")
+
+        mac_x64_pick = select_release_asset(assets, platform_name="darwin", arch="x86_64")
+        self.assertIsNotNone(mac_x64_pick)
+        self.assertEqual(mac_x64_pick["name"], "NodeFlowPC-v1.1.0-macos-x64.zip")
+
+        # Fallback to .dmg if only .dmg assets exist on macOS
+        dmg_only = [a for a in assets if a["name"].endswith(".dmg")]
+        mac_dmg_pick = select_release_asset(dmg_only, platform_name="darwin", arch="arm64")
+        self.assertIsNotNone(mac_dmg_pick)
+        self.assertEqual(mac_dmg_pick["name"], "NodeFlowPC-v1.1.0-macos-arm64.dmg")
+
+        self.assertTrue(get_app_platform().startswith("Python + Vue 3"))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            plist_path = root / "LaunchAgents" / "com.nodeflowpc.app.plist"
+            self.assertFalse(get_macos_autostart(plist_path))
+            self.assertTrue(set_macos_autostart(True, plist_path))
+            self.assertTrue(get_macos_autostart(plist_path))
+            self.assertIn(b"com.nodeflowpc.app", plist_path.read_bytes())
+            self.assertTrue(set_macos_autostart(False, plist_path))
+            self.assertFalse(get_macos_autostart(plist_path))
+
+            sh_path = write_macos_apply_update_script(
+                root / "apply_update.sh",
+                old_pid=999999,
+                src_app=root / "stage" / "NodeFlowPC.app",
+                dst_app=root / "Applications" / "NodeFlowPC.app",
+                zip_path=root / "update.zip",
+                stage_dir=root / "stage",
+                log_path=root / "update.log",
+                launch_app=False,
+            )
+            sh_txt = sh_path.read_text(encoding="utf-8")
+            self.assertIn("ditto", sh_txt)
+            self.assertIn("com.apple.quarantine", sh_txt)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/github/v/release/gryuser/nodeflowpc?label=Release&color=00f5ff&style=flat-square" alt="GitHub Release">
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-39ff14?style=flat-square" alt="Windows 10/11 x64">
-  <img src="https://img.shields.io/badge/macOS-Coming%20Soon-7c3aed?style=flat-square&logo=apple&logoColor=white" alt="macOS Coming Soon">
+  <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-39ff14?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon & Intel">
   <img src="https://img.shields.io/badge/Cores-Xray--core%20%7C%20sing--box-b026ff?style=flat-square" alt="Xray-core | sing-box">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-38bdf8?style=flat-square" alt="MIT License">
@@ -92,11 +92,17 @@
 
 ## 安裝與快速上手
 
-### 免安裝可攜版（建議）
+### 預編譯發佈版（建議）
 
-1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下載 **`NodeFlowPC-v1.0.1-win64.zip`**。
+**Windows 10/11 (x64):**
+1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下載 **`NodeFlowPC-win64.zip`**。
 2. 將壓縮檔內的 `NodeFlowPC` 資料夾解壓縮至任意目錄（例如 `D:\Apps\NodeFlowPC`）。
 3. 執行 **`NodeFlowPC.exe`** 即可使用，無需安裝程序或系統管理員權限。
+
+**macOS (Apple Silicon M1–M4 與 Intel):**
+1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下載 **`NodeFlowPC-macos-arm64.dmg`**（Apple Silicon）或 **`NodeFlowPC-macos-x64.dmg`**（Intel）。
+2. 開啟 `.dmg` 並將 **NodeFlowPC.app** 拖入 **Applications（應用程式）**。
+3. 首次啟動未簽章的開源版本時，請至 **系統設定 → 隱私權與安全性 → 強制打開** 允許執行（或執行 `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`）。設定儲存在 `~/Library/Application Support/NodeFlowPC/`。
 
 ### 從原始碼執行與建置
 
@@ -132,10 +138,9 @@ python -m venv .venv
 
 ## 未來規劃（Upcoming Features）
 
-- **macOS（MacBook）版本 — 即將推出**（原生支援 Apple Silicon M1–M4 與 Intel 的 `.dmg` 安裝檔與選單列控制）
 - 支援匯入 Clash / Mihomo YAML 訂閱設定
 - 顯示各連接埠即時流量速率與連線流量統計
-- 透過 GitHub Actions 自動建置並發布透明可攜版 `.zip`
+- 匯出代理節點清單
 
 ## 致謝（Credits）
 

@@ -6,7 +6,11 @@ runtime/
 
 # Bundled core binaries & release archives
 bin/*.exe
+bin/xray
+bin/sing-box
 *.zip
+*.dmg
+*.icns
 
 # Python & build artifacts
 .venv/

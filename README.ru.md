@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/github/v/release/gryuser/nodeflowpc?label=Release&color=00f5ff&style=flat-square" alt="GitHub Release">
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-39ff14?style=flat-square" alt="Windows 10/11 x64">
-  <img src="https://img.shields.io/badge/macOS-Coming%20Soon-7c3aed?style=flat-square&logo=apple&logoColor=white" alt="macOS Coming Soon">
+  <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-39ff14?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon & Intel">
   <img src="https://img.shields.io/badge/Cores-Xray--core%20%7C%20sing--box-b026ff?style=flat-square" alt="Xray-core | sing-box">
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-38bdf8?style=flat-square" alt="MIT License">
@@ -94,9 +94,15 @@
 
 ### Готовая сборка (рекомендуется)
 
-1. Скачайте **`NodeFlowPC-v1.0.1-win64.zip`** со страницы [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases).
+**Windows 10/11 (x64):**
+1. Скачайте **`NodeFlowPC-win64.zip`** со страницы [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases).
 2. Распакуйте папку `NodeFlowPC` в любое удобное место (например `D:\Apps\NodeFlowPC`).
 3. Запустите **`NodeFlowPC.exe`** — установка и права администратора не требуются.
+
+**macOS (Apple Silicon M1–M4 и Intel):**
+1. Скачайте **`NodeFlowPC-macos-arm64.dmg`** (Apple Silicon) или **`NodeFlowPC-macos-x64.dmg`** (Intel) со страницы [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases).
+2. Откройте `.dmg` и перетащите **NodeFlowPC.app** в папку **Программы (Applications)**.
+3. При первом запуске (неподписанная open-source сборка) разрешите запуск в **Системные настройки → Конфиденциальность и безопасность → Открыть всё равно** (или выполните `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`). Настройки сохраняются в `~/Library/Application Support/NodeFlowPC/`.
 
 ### Запуск и сборка из исходников
 
@@ -132,10 +138,9 @@ python -m venv .venv
 
 ## Планы развития (Upcoming Features)
 
-- **Версия для MacBook (macOS) — скоро выйдет** (нативный `.dmg` для Apple Silicon M1–M4 и Intel с управлением из верхнего меню-бара)
 - Импорт подписок в формате Clash / Mihomo YAML
 - Счётчики живой скорости и объёма трафика по каждому порту
-- Автоматическая облачная сборка релизов через GitHub Actions
+- Экспорт списка прокси-эндпоинтов
 
 ## Благодарности (Credits)
 

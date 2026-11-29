@@ -5,13 +5,27 @@ import shutil
 import sys
 from pathlib import Path
 
+IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+
 
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
+def get_app_bundle_path() -> Path | None:
+    """Return path to `NodeFlowPC.app` when running as a frozen macOS app bundle."""
+    if not (IS_MACOS and is_frozen()):
+        return None
+    exe = Path(sys.executable).resolve()
+    for parent in exe.parents:
+        if parent.suffix.lower() == ".app":
+            return parent
+    return None
+
+
 def get_bundle_dir() -> Path:
-    """Directory containing bundled read-only assets (ui/, bin/sing-box.exe)."""
+    """Directory containing bundled read-only assets (ui/, bin/)."""
     if is_frozen():
         meipass = getattr(sys, "_MEIPASS", None)
         if meipass:
@@ -26,39 +40,47 @@ def get_app_home_dir() -> Path:
     if env_home:
         return Path(env_home).resolve()
     if is_frozen():
+        if IS_MACOS:
+            # macOS .app bundles in /Applications must not be written to; store user state in Application Support
+            return Path.home() / "Library" / "Application Support" / "NodeFlowPC"
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
 
 
 def get_ui_dir() -> Path:
-    bundle_ui = get_bundle_dir() / "ui"
-    if bundle_ui.exists():
-        return bundle_ui
-    return get_app_home_dir() / "ui"
+    exe_dir = Path(sys.executable).resolve().parent
+    candidates = [
+        get_bundle_dir() / "ui",
+        exe_dir.parent / "Resources" / "ui",
+        get_app_home_dir() / "ui",
+    ]
+    for p in candidates:
+        if p.exists():
+            return p
+    return candidates[0]
+
+
+def _get_core_bin(base_name: str) -> Path:
+    exe_name = f"{base_name}.exe" if IS_WINDOWS else base_name
+    exe_dir = Path(sys.executable).resolve().parent
+    candidates = [
+        get_bundle_dir() / "bin" / exe_name,
+        exe_dir.parent / "Resources" / "bin" / exe_name,
+        get_app_home_dir() / "bin" / exe_name,
+        exe_dir / "bin" / exe_name,
+    ]
+    for p in candidates:
+        if p.exists():
+            return p
+    return candidates[0]
 
 
 def get_singbox_bin() -> Path:
-    candidates = [
-        get_bundle_dir() / "bin" / "sing-box.exe",
-        get_app_home_dir() / "bin" / "sing-box.exe",
-        Path(sys.executable).resolve().parent / "bin" / "sing-box.exe",
-    ]
-    for p in candidates:
-        if p.exists():
-            return p
-    return candidates[0]
+    return _get_core_bin("sing-box")
 
 
 def get_xray_bin() -> Path:
-    candidates = [
-        get_bundle_dir() / "bin" / "xray.exe",
-        get_app_home_dir() / "bin" / "xray.exe",
-        Path(sys.executable).resolve().parent / "bin" / "xray.exe",
-    ]
-    for p in candidates:
-        if p.exists():
-            return p
-    return candidates[0]
+    return _get_core_bin("xray")
 
 
 def get_data_dir() -> Path:
@@ -90,11 +112,22 @@ def get_config_path() -> Path:
     return get_runtime_dir() / "config.json"
 
 
+def get_executable_args() -> list[str]:
+    """Argument list for OS autostart (Windows registry & macOS LaunchAgent)."""
+    if is_frozen():
+        return [str(Path(sys.executable).resolve()), "--minimized"]
+    if IS_WINDOWS:
+        pythonw = Path(sys.executable).resolve().parent / "pythonw.exe"
+        exe = pythonw if pythonw.exists() else Path(sys.executable).resolve()
+    else:
+        exe = Path(sys.executable).resolve()
+    main_py = Path(__file__).resolve().parent.parent / "main.py"
+    return [str(exe), str(main_py), "--minimized"]
+
+
 def get_executable_command() -> str:
     """Command string used for Windows autostart registry entry."""
-    if is_frozen():
-        return f'"{Path(sys.executable).resolve()}" --minimized'
-    pythonw = Path(sys.executable).resolve().parent / "pythonw.exe"
-    exe = pythonw if pythonw.exists() else Path(sys.executable).resolve()
-    main_py = get_app_home_dir() / "main.py"
-    return f'"{exe}" "{main_py}" --minimized'
+    args = get_executable_args()
+    if len(args) == 2:
+        return f'"{args[0]}" {args[1]}'
+    return f'"{args[0]}" "{args[1]}" {args[2]}'

@@ -1,4 +1,4 @@
-name: Build & Release Windows
+name: Build & Release (Windows & macOS)
 
 on:
   push:
@@ -89,7 +89,7 @@ jobs:
             if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
           }
 
-      - name: Package sterile ZIP and generate SHA-256 + VirusTotal notes
+      - name: Package sterile ZIP and write checksum manifest
         id: pack
         run: |
           $isTag = '${{ github.ref }}'.StartsWith('refs/tags/v')
@@ -101,19 +101,22 @@ jobs:
             $ver = "v$appVer-ci-$sha"
           }
           $zipName = "NodeFlowPC-$ver-win64.zip"
-          $zipPath = Join-Path $env:RUNNER_TEMP $zipName
+          $outDir = Join-Path $env:RUNNER_TEMP 'release_win64'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $zipPath = Join-Path $outDir $zipName
 
           $env:PACK_VER = $ver
           $env:PACK_ZIP_NAME = $zipName
           $env:PACK_ZIP_PATH = $zipPath
+          $env:PACK_OUT_DIR = $outDir
 
           $py = @'
-          import hashlib, os, textwrap, zipfile
+          import hashlib, json, os, zipfile
           from pathlib import Path
 
-          ver = os.environ["PACK_VER"]
           zip_name = os.environ["PACK_ZIP_NAME"]
           out_zip = Path(os.environ["PACK_ZIP_PATH"])
+          out_dir = Path(os.environ["PACK_OUT_DIR"])
           dist_dir = Path("dist/NodeFlowPC")
           excluded_top = {"data", "runtime"}
 
@@ -142,52 +145,259 @@ jobs:
                       h.update(chunk)
               return h.hexdigest().lower()
 
-          zip_sha = sha256(out_zip)
-          exe_sha = sha256(dist_dir / "NodeFlowPC.exe")
-          print(f"ZIP_SHA256={zip_sha}")
-          print(f"EXE_SHA256={exe_sha}")
+          manifest = [
+              {"file": zip_name, "sha256": sha256(out_zip), "platform": "Windows x64 Portable"},
+              {"file": "NodeFlowPC.exe (inside archive)", "sha256": sha256(dist_dir / "NodeFlowPC.exe"), "platform": "Windows x64 Binary"},
+          ]
+          (out_dir / "checksums-win64.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+          print(json.dumps(manifest, indent=2))
+          '@
+          $py | python -
+
+          "out_dir=$outDir" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-win64
+          path: ${{ steps.pack.outputs.out_dir }}
+          retention-days: 14
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+            xray_asset: Xray-macos-arm64-v8a.zip
+            singbox_asset: sing-box-1.12.12-darwin-arm64.tar.gz
+            platform_label: macOS Apple Silicon (arm64)
+          - arch: x64
+            runner: macos-15-intel
+            xray_asset: Xray-macos-64.zip
+            singbox_asset: sing-box-1.12.12-darwin-amd64.tar.gz
+            platform_label: macOS Intel (x64)
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js (for JS syntax check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Download official Xray-core & sing-box binaries for macOS (${{ matrix.arch }})
+        run: |
+          set -euo pipefail
+          mkdir -p bin
+
+          XRAY_ZIP="${RUNNER_TEMP}/xray.zip"
+          XRAY_DIR="${RUNNER_TEMP}/xray_ext"
+          curl -fsSL -o "$XRAY_ZIP" "https://github.com/XTLS/Xray-core/releases/download/v26.7.28/${{ matrix.xray_asset }}"
+          unzip -q -o "$XRAY_ZIP" -d "$XRAY_DIR"
+          XRAY_BIN="$(find "$XRAY_DIR" -type f -name 'xray' | head -n 1)"
+          if [ -z "$XRAY_BIN" ]; then echo "xray binary not found"; exit 1; fi
+          cp "$XRAY_BIN" bin/xray
+          chmod +x bin/xray
+
+          SB_TAR="${RUNNER_TEMP}/sing-box.tar.gz"
+          SB_DIR="${RUNNER_TEMP}/sb_ext"
+          mkdir -p "$SB_DIR"
+          curl -fsSL -o "$SB_TAR" "https://github.com/SagerNet/sing-box/releases/download/v1.12.12/${{ matrix.singbox_asset }}"
+          tar -xzf "$SB_TAR" -C "$SB_DIR"
+          SB_BIN="$(find "$SB_DIR" -type f -name 'sing-box' | head -n 1)"
+          if [ -z "$SB_BIN" ]; then echo "sing-box binary not found"; exit 1; fi
+          cp "$SB_BIN" bin/sing-box
+          chmod +x bin/sing-box
+
+          ./bin/xray version | head -n 1
+          ./bin/sing-box version | head -n 1
+
+      - name: Verify JS syntax and run unit tests
+        run: |
+          node --check ui/i18n.js
+          node --check ui/flags.js
+          node --check ui/app.js
+          python -m unittest discover -s tests -v
+
+      - name: Generate macOS .icns icon and build NodeFlowPC.app with PyInstaller
+        run: |
+          set -euo pipefail
+          mkdir -p build/nodeflow.iconset
+          for s in 16 32 64 128 256 512; do
+            sips -z $s $s ui/nodeflow.png --out "build/nodeflow.iconset/icon_${s}x${s}.png" >/dev/null
+          done
+          cp build/nodeflow.iconset/icon_32x32.png build/nodeflow.iconset/icon_16x16@2x.png
+          cp build/nodeflow.iconset/icon_64x64.png build/nodeflow.iconset/icon_32x32@2x.png
+          cp build/nodeflow.iconset/icon_256x256.png build/nodeflow.iconset/icon_128x128@2x.png
+          cp build/nodeflow.iconset/icon_512x512.png build/nodeflow.iconset/icon_256x256@2x.png
+          sips -z 1024 1024 ui/nodeflow.png --out build/nodeflow.iconset/icon_512x512@2x.png >/dev/null
+          iconutil -c icns build/nodeflow.iconset -o build/nodeflow.icns
+
+          python -m PyInstaller --noconfirm --clean --onedir --windowed \
+            --name NodeFlowPC \
+            --icon build/nodeflow.icns \
+            --osx-bundle-identifier com.nodeflowpc.app \
+            --add-data "ui:ui" \
+            --add-data "bin:bin" \
+            --collect-all webview \
+            --hidden-import AppKit \
+            --hidden-import Foundation \
+            --hidden-import WebKit \
+            --hidden-import PyObjCTools.AppHelper \
+            main.py
+
+      - name: Run headless smoke-test & enforce sterile .app bundle
+        run: |
+          set -euo pipefail
+          SMOKE_HOME="${RUNNER_TEMP}/nfpc_smoke_home"
+          SMOKE_REPORT="${RUNNER_TEMP}/nfpc_smoke.json"
+          NODEFLOWPC_HOME="$SMOKE_HOME" ./dist/NodeFlowPC.app/Contents/MacOS/NodeFlowPC \
+            --smoke-test --smoke-report "$SMOKE_REPORT"
+          cat "$SMOKE_REPORT"
+
+          # Ensure zero user data or runtime files inside the .app bundle
+          find dist/NodeFlowPC.app -type d \( -name 'data' -o -name 'runtime' \) -prune -exec rm -rf {} +
+
+      - name: Package macOS .dmg and .zip + checksums
+        id: pack
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${{ github.ref_name }}"
+          else
+            APP_VER="$(python -c 'from app.version import APP_VERSION; print(APP_VERSION)')"
+            SHA="$(git rev-parse --short HEAD)"
+            VER="v${APP_VER}-ci-${SHA}"
+          fi
+
+          OUT_DIR="${RUNNER_TEMP}/release_macos_${{ matrix.arch }}"
+          mkdir -p "$OUT_DIR"
+
+          DMG_NAME="NodeFlowPC-${VER}-macos-${{ matrix.arch }}.dmg"
+          ZIP_NAME="NodeFlowPC-${VER}-macos-${{ matrix.arch }}.zip"
+          DMG_PATH="${OUT_DIR}/${DMG_NAME}"
+          ZIP_PATH="${OUT_DIR}/${ZIP_NAME}"
+
+          # Build compressed .dmg with Applications drag-and-drop symlink
+          DMG_STAGE="${RUNNER_TEMP}/dmg_stage_${{ matrix.arch }}"
+          rm -rf "$DMG_STAGE"
+          mkdir -p "$DMG_STAGE"
+          ditto dist/NodeFlowPC.app "${DMG_STAGE}/NodeFlowPC.app"
+          ln -s /Applications "${DMG_STAGE}/Applications"
+          hdiutil create -volname "NodeFlowPC" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+
+          # Also create .zip preserving symlinks and executable permissions (for 1-click updater)
+          ditto -c -k --sequesterRsrc --keepParent dist/NodeFlowPC.app "$ZIP_PATH"
+
+          DMG_SHA="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
+          ZIP_SHA="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
+
+          python - <<PY
+          import json
+          from pathlib import Path
+          manifest = [
+              {"file": "${DMG_NAME}", "sha256": "${DMG_SHA}", "platform": "${{ matrix.platform_label }} (.dmg)"},
+              {"file": "${ZIP_NAME}", "sha256": "${ZIP_SHA}", "platform": "${{ matrix.platform_label }} (.zip)"},
+          ]
+          Path("${OUT_DIR}/checksums-macos-${{ matrix.arch }}.json").write_text(
+              json.dumps(manifest, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(manifest, indent=2))
+          PY
+
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload macOS (${{ matrix.arch }}) build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-${{ matrix.arch }}
+          path: ${{ steps.pack.outputs.out_dir }}
+          retention-days: 14
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Generate release notes & publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p upload_assets
+          python3 - <<'PY'
+          import json, shutil, textwrap
+          from pathlib import Path
+
+          ver = "${{ github.ref_name }}"
+          art_root = Path("artifacts")
+          upload_dir = Path("upload_assets")
+
+          rows = []
+          for mf in sorted(art_root.rglob("checksums-*.json")):
+              items = json.loads(mf.read_text(encoding="utf-8"))
+              for item in items:
+                  rows.append(item)
+
+          for f in sorted(art_root.rglob("*")):
+              if f.is_file() and f.suffix.lower() in (".zip", ".dmg"):
+                  shutil.copy2(f, upload_dir / f.name)
+
+          table_lines = [
+              "| File | Platform | SHA-256 | VirusTotal |",
+              "|---|---|---|---|",
+          ]
+          for r in rows:
+              fn = r["file"]
+              plat = r["platform"]
+              sha = r["sha256"]
+              vt = f"[View on VirusTotal](https://www.virustotal.com/gui/file/{sha})"
+              table_lines.append(f"| `{fn}` | {plat} | `{sha}` | {vt} |")
 
           notes = textwrap.dedent(f"""\
               ## NodeFlowPC {ver}
 
-              Portable Windows 10/11 x64 build generated transparently by GitHub Actions from this open-source repository.
+              Cross-platform builds for **Windows 10/11 (x64)** and **macOS (Apple Silicon & Intel)** generated transparently by GitHub Actions from this open-source repository.
 
               ### Quick Start
-              1. Download **`{zip_name}`** below.
-              2. Extract the `NodeFlowPC` folder anywhere on your PC.
-              3. Run **`NodeFlowPC.exe`** — no installation or administrator privileges required.
+              - **Windows:** Download `NodeFlowPC-{ver}-win64.zip`, extract anywhere, and run `NodeFlowPC.exe`.
+              - **macOS (Apple Silicon M1–M4):** Download `NodeFlowPC-{ver}-macos-arm64.dmg`, open it, and drag **NodeFlowPC.app** to **Applications**.
+              - **macOS (Intel):** Download `NodeFlowPC-{ver}-macos-x64.dmg`, open it, and drag **NodeFlowPC.app** to **Applications**.
+              > **macOS Gatekeeper note:** Since builds are unsigned open-source releases, on first launch macOS may ask to allow the app (`System Settings → Privacy & Security → Open Anyway`, or `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`).
 
               ### 🛡️ Verification & VirusTotal
 
-              | File | SHA-256 | VirusTotal |
-              |---|---|---|
-              | `{zip_name}` | `{zip_sha}` | [View on VirusTotal](https://www.virustotal.com/gui/file/{zip_sha}) |
-              | `NodeFlowPC.exe` | `{exe_sha}` | [View on VirusTotal](https://www.virustotal.com/gui/file/{exe_sha}) |
+              {chr(10).join(table_lines)}
 
-              Built with PyInstaller on `windows-latest` via GitHub Actions. You can verify the SHA-256 checksum or inspect the build logs in Actions.
+              Built via GitHub Actions (`windows-latest`, `macos-latest`, `macos-15-intel`). You can verify SHA-256 checksums or inspect the build logs in Actions.
           """)
-          Path(os.environ["RUNNER_TEMP"], "release_notes.md").write_text(notes, encoding="utf-8")
-          '@
-          $py | python -
+          Path("release_notes.md").write_text(notes, encoding="utf-8")
+          print(notes)
+          PY
 
-          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
-      - name: Upload artifact (workflow_dispatch test run)
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.pack.outputs.zip_name }}
-          path: ${{ steps.pack.outputs.zip_path }}
-          retention-days: 14
-
-      - name: Publish GitHub Release (tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $notesFile = Join-Path $env:RUNNER_TEMP 'release_notes.md'
-          gh release create '${{ github.ref_name }}' '${{ steps.pack.outputs.zip_path }}' `
-            --title 'NodeFlowPC ${{ github.ref_name }}' `
-            --notes-file $notesFile
+          gh release create '${{ github.ref_name }}' upload_assets/* \
+            --title 'NodeFlowPC ${{ github.ref_name }}' \
+            --notes-file release_notes.md

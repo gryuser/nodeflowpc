@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -14,8 +15,23 @@ from typing import Any, Callable
 
 from .paths import get_config_path, get_singbox_bin, get_xray_bin
 
-CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+IS_WINDOWS = sys.platform == "win32"
+CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if IS_WINDOWS else 0
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _subprocess_kwargs() -> dict[str, Any]:
+    return {"creationflags": CREATE_NO_WINDOW} if IS_WINDOWS and CREATE_NO_WINDOW else {}
+
+
+def _ensure_executable(bin_path: Path) -> None:
+    if IS_WINDOWS or not bin_path.exists():
+        return
+    if not os.access(bin_path, os.X_OK):
+        try:
+            os.chmod(bin_path, bin_path.stat().st_mode | 0o755)
+        except OSError:
+            pass
 
 
 class SingBoxManager:
@@ -53,13 +69,14 @@ class SingBoxManager:
         bin_path = self._get_bin(kind)
         if not bin_path.exists():
             return kind
+        _ensure_executable(bin_path)
         try:
             res = subprocess.run(
                 [str(bin_path), "version"],
                 capture_output=True,
                 text=True,
                 timeout=3,
-                creationflags=CREATE_NO_WINDOW,
+                **_subprocess_kwargs(),
             )
             first = ((res.stdout or "") + "\n" + (res.stderr or "")).strip().splitlines()
             if first:
@@ -140,6 +157,7 @@ class SingBoxManager:
         bin_path = self._get_bin(engine_kind)
         if not bin_path.exists():
             return False, f"Файл ядра не найден: {bin_path}"
+        _ensure_executable(bin_path)
         cmd = (
             [str(bin_path), "run", "-test", "-c", str(path)]
             if engine_kind == "xray"
@@ -151,7 +169,7 @@ class SingBoxManager:
                 capture_output=True,
                 text=True,
                 timeout=10,
-                creationflags=CREATE_NO_WINDOW,
+                **_subprocess_kwargs(),
             )
             out = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()
             out = ANSI_RE.sub("", out)
@@ -227,7 +245,7 @@ class SingBoxManager:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,
-                creationflags=CREATE_NO_WINDOW,
+                **_subprocess_kwargs(),
             )
             self._proc = proc
             self._started_at = datetime.datetime.now().strftime("%H:%M:%S")
