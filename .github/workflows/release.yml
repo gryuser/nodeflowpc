@@ -381,27 +381,29 @@ jobs:
               vt = f"[View on VirusTotal](https://www.virustotal.com/gui/file/{sha})"
               table_lines.append(f"| `{fn}` | {plat} | `{sha}` | {vt} |")
 
-          notes = textwrap.dedent(f"""\
-              ## NodeFlowPC {ver}
-
-              Cross-platform builds for **Windows 10/11 (x64)** and **macOS (Apple Silicon & Intel)** generated transparently by GitHub Actions from this open-source repository.
-
-              ### Quick Start
-              - **Windows:** Download `NodeFlowPC-{ver}-win64.zip`, extract anywhere, and run `NodeFlowPC.exe`.
-              - **macOS (Apple Silicon M1–M4):** Download `NodeFlowPC-{ver}-macos-arm64.dmg`, open it, and drag **NodeFlowPC.app** to **Applications**.
-              - **macOS (Intel):** Download `NodeFlowPC-{ver}-macos-x64.dmg`, open it, and drag **NodeFlowPC.app** to **Applications**.
-              > **macOS Gatekeeper note:** Since builds are unsigned open-source releases, on first launch macOS may ask to allow the app (`System Settings → Privacy & Security → Open Anyway`, or `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`).
-
-              ### 🛡️ Verification & VirusTotal
-
-              {chr(10).join(table_lines)}
-
-              Built via GitHub Actions (`windows-latest`, `macos-latest`, `macos-15-intel`). You can verify SHA-256 checksums or inspect the build logs in Actions.
-          """)
+          notes_parts = [
+              f"## NodeFlowPC {ver}",
+              "",
+              "Cross-platform builds for **Windows 10/11 (x64)** and **macOS (Apple Silicon & Intel)** generated transparently by GitHub Actions from this open-source repository.",
+              "",
+              "### Quick Start",
+              f"- **Windows:** Download `NodeFlowPC-{ver}-win64.zip`, extract anywhere, and run `NodeFlowPC.exe`.",
+              f"- **macOS (Apple Silicon M1–M4):** Download `NodeFlowPC-{ver}-macos-arm64.dmg`, open it, and drag **NodeFlowPC.app** to **Applications**.",
+              f"- **macOS (Intel):** Download `NodeFlowPC-{ver}-macos-x64.dmg`, open it, and drag **NodeFlowPC.app** to **Applications**.",
+              "> **macOS Gatekeeper note:** Since builds are unsigned open-source releases, on first launch macOS may ask to allow the app (`System Settings → Privacy & Security → Open Anyway`, or `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`).",
+              "",
+              "### 🛡️ Verification & VirusTotal",
+              "",
+              *table_lines,
+              "",
+              "Built via GitHub Actions (`windows-latest`, `macos-latest`, `macos-15-intel`). You can verify SHA-256 checksums or inspect the build logs in Actions.",
+          ]
+          notes = "\n".join(notes_parts) + "\n"
           Path("release_notes.md").write_text(notes, encoding="utf-8")
           print(notes)
           PY
 
           gh release create '${{ github.ref_name }}' upload_assets/* \
+            --repo '${{ github.repository }}' \
             --title 'NodeFlowPC ${{ github.ref_name }}' \
             --notes-file release_notes.md
