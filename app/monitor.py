@@ -9,6 +9,7 @@ import time
 import urllib.request
 from typing import Any, Callable
 
+from .http_client import build_http_opener
 from .parsers import (
     build_singbox_config,
     build_singbox_config_from_ports,
@@ -80,10 +81,7 @@ def check_port_connectivity(
     Verify outbound connectivity through local mixed proxy 127.0.0.1:<port>
     and measure honest TCP RTT (ping_ms) directly to server_host:server_port.
     """
-    proxy_url = f"http://127.0.0.1:{port}"
-    opener = urllib.request.build_opener(
-        urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
-    )
+    opener = build_http_opener(port)
     checked_at = datetime.datetime.now().strftime("%H:%M:%S")
     headers = {"User-Agent": f"{APP_NAME}/{APP_VERSION}"}
 
@@ -201,15 +199,8 @@ def send_telegram_notification(
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            if p_port is None:
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-                timeout = 5.0
-            else:
-                proxy_url = f"http://127.0.0.1:{p_port}"
-                opener = urllib.request.build_opener(
-                    urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
-                )
-                timeout = 8.0
+            opener = build_http_opener(p_port)
+            timeout = 5.0 if p_port is None else 8.0
             with opener.open(req, timeout=timeout) as resp:
                 body = json.loads(resp.read().decode("utf-8", errors="replace"))
             if body.get("ok"):

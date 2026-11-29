@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable
 
+from .http_client import build_http_opener
 from .paths import get_app_bundle_path
 from .version import APP_NAME, APP_VERSION, is_newer_version
 
@@ -384,13 +385,7 @@ def _open_url_with_fallback(
     for p_port in attempts:
         try:
             req = urllib.request.Request(url, headers=headers)
-            if p_port is None:
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            else:
-                proxy_url = f"http://127.0.0.1:{p_port}"
-                opener = urllib.request.build_opener(
-                    urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
-                )
+            opener = build_http_opener(p_port)
             with opener.open(req, timeout=timeout) as resp:
                 return int(resp.getcode() or 200), resp.read()
         except urllib.error.HTTPError as http_err:

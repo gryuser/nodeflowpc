@@ -72,7 +72,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onedir --noconsole `
             --name NodeFlowPC --icon ui/nodeflow.ico `
             --add-data "ui;ui" --add-data "bin;bin" `
-            --hidden-import pystray._win32 --collect-all webview --collect-all clr_loader main.py
+            --hidden-import pystray._win32 --collect-all webview --collect-all clr_loader --collect-data certifi main.py
 
       - name: Run headless smoke-test & enforce sterile dist
         run: |
@@ -256,11 +256,15 @@ jobs:
             --add-data "ui:ui" \
             --add-data "bin:bin" \
             --collect-all webview \
+            --collect-data certifi \
             --hidden-import AppKit \
             --hidden-import Foundation \
             --hidden-import WebKit \
             --hidden-import PyObjCTools.AppHelper \
             main.py
+
+          # Ad-hoc sign the app bundle so macOS Apple Silicon / Sequoia validates internal binaries cleanly
+          codesign --force --deep --sign - dist/NodeFlowPC.app
 
       - name: Run headless smoke-test & enforce sterile .app bundle
         run: |

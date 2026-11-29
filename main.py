@@ -178,6 +178,12 @@ def main() -> int:
     if args.smoke_test:
         return run_smoke_test(args.smoke_report)
 
+    try:
+        import certifi
+        os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+    except Exception:
+        pass
+
     guard = SingleInstanceGuard()
     if not guard.acquire_or_signal_existing():
         return 0

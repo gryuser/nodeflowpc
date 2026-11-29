@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+from app.http_client import build_http_opener, get_ssl_context
 from app.monitor import measure_tcp_ping
 from app.parsers import (
     build_singbox_config,
@@ -620,6 +621,11 @@ class UpdaterAndVersionTests(unittest.TestCase):
             sh_txt = sh_path.read_text(encoding="utf-8")
             self.assertIn("ditto", sh_txt)
             self.assertIn("com.apple.quarantine", sh_txt)
+
+        ctx = get_ssl_context()
+        self.assertIsNotNone(ctx)
+        self.assertIsNotNone(build_http_opener())
+        self.assertIsNotNone(build_http_opener(10801))
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
+from .http_client import build_http_opener
+
 
 SUPPORTED_SCHEMES = ("vless://", "vmess://", "trojan://", "ss://")
 
@@ -520,13 +522,7 @@ def fetch_url_text(url: str, timeout: int = 12, proxy_ports: list[int] | None = 
     for p_port in attempts:
         try:
             req = urllib.request.Request(url, headers=headers)
-            if p_port is None:
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            else:
-                proxy_url = f"http://127.0.0.1:{p_port}"
-                opener = urllib.request.build_opener(
-                    urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
-                )
+            opener = build_http_opener(p_port)
             with opener.open(req, timeout=timeout) as resp:
                 return resp.read().decode("utf-8", errors="replace")
         except Exception as exc:
