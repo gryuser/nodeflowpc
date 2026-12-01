@@ -54,7 +54,8 @@ def default_settings() -> dict[str, Any]:
         "tg_chat_id": "",
         "base_port": 10801,
         "update_repo": DEFAULT_UPDATE_REPO,
-        "auto_check_updates": False,
+        "auto_check_updates": True,
+        "auto_check_updates_migrated": True,
     }
 
 
@@ -183,6 +184,10 @@ class StateStore:
                         merged["settings"].update(raw["settings"])
                         if merged["settings"].get("update_repo") in ("gryuser/port-router", "gryuser/nodeflow"):
                             merged["settings"]["update_repo"] = DEFAULT_UPDATE_REPO
+                            migrated = True
+                        if not raw["settings"].get("auto_check_updates_migrated"):
+                            merged["settings"]["auto_check_updates"] = True
+                            merged["settings"]["auto_check_updates_migrated"] = True
                             migrated = True
 
                     if isinstance(raw.get("ports"), list):
@@ -831,12 +836,14 @@ class StateStore:
                     s["update_repo"] = repo_val
             if "auto_check_updates" in patch:
                 s["auto_check_updates"] = bool(patch["auto_check_updates"])
+                s["auto_check_updates_migrated"] = True
             self.save()
             return self.get_public_settings()
 
     def get_public_settings(self) -> dict[str, Any]:
         with self._lock:
             s = copy.deepcopy(self._state["settings"])
+            s.pop("auto_check_updates_migrated", None)
             raw_tok = s.pop("tg_bot_token", "")
             s["has_bot_token"] = bool(raw_tok)
             s["tg_bot_token_masked"] = mask_token(raw_tok)

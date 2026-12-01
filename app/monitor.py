@@ -214,6 +214,11 @@ def send_telegram_notification(
     return False, f"Ошибка отправки в Telegram: {last_err}"
 
 
+AUTO_UPDATE_CHECK_INTERVAL_SEC = 1800  # 30 minutes online polling
+AUTO_UPDATE_RETRY_ON_ERROR_SEC = 180   # 3 minutes retry if network/proxy was not ready
+AUTO_UPDATE_STARTUP_DELAY_SEC = 3      # short delay after startup so proxy can come up
+
+
 class PortRouterController:
     """Orchestrates StateStore, SingBoxManager, subscription sync, health-checks, and alerts."""
 
@@ -230,23 +235,37 @@ class PortRouterController:
         self._bg_thread: threading.Thread | None = None
         self._sync_lock = threading.Lock()
         self._check_lock = threading.Lock()
+        self._update_check_lock = threading.Lock()
         self._fail_counts: dict[str, int] = {}
         self._alerted_down: dict[str, bool] = {}
         self._update_info: dict[str, Any] | None = None
         self._last_sync_ts: float = time.monotonic()
         self._last_health_ts: float = time.monotonic()
+        self._last_update_check_ts: float = time.monotonic() - (
+            AUTO_UPDATE_CHECK_INTERVAL_SEC - AUTO_UPDATE_STARTUP_DELAY_SEC
+        )
 
     def get_update_info(self) -> dict[str, Any] | None:
         return dict(self._update_info) if isinstance(self._update_info, dict) else None
 
-    def check_updates(self, repo_override: str | None = None) -> dict[str, Any]:
-        settings = self.store.get_settings()
-        repo = (repo_override or settings.get("update_repo") or DEFAULT_UPDATE_REPO).strip()
-        active_ports = self.get_active_proxy_ports()
-        proxy_port = active_ports[0] if active_ports else None
-        info = check_github_release(repo=repo, current_version=APP_VERSION, proxy_port=proxy_port)
-        self._update_info = info
-        return info
+    def check_updates(self, repo_override: str | None = None, *, silent: bool = False) -> dict[str, Any]:
+        with self._update_check_lock:
+            settings = self.store.get_settings()
+            repo = (repo_override or settings.get("update_repo") or DEFAULT_UPDATE_REPO).strip()
+            active_ports = self.get_active_proxy_ports()
+            proxy_port = active_ports[0] if active_ports else None
+            info = check_github_release(repo=repo, current_version=APP_VERSION, proxy_port=proxy_port)
+            now = time.monotonic()
+            if info.get("status") == "error" and silent:
+                self._last_update_check_ts = now - (
+                    AUTO_UPDATE_CHECK_INTERVAL_SEC - AUTO_UPDATE_RETRY_ON_ERROR_SEC
+                )
+                if isinstance(self._update_info, dict) and self._update_info.get("status") == "update_available":
+                    return dict(self._update_info)
+            else:
+                self._last_update_check_ts = now
+            self._update_info = info
+            return info
 
     def install_update(
         self,
@@ -589,12 +608,10 @@ class PortRouterController:
         self._stop_event.clear()
         self._bg_thread = threading.Thread(target=self._scheduler_loop, daemon=True)
         self._bg_thread.start()
-        if self.store.get_settings().get("auto_check_updates"):
-            threading.Thread(target=self._safe_startup_update_check, daemon=True).start()
 
-    def _safe_startup_update_check(self) -> None:
+    def _safe_background_update_check(self) -> None:
         try:
-            self.check_updates()
+            self.check_updates(silent=True)
         except Exception:
             pass
 
@@ -624,5 +641,10 @@ class PortRouterController:
                             self.check_profiles(trigger_alerts=True)
                         except Exception:
                             pass
+
+                if settings.get("auto_check_updates"):
+                    if now - self._last_update_check_ts >= AUTO_UPDATE_CHECK_INTERVAL_SEC:
+                        self._last_update_check_ts = now
+                        threading.Thread(target=self._safe_background_update_check, daemon=True).start()
             except Exception:
                 pass

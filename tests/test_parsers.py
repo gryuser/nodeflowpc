@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from app.http_client import build_http_opener, get_ssl_context
-from app.monitor import measure_tcp_ping
+from app.monitor import PortRouterController, measure_tcp_ping
 from app.parsers import (
     build_singbox_config,
     build_singbox_config_from_ports,
@@ -358,7 +358,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
     def test_brand_constants_and_semver_comparison(self) -> None:
         self.assertEqual(APP_NAME, "NodeFlowPC")
         self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
-        self.assertEqual(APP_VERSION, "1.1.0")
+        self.assertEqual(APP_VERSION, "1.1.1")
         self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
 
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
@@ -630,6 +630,67 @@ class UpdaterAndVersionTests(unittest.TestCase):
         self.assertIsNotNone(ctx)
         self.assertIsNotNone(build_http_opener())
         self.assertIsNotNone(build_http_opener(10801))
+
+    def test_auto_check_updates_default_migration_and_silent_error_preservation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            state_path = Path(td) / "state.json"
+
+            # Fresh StateStore has auto_check_updates=True by default and hides internal migration flag
+            fresh = StateStore(state_path)
+            pub_fresh = fresh.get_public_settings()
+            self.assertTrue(pub_fresh["auto_check_updates"])
+            self.assertNotIn("auto_check_updates_migrated", pub_fresh)
+
+            # Legacy state.json without auto_check_updates_migrated migrates auto_check_updates -> True once
+            legacy_path = Path(td) / "legacy_state.json"
+            legacy_path.write_text(
+                json.dumps(
+                    {
+                        "ports": [],
+                        "profiles": [],
+                        "subscriptions": [],
+                        "settings": {"auto_check_updates": False},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            migrated_store = StateStore(legacy_path)
+            pub_mig = migrated_store.get_public_settings()
+            self.assertTrue(pub_mig["auto_check_updates"])
+            self.assertNotIn("auto_check_updates_migrated", pub_mig)
+
+            # Explicit user opt-out after migration is preserved across reloads
+            migrated_store.update_settings({"auto_check_updates": False})
+            reloaded_store = StateStore(legacy_path)
+            self.assertFalse(reloaded_store.get_settings()["auto_check_updates"])
+
+            # Silent background error does not erase already-detected update_available info
+            fake_engine = mock.MagicMock()
+            fake_engine.status.return_value = {"running": False}
+            ctrl = PortRouterController(fresh, fake_engine)
+
+            avail_payload = {
+                "ok": True,
+                "status": "update_available",
+                "latest_version": "1.2.0",
+                "download_url": "https://example.invalid/update.zip",
+            }
+            err_payload = {
+                "ok": False,
+                "status": "error",
+                "message": "Network timeout",
+            }
+
+            with mock.patch("app.monitor.check_github_release", return_value=avail_payload):
+                res1 = ctrl.check_updates(silent=True)
+            self.assertEqual(res1["status"], "update_available")
+            self.assertEqual(ctrl.get_update_info()["latest_version"], "1.2.0")
+
+            with mock.patch("app.monitor.check_github_release", return_value=err_payload):
+                res2 = ctrl.check_updates(silent=True)
+            self.assertEqual(res2["status"], "update_available")
+            self.assertEqual(ctrl.get_update_info()["status"], "update_available")
+            self.assertEqual(ctrl.get_update_info()["latest_version"], "1.2.0")
 
 
 if __name__ == "__main__":

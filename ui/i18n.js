@@ -151,7 +151,8 @@
       btn_sending: "Отправка...",
       set_upd_title: "Обновления (GitHub Releases)",
       set_upd_repo_label: "Репозиторий (owner/repo)",
-      set_upd_auto: "Проверять обновления при запуске",
+      set_upd_auto: "Автоматически проверять обновления",
+      top_update_available: "Доступно обновление",
       btn_check_now: "Проверить сейчас",
       set_current_ver: "Версия:",
 
@@ -389,7 +390,8 @@
       btn_sending: "Sending...",
       set_upd_title: "Updates (GitHub Releases)",
       set_upd_repo_label: "Repository (owner/repo)",
-      set_upd_auto: "Check for updates on startup",
+      set_upd_auto: "Automatically check for updates",
+      top_update_available: "Update available",
       btn_check_now: "Check Now",
       set_current_ver: "Version:",
 
@@ -623,7 +625,8 @@
       btn_sending: "发送中...",
       set_upd_title: "软件更新（GitHub Releases）",
       set_upd_repo_label: "仓库 (owner/repo)",
-      set_upd_auto: "启动时自动检查更新",
+      set_upd_auto: "自动检查更新",
+      top_update_available: "有可用更新",
       btn_check_now: "立即检查",
       set_current_ver: "当前版本：",
 
@@ -857,7 +860,8 @@
       btn_sending: "發送中...",
       set_upd_title: "軟體更新（GitHub Releases）",
       set_upd_repo_label: "儲存庫 (owner/repo)",
-      set_upd_auto: "啟動時自動檢查更新",
+      set_upd_auto: "自動檢查更新",
+      top_update_available: "有可用更新",
       btn_check_now: "立即檢查",
       set_current_ver: "目前版本：",
 
@@ -1091,7 +1095,8 @@
       btn_sending: "در حال ارسال...",
       set_upd_title: "به‌روزرسانی‌ها (GitHub Releases)",
       set_upd_repo_label: "مخزن (owner/repo)",
-      set_upd_auto: "بررسی به‌روزرسانی هنگام اجرا",
+      set_upd_auto: "بررسی خودکار به‌روزرسانی‌ها",
+      top_update_available: "به‌روزرسانی موجود است",
       btn_check_now: "بررسی اکنون",
       set_current_ver: "نسخه:",
 

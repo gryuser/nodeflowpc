@@ -2,6 +2,7 @@ const { createApp, ref, reactive, computed, nextTick, onMounted, onUnmounted } =
 
 const PORT_NEON_PALETTE = ["#39ff14", "#00f5ff", "#ff00ff", "#ffe600", "#ff6b00"];
 const PORT_LIGHT_PALETTE = ["#16a34a", "#2563eb", "#7c3aed", "#d97706", "#db2777"];
+const PORT_DARK_PALETTE = ["#78a085", "#7a9bb8", "#9c8eb0", "#b59d72", "#b38484"];
 
 const THEME_OPTIONS = [
   { id: "neon", icon: "⚡", labelKey: "theme_neon" },
@@ -12,7 +13,12 @@ const THEME_OPTIONS = [
 
 function colorForPort(portNum, resolvedTheme = "neon") {
   const n = Number(portNum) || 0;
-  const pal = resolvedTheme === "light" ? PORT_LIGHT_PALETTE : PORT_NEON_PALETTE;
+  const pal =
+    resolvedTheme === "light"
+      ? PORT_LIGHT_PALETTE
+      : resolvedTheme === "dark"
+      ? PORT_DARK_PALETTE
+      : PORT_NEON_PALETTE;
   return pal[Math.abs(n) % pal.length];
 }
 
@@ -144,7 +150,7 @@ createApp({
       name: "NodeFlowPC",
       subtitle: "Proxy Client",
       title: "NodeFlowPC — Proxy Client",
-      version: "1.1.0",
+      version: "1.1.1",
       platform: "Python + Vue 3",
       frozen: false,
       repo: "gryuser/nodeflowpc",
@@ -165,7 +171,7 @@ createApp({
       tg_chat_id: "",
       base_port: 10801,
       update_repo: "gryuser/nodeflowpc",
-      auto_check_updates: false,
+      auto_check_updates: true,
     });
     const settingsForm = reactive({
       autostart: false,
@@ -181,7 +187,7 @@ createApp({
       tg_chat_id: "",
       base_port: 10801,
       update_repo: "gryuser/nodeflowpc",
-      auto_check_updates: false,
+      auto_check_updates: true,
     });
     let settingsInitialized = false;
 
@@ -207,6 +213,19 @@ createApp({
     const assignModal = reactive({ open: false, profile: null });
     const renameModal = reactive({ open: false, id: "", name: "" });
     const updateModal = reactive({ open: false });
+    let modalBackdropDown = false;
+
+    function onModalBackdropDown(ev) {
+      modalBackdropDown = ev.button === 0 && ev.target === ev.currentTarget;
+    }
+
+    function onModalBackdropUp(ev, modalObj) {
+      const shouldClose = modalBackdropDown && ev.target === ev.currentTarget;
+      modalBackdropDown = false;
+      if (shouldClose && modalObj) {
+        modalObj.open = false;
+      }
+    }
 
     const ctxMenu = reactive({ visible: false, kind: "slot", x: 0, y: 0, item: null });
     const ctxMenuEl = ref(null);
@@ -1052,11 +1071,16 @@ createApp({
     function onGlobalKeyDown(ev) {
       if (ev.key === "Escape") {
         if (hasOpenPopover.value) closeAllPopovers();
+        if (slotModal.open) slotModal.open = false;
+        if (assignModal.open) assignModal.open = false;
+        if (renameModal.open) renameModal.open = false;
+        if (addModal.open) addModal.open = false;
         if (updateModal.open) updateModal.open = false;
       }
     }
 
     function onWindowDismiss() {
+      modalBackdropDown = false;
       if (hasOpenPopover.value) closeAllPopovers();
     }
 
@@ -1315,6 +1339,7 @@ createApp({
       ports, profiles, subscriptions, nextFreePort, engine, appInfo, updateInfo, settings, settingsForm,
       busy, checkingSlotIds, pingingProfileIds,
       newSub, addModal, slotModal, assignModal, renameModal, updateModal,
+      onModalBackdropDown, onModalBackdropUp,
       ctxMenu, ctxMenuEl, srvPicker, srvPickerEl, hasOpenPopover,
       slotDrag, drag, toasts,
       logEntries, filteredLogs, logPortFilter, logTextFilter, logAutoScroll, logPaused,
