@@ -261,13 +261,15 @@
     }
     .power-toggle {
       display: inline-flex; align-items: stretch; border-radius: 8px; overflow: hidden;
-      border: 1px solid var(--border); background: var(--bg-input);
+      border: 1px solid var(--border); background: var(--bg-input); padding: 0; gap: 0;
     }
     .power-seg {
-      border: none !important; border-radius: 0 !important; padding: 5px 10px;
+      margin: 0; border: none !important; border-radius: 0 !important; padding: 5px 10px;
       font-size: 12px; font-weight: 700; background: transparent; color: var(--muted);
       box-shadow: none !important;
     }
+    .power-seg:first-child { border-start-start-radius: 7px !important; border-end-start-radius: 7px !important; }
+    .power-seg:last-child { border-start-end-radius: 7px !important; border-end-end-radius: 7px !important; }
     .power-seg + .power-seg { border-inline-start: 1px solid var(--border-soft) !important; }
     .power-seg.power-on:hover:not(:disabled):not(.active) {
       background: rgba(57, 255, 20, 0.1); color: var(--green);
@@ -301,13 +303,15 @@
     }
     .sub-mode-tabs {
       display: inline-flex; border-radius: 8px; overflow: hidden;
-      border: 1px solid var(--border); background: var(--bg-input);
+      border: 1px solid var(--border); background: var(--bg-input); padding: 0; gap: 0;
     }
     .sub-mode-btn {
-      border: none !important; border-radius: 0 !important; padding: 4px 10px;
+      margin: 0; border: none !important; border-radius: 0 !important; padding: 4px 10px;
       font-size: 11.5px; font-weight: 600; background: transparent; color: var(--muted);
       box-shadow: none !important;
     }
+    .sub-mode-btn:first-child { border-start-start-radius: 7px !important; border-end-start-radius: 7px !important; }
+    .sub-mode-btn:last-child { border-start-end-radius: 7px !important; border-end-end-radius: 7px !important; }
     .sub-mode-btn + .sub-mode-btn { border-inline-start: 1px solid var(--border-soft) !important; }
     .sub-mode-btn.active {
       background: var(--bg-hover); color: var(--accent);
@@ -331,7 +335,7 @@
 
     /* Buttons */
     button {
-      font-family: inherit; font-size: 12px; font-weight: 600;
+      margin: 0; font-family: inherit; font-size: 12px; font-weight: 600;
       border-radius: 8px; border: 1px solid var(--border);
       background: var(--bg-elev); color: var(--text);
       padding: 5px 10px; cursor: pointer; white-space: nowrap;
