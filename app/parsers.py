@@ -3,7 +3,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import platform
 import re
+import sys
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -155,6 +157,20 @@ def _build_transport(net: str, params: dict[str, str]) -> dict[str, Any] | None:
         tr = {"type": "http", "path": params.get("path", "/") or "/"}
         if params.get("host"):
             tr["host"] = [h.strip() for h in params["host"].split(",") if h.strip()]
+        return tr
+    if net in ("xhttp", "splithttp"):
+        tr = {"type": "xhttp", "path": params.get("path", "/") or "/"}
+        if params.get("host"):
+            tr["host"] = params["host"]
+        if params.get("mode"):
+            tr["mode"] = params["mode"]
+        if params.get("extra"):
+            try:
+                extra_obj = json.loads(params["extra"])
+                if isinstance(extra_obj, dict) and extra_obj:
+                    tr["extra"] = extra_obj
+            except Exception:
+                pass
         return tr
     return None
 
@@ -464,35 +480,279 @@ def parse_proxy_link(link: str) -> dict[str, Any]:
     raise ValueError("Неподдерживаемый протокол (поддерживаются vless://, vmess://, trojan://, ss://)")
 
 
+def _parse_xray_outbound(ob: dict[str, Any], remark: str) -> dict[str, Any] | None:
+    """Convert a single Xray-core JSON outbound (e.g. from Happ/v2RayTun JSON subscriptions) to profile dict."""
+    proto = str(ob.get("protocol") or "").strip().lower()
+    settings = ob.get("settings") if isinstance(ob.get("settings"), dict) else {}
+    stream = ob.get("streamSettings") if isinstance(ob.get("streamSettings"), dict) else {}
+
+    server = ""
+    port = 0
+    cred = ""
+    outbound: dict[str, Any] = {}
+
+    if proto == "vless":
+        vnext = settings.get("vnext")
+        if not isinstance(vnext, list) or not vnext or not isinstance(vnext[0], dict):
+            return None
+        node = vnext[0]
+        users = node.get("users")
+        if not isinstance(users, list) or not users or not isinstance(users[0], dict):
+            return None
+        user = users[0]
+        server = str(node.get("address") or "").strip()
+        port = int(node.get("port") or 0)
+        cred = str(user.get("id") or "").strip()
+        if not server or not port or not cred:
+            return None
+        outbound = {
+            "type": "vless",
+            "server": server,
+            "server_port": port,
+            "uuid": cred,
+            "packet_encoding": "xudp",
+        }
+        flow = str(user.get("flow") or "").strip()
+        if flow:
+            outbound["flow"] = flow
+    elif proto == "vmess":
+        vnext = settings.get("vnext")
+        if not isinstance(vnext, list) or not vnext or not isinstance(vnext[0], dict):
+            return None
+        node = vnext[0]
+        users = node.get("users")
+        if not isinstance(users, list) or not users or not isinstance(users[0], dict):
+            return None
+        user = users[0]
+        server = str(node.get("address") or "").strip()
+        port = int(node.get("port") or 0)
+        cred = str(user.get("id") or "").strip()
+        if not server or not port or not cred:
+            return None
+        outbound = {
+            "type": "vmess",
+            "server": server,
+            "server_port": port,
+            "uuid": cred,
+            "security": str(user.get("security") or "auto"),
+            "alter_id": int(user.get("alterId") or 0),
+        }
+    elif proto == "trojan":
+        servers = settings.get("servers")
+        if not isinstance(servers, list) or not servers or not isinstance(servers[0], dict):
+            return None
+        node = servers[0]
+        server = str(node.get("address") or "").strip()
+        port = int(node.get("port") or 0)
+        cred = str(node.get("password") or "").strip()
+        if not server or not port or not cred:
+            return None
+        outbound = {
+            "type": "trojan",
+            "server": server,
+            "server_port": port,
+            "password": cred,
+        }
+    elif proto == "shadowsocks":
+        servers = settings.get("servers")
+        if not isinstance(servers, list) or not servers or not isinstance(servers[0], dict):
+            return None
+        node = servers[0]
+        server = str(node.get("address") or "").strip()
+        port = int(node.get("port") or 0)
+        method = str(node.get("method") or "").strip()
+        password = str(node.get("password") or "").strip()
+        if not server or not port or not method or not password:
+            return None
+        cred = f"{method}:{password}"
+        outbound = {
+            "type": "shadowsocks",
+            "server": server,
+            "server_port": port,
+            "method": method,
+            "password": password,
+        }
+    else:
+        return None
+
+    # Stream transport
+    net = str(stream.get("network") or "tcp").strip().lower()
+    if net == "ws":
+        ws_s = stream.get("wsSettings") if isinstance(stream.get("wsSettings"), dict) else {}
+        tr: dict[str, Any] = {"type": "ws", "path": str(ws_s.get("path") or "/")}
+        ws_hdrs = ws_s.get("headers") if isinstance(ws_s.get("headers"), dict) else {}
+        ws_host = ws_s.get("host") or ws_hdrs.get("Host") or ws_hdrs.get("host")
+        if ws_host:
+            tr["headers"] = {"Host": str(ws_host)}
+        outbound["transport"] = tr
+    elif net == "grpc":
+        g_s = stream.get("grpcSettings") if isinstance(stream.get("grpcSettings"), dict) else {}
+        tr = {"type": "grpc"}
+        if g_s.get("serviceName"):
+            tr["service_name"] = str(g_s["serviceName"])
+        outbound["transport"] = tr
+    elif net == "httpupgrade":
+        hu_s = stream.get("httpupgradeSettings") if isinstance(stream.get("httpupgradeSettings"), dict) else {}
+        tr = {"type": "httpupgrade", "path": str(hu_s.get("path") or "/")}
+        if hu_s.get("host"):
+            tr["host"] = str(hu_s["host"])
+        outbound["transport"] = tr
+    elif net in ("xhttp", "splithttp"):
+        xh_s = (
+            stream.get("xhttpSettings")
+            if isinstance(stream.get("xhttpSettings"), dict)
+            else stream.get("splithttpSettings")
+            if isinstance(stream.get("splithttpSettings"), dict)
+            else {}
+        )
+        tr = {"type": "xhttp", "path": str(xh_s.get("path") or "/")}
+        if xh_s.get("host"):
+            tr["host"] = str(xh_s["host"])
+        if xh_s.get("mode"):
+            tr["mode"] = str(xh_s["mode"])
+        if isinstance(xh_s.get("extra"), dict) and xh_s["extra"]:
+            tr["extra"] = xh_s["extra"]
+        outbound["transport"] = tr
+
+    # Drop flow if transport is not tcp/raw
+    if outbound.get("flow") and net not in ("tcp", "raw"):
+        outbound.pop("flow", None)
+
+    # TLS / Reality
+    sec = str(stream.get("security") or "none").strip().lower()
+    if sec == "reality":
+        r_s = stream.get("realitySettings") if isinstance(stream.get("realitySettings"), dict) else {}
+        pbk = str(r_s.get("publicKey") or r_s.get("password") or "").strip()
+        if not pbk:
+            return None
+        tls_cfg: dict[str, Any] = {
+            "enabled": True,
+            "server_name": str(r_s.get("serverName") or server),
+            "utls": {
+                "enabled": True,
+                "fingerprint": str(r_s.get("fingerprint") or "chrome"),
+            },
+            "reality": {
+                "enabled": True,
+                "public_key": pbk,
+            },
+        }
+        sid = str(r_s.get("shortId") or "").strip()
+        if sid:
+            tls_cfg["reality"]["short_id"] = sid
+        outbound["tls"] = tls_cfg
+    elif sec == "tls":
+        t_s = stream.get("tlsSettings") if isinstance(stream.get("tlsSettings"), dict) else {}
+        tls_cfg = {
+            "enabled": True,
+            "server_name": str(t_s.get("serverName") or server),
+        }
+        if t_s.get("allowInsecure"):
+            tls_cfg["insecure"] = True
+        fp = str(t_s.get("fingerprint") or "").strip()
+        if fp:
+            tls_cfg["utls"] = {"enabled": True, "fingerprint": fp}
+        alpn = t_s.get("alpn")
+        if isinstance(alpn, list) and alpn:
+            tls_cfg["alpn"] = [str(a).strip() for a in alpn if str(a).strip()]
+        outbound["tls"] = tls_cfg
+
+    clean_name = (remark or "").strip() or f"{proto.upper()} {server}"
+    return {
+        "name": clean_name,
+        "protocol": proto,
+        "server": server,
+        "server_port": port,
+        "raw_link": "",
+        "credential_hash": hashlib.sha1(cred.encode("utf-8")).hexdigest()[:12],
+        "match_key": compute_match_key(clean_name, proto, credential=cred, server=server),
+        "outbound": outbound,
+    }
+
+
+def _parse_xray_json_subscription(text: str) -> tuple[list[dict[str, Any]], list[str]] | None:
+    """Parse Happ / v2RayTun Xray JSON array (or single Xray config object) subscriptions."""
+    stripped = text.strip()
+    if not stripped or stripped[0] not in ("[", "{"):
+        return None
+    try:
+        data = json.loads(stripped)
+    except Exception:
+        return None
+
+    items: list[dict[str, Any]]
+    if isinstance(data, dict) and isinstance(data.get("outbounds"), list):
+        items = [data]
+    elif isinstance(data, list):
+        items = [x for x in data if isinstance(x, dict) and isinstance(x.get("outbounds"), list)]
+        if not items:
+            return None
+    else:
+        return None
+
+    profiles: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for item in items:
+        remarks = str(item.get("remarks") or item.get("name") or "").strip()
+        proxy_outs = [
+            o
+            for o in (item.get("outbounds") or [])
+            if isinstance(o, dict)
+            and str(o.get("protocol") or "").strip().lower() in ("vless", "vmess", "trojan", "shadowsocks")
+        ]
+        if not proxy_outs:
+            continue
+        # For single-entry configs (or primary node in grouped country configs), take primary outbound
+        try:
+            prof = _parse_xray_outbound(proxy_outs[0], remarks)
+            if prof:
+                profiles.append(prof)
+        except Exception as exc:
+            errors.append(f"{remarks or 'xray-json'}: {exc}")
+
+    return profiles, errors
+
+
 def parse_subscription_content(content: str) -> tuple[list[dict[str, Any]], list[str]]:
     """
-    Parse either plain-text proxy links or Base64-encoded subscription content.
+    Parse plain-text proxy links, Base64-encoded subscription content,
+    or Happ/Xray JSON array subscription payloads.
     Returns (parsed_profiles, errors).
     """
     text = (content or "").strip()
     if not text:
         return [], ["Пустое содержимое подписки"]
 
-    # Check if already contains raw proxy links
-    if not any(scheme in text.lower() for scheme in SUPPORTED_SCHEMES):
-        try:
-            decoded = _b64_decode(text).decode("utf-8", errors="replace")
-            if any(scheme in decoded.lower() for scheme in SUPPORTED_SCHEMES):
-                text = decoded
-        except Exception:
-            pass
-
-    lines = [ln.strip() for ln in re.split(r"[\r\n]+", text) if ln.strip()]
     profiles: list[dict[str, Any]] = []
     errors: list[str] = []
 
-    for line in lines:
-        if not line.lower().startswith(SUPPORTED_SCHEMES):
-            continue
-        try:
-            profiles.append(parse_proxy_link(line))
-        except Exception as exc:
-            errors.append(f"{line[:32]}...: {exc}")
+    xray_json_res = _parse_xray_json_subscription(text)
+    if xray_json_res is not None:
+        profiles, errors = xray_json_res
+    else:
+        # Check if already contains raw proxy links
+        if not any(scheme in text.lower() for scheme in SUPPORTED_SCHEMES):
+            try:
+                decoded = _b64_decode(text).decode("utf-8", errors="replace")
+                if any(scheme in decoded.lower() for scheme in SUPPORTED_SCHEMES):
+                    text = decoded
+                else:
+                    dec_json = _parse_xray_json_subscription(decoded)
+                    if dec_json is not None:
+                        profiles, errors = dec_json
+                        text = ""
+            except Exception:
+                pass
+
+        if text:
+            lines = [ln.strip() for ln in re.split(r"[\r\n]+", text) if ln.strip()]
+            for line in lines:
+                if not line.lower().startswith(SUPPORTED_SCHEMES):
+                    continue
+                try:
+                    profiles.append(parse_proxy_link(line))
+                except Exception as exc:
+                    errors.append(f"{line[:32]}...: {exc}")
 
     # Disambiguate duplicate match_keys inside a single subscription batch
     seen_counts: dict[str, int] = {}
@@ -506,13 +766,82 @@ def parse_subscription_content(content: str) -> tuple[list[dict[str, Any]], list
     return profiles, errors
 
 
-def fetch_url_text(url: str, timeout: int = 12, proxy_ports: list[int] | None = None) -> str:
-    """Fetch URL directly, falling back to active local mixed proxy ports if direct access fails."""
-    headers = {
-        "User-Agent": "v2rayN/6.60 (NodeFlowPC)",
+PLACEHOLDER_HOSTS = {"0.0.0.0", "127.0.0.1", "localhost", "::", "::1"}
+
+
+def is_placeholder_profiles(profiles: list[dict[str, Any]]) -> bool:
+    """
+    Detect panel warning stubs (e.g. Remnawave/Marzban returning 0.0.0.0:1 dummy VLESS links
+    such as 'Приложение не поддерживается' when User-Agent or HWID headers are rejected).
+    """
+    if not profiles:
+        return False
+    for p in profiles:
+        host = str(p.get("server") or "").strip().lower()
+        port = int(p.get("server_port") or 0)
+        if host not in PLACEHOLDER_HOSTS and port > 1:
+            return False
+    return True
+
+
+def _get_device_os_meta() -> tuple[str, str, str, str]:
+    """Return (os_tag, x_device_os, x_ver_os, x_device_model) for subscription HWID headers."""
+    if sys.platform == "win32":
+        ver = (platform.release() or "11").strip()
+        return "windows", "Windows", ver, "PC"
+    if sys.platform == "darwin":
+        ver = (platform.mac_ver()[0] or "14.0").strip()
+        return "macos", "macOS", ver, "Mac"
+    ver = (platform.release() or "6.0").strip()
+    return "linux", "Linux", ver, "PC"
+
+
+def get_subscription_user_agents() -> list[str]:
+    """
+    Ordered list of compatible subscription User-Agents:
+    1. HiddifyNext — universally returns clean URI links (vless/vmess/trojan/ss) on Remnawave, Marzban, 3x-ui, Gist.
+    2. Happ — fallback for Telegram bots strictly whitelisting Happ (returns Xray JSON or URI links).
+    3. v2rayN — legacy panel fallback.
+    """
+    os_tag, _, _, _ = _get_device_os_meta()
+    return [
+        f"HiddifyNext/2.5.7 ({os_tag})",
+        f"Happ/3.3.0/{os_tag}",
+        "v2rayN/6.60",
+    ]
+
+
+def build_subscription_headers(
+    hwid: str | None = None,
+    user_agent: str | None = None,
+) -> dict[str, str]:
+    """Build HTTP headers for fetching VPN subscriptions with optional persistent HWID metadata."""
+    _, dev_os, ver_os, dev_model = _get_device_os_meta()
+    ua = (user_agent or "").strip() or get_subscription_user_agents()[0]
+    headers: dict[str, str] = {
+        "User-Agent": ua,
         "Accept": "*/*",
         "Cache-Control": "no-cache",
     }
+    clean_hwid = (hwid or "").strip()
+    if clean_hwid:
+        headers["x-hwid"] = clean_hwid
+        headers["x-device-os"] = dev_os
+        headers["x-ver-os"] = ver_os
+        headers["x-device-model"] = dev_model
+    return headers
+
+
+def fetch_url_text(
+    url: str,
+    timeout: int = 12,
+    proxy_ports: list[int] | None = None,
+    *,
+    hwid: str | None = None,
+    user_agent: str | None = None,
+) -> str:
+    """Fetch URL directly, falling back to active local mixed proxy ports if direct access fails."""
+    headers = build_subscription_headers(hwid=hwid, user_agent=user_agent)
 
     last_err: Exception | None = None
     attempts: list[int | None] = [None]
@@ -530,6 +859,55 @@ def fetch_url_text(url: str, timeout: int = 12, proxy_ports: list[int] | None = 
             continue
 
     raise RuntimeError(f"Не удалось загрузить URL: {last_err}")
+
+
+def fetch_and_parse_subscription(
+    url: str,
+    timeout: int = 12,
+    proxy_ports: list[int] | None = None,
+    *,
+    hwid: str | None = None,
+    user_agents: list[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """
+    Fetch and parse a subscription URL with automatic User-Agent fallback (HiddifyNext -> Happ -> v2rayN)
+    while reusing the same persistent HWID so only one device slot is consumed.
+    Stops on the first response containing real (non-placeholder) profiles.
+    """
+    candidates = list(user_agents) if user_agents else get_subscription_user_agents()
+    fallback_profiles: list[dict[str, Any]] = []
+    fallback_errors: list[str] = []
+    last_fetch_exc: Exception | None = None
+    any_fetched = False
+
+    for ua in candidates:
+        try:
+            raw_text = fetch_url_text(
+                url,
+                timeout=timeout,
+                proxy_ports=proxy_ports,
+                hwid=hwid,
+                user_agent=ua,
+            )
+            any_fetched = True
+        except Exception as exc:
+            last_fetch_exc = exc
+            continue
+
+        parsed, parse_errs = parse_subscription_content(raw_text)
+        if parsed and not is_placeholder_profiles(parsed):
+            return parsed, parse_errs
+
+        # Keep first placeholder/parse result as fallback diagnostic while trying next UA
+        if parsed and not fallback_profiles:
+            fallback_profiles = parsed
+        if parse_errs and not fallback_errors:
+            fallback_errors = parse_errs
+
+    if not any_fetched and last_fetch_exc is not None:
+        raise last_fetch_exc
+
+    return fallback_profiles, fallback_errors
 
 
 def derive_ports_map_url(sub_url: str) -> str | None:
@@ -722,6 +1100,16 @@ def _singbox_outbound_to_xray(ob: dict[str, Any], tag: str, fp_override: str | N
         if tr.get("host"):
             hu_cfg["host"] = tr["host"]
         stream["httpupgradeSettings"] = hu_cfg
+    elif net_type in ("xhttp", "splithttp"):
+        stream["network"] = "xhttp"
+        xh_cfg: dict[str, Any] = {"path": tr.get("path") or "/"}
+        if tr.get("host"):
+            xh_cfg["host"] = tr["host"]
+        if tr.get("mode"):
+            xh_cfg["mode"] = tr["mode"]
+        if isinstance(tr.get("extra"), dict) and tr["extra"]:
+            xh_cfg["extra"] = tr["extra"]
+        stream["xhttpSettings"] = xh_cfg
 
     tls = ob.get("tls") or {}
     if tls.get("enabled"):

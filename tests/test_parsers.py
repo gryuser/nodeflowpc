@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
 from pathlib import Path
 from unittest import mock
 
@@ -16,9 +18,13 @@ from app.monitor import PortRouterController, measure_tcp_ping
 from app.parsers import (
     build_singbox_config,
     build_singbox_config_from_ports,
+    build_subscription_headers,
     build_xray_config,
     build_xray_config_from_ports,
     derive_ports_map_url,
+    fetch_and_parse_subscription,
+    fetch_url_text,
+    is_placeholder_profiles,
     parse_proxy_link,
     parse_subscription_content,
 )
@@ -358,7 +364,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
     def test_brand_constants_and_semver_comparison(self) -> None:
         self.assertEqual(APP_NAME, "NodeFlowPC")
         self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
-        self.assertEqual(APP_VERSION, "1.1.1")
+        self.assertEqual(APP_VERSION, "1.1.2")
         self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
 
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
@@ -691,6 +697,171 @@ class UpdaterAndVersionTests(unittest.TestCase):
             self.assertEqual(res2["status"], "update_available")
             self.assertEqual(ctrl.get_update_info()["status"], "update_available")
             self.assertEqual(ctrl.get_update_info()["latest_version"], "1.2.0")
+
+    def test_http_307_cookie_redirect_and_hwid_headers(self) -> None:
+        captured_headers: list[dict[str, str]] = []
+        sample_vless = (
+            "vless://11111111-1111-1111-1111-111111111111@203.0.113.55:443"
+            "?type=tcp&security=reality&pbk=PBK_COOKIE&sid=abcd&sni=example.com#🇩🇪%20Germany"
+        )
+
+        class CookieGateHandler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                pass
+
+            def do_GET(self) -> None:
+                captured_headers.append({k.lower(): v for k, v in self.headers.items()})
+                cookie = self.headers.get("Cookie", "")
+                if "gate=passed" not in cookie:
+                    self.send_response(307)
+                    self.send_header("Set-Cookie", "gate=passed; Path=/")
+                    self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}{self.path}")
+                    self.end_headers()
+                    return
+                body = sample_vless.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = HTTPServer(("127.0.0.1", 0), CookieGateHandler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/sub"
+            hwid = "0123456789abcdef0123456789abcdef"
+            text = fetch_url_text(url, timeout=5, hwid=hwid)
+            self.assertIn("203.0.113.55", text)
+            self.assertEqual(len(captured_headers), 2)
+            self.assertEqual(captured_headers[0].get("x-hwid"), hwid)
+            self.assertTrue(captured_headers[0].get("x-device-os"))
+            self.assertIn("gate=passed", captured_headers[1].get("cookie", ""))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_hwid_persistence_ua_fallback_happ_json_and_xhttp_transport(self) -> None:
+        # 1. Persistent device_hwid generated once and preserved across reloads
+        with tempfile.TemporaryDirectory() as td:
+            sp = Path(td) / "state.json"
+            st1 = StateStore(sp)
+            hwid1 = st1.get_settings()["device_hwid"]
+            self.assertEqual(len(hwid1), 32)
+            st1.save()
+            st2 = StateStore(sp)
+            self.assertEqual(st2.get_settings()["device_hwid"], hwid1)
+
+        # 2. VLESS xhttp URI compiles into Xray xhttpSettings
+        xhttp_link = (
+            "vless://22222222-2222-2222-2222-222222222222@198.51.100.20:443"
+            "?type=xhttp&security=tls&sni=cdn.example.com&host=cdn.example.com"
+            "&path=%2Fsplit&mode=auto&extra=%7B%22scMaxEachPostBytes%22%3A1000000%7D#🇳🇱%20NL%20XHTTP"
+        )
+        p_xh = parse_proxy_link(xhttp_link)
+        p_xh["port"] = 10910
+        p_xh["enabled"] = True
+        xcfg = build_xray_config([p_xh])
+        stream = xcfg["outbounds"][0]["streamSettings"]
+        self.assertEqual(stream["network"], "xhttp")
+        self.assertEqual(stream["xhttpSettings"]["path"], "/split")
+        self.assertEqual(stream["xhttpSettings"]["host"], "cdn.example.com")
+        self.assertEqual(stream["xhttpSettings"]["mode"], "auto")
+        self.assertEqual(stream["xhttpSettings"]["extra"]["scMaxEachPostBytes"], 1000000)
+
+        # 3. Fallback from HiddifyNext placeholder stubs (0.0.0.0:1) to Happ Xray JSON array
+        stub_payload = (
+            "vless://00000000-0000-0000-0000-000000000000@0.0.0.0:1?type=tcp#👿%20Приложение%20не%20поддерживается\n"
+            "vless://00000000-0000-0000-0000-000000000000@0.0.0.0:1?type=tcp#Список%20клиентов%20в%20боте:\n"
+        )
+        happ_json_payload = json.dumps(
+            [
+                {
+                    "remarks": "🇫🇮 Finland Happ",
+                    "outbounds": [
+                        {
+                            "tag": "proxy",
+                            "protocol": "vless",
+                            "settings": {
+                                "vnext": [
+                                    {
+                                        "address": "198.51.100.88",
+                                        "port": 443,
+                                        "users": [
+                                            {
+                                                "id": "33333333-3333-3333-3333-333333333333",
+                                                "encryption": "none",
+                                                "flow": "xtls-rprx-vision",
+                                            }
+                                        ],
+                                    }
+                                ]
+                            },
+                            "streamSettings": {
+                                "network": "tcp",
+                                "security": "reality",
+                                "realitySettings": {
+                                    "serverName": "yahoo.com",
+                                    "fingerprint": "chrome",
+                                    "publicKey": "HAPP_PBK_KEY",
+                                    "shortId": "99aa",
+                                },
+                            },
+                        },
+                        {"tag": "direct", "protocol": "freedom"},
+                    ],
+                }
+            ]
+        )
+
+        seen_uas: list[str] = []
+
+        def fake_fetch(url: str, timeout: int = 12, proxy_ports=None, *, hwid=None, user_agent=None) -> str:
+            seen_uas.append(str(user_agent))
+            if "Happ/" in str(user_agent):
+                return happ_json_payload
+            return stub_payload
+
+        with mock.patch("app.parsers.fetch_url_text", side_effect=fake_fetch):
+            parsed, errs = fetch_and_parse_subscription(
+                "https://sub.example.invalid/token",
+                hwid="fedcba9876543210fedcba9876543210",
+            )
+        self.assertEqual(len(errs), 0)
+        self.assertEqual(len(parsed), 1)
+        self.assertFalse(is_placeholder_profiles(parsed))
+        self.assertEqual(parsed[0]["name"], "🇫🇮 Finland Happ")
+        self.assertEqual(parsed[0]["server"], "198.51.100.88")
+        self.assertEqual(parsed[0]["match_key"], "finland")
+        self.assertEqual(len(seen_uas), 2)
+        self.assertTrue(seen_uas[0].startswith("HiddifyNext/"))
+        self.assertTrue(seen_uas[1].startswith("Happ/"))
+
+        # Happ JSON profile must compile cleanly into Xray config
+        parsed[0]["port"] = 10911
+        parsed[0]["enabled"] = True
+        happ_xcfg = build_xray_config([parsed[0]])
+        self.assertEqual(happ_xcfg["outbounds"][0]["streamSettings"]["security"], "reality")
+        self.assertEqual(happ_xcfg["outbounds"][0]["streamSettings"]["realitySettings"]["publicKey"], "HAPP_PBK_KEY")
+
+        # 4. If all User-Agents return only 0.0.0.0:1 stubs, sync_subscriptions reports clear error
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            sub = store.add_subscription("BotSub", "https://sub.example.invalid/only-stubs")
+            fake_engine = mock.MagicMock()
+            fake_engine.status.return_value = {"running": False}
+            fake_engine.is_running.return_value = False
+            ctrl = PortRouterController(store, fake_engine)
+
+            with mock.patch("app.parsers.fetch_url_text", return_value=stub_payload):
+                sync_res = ctrl.sync_subscriptions(sub["id"])
+            self.assertFalse(sync_res["results"][0]["ok"])
+            self.assertIn("Приложение не поддерживается", sync_res["results"][0]["error"])
+            self.assertEqual(len(store.get_profiles()), 0)
+
+        hdrs = build_subscription_headers(hwid="abcd1234", user_agent="Happ/3.3.0/windows")
+        self.assertEqual(hdrs["User-Agent"], "Happ/3.3.0/windows")
+        self.assertEqual(hdrs["x-hwid"], "abcd1234")
 
 
 if __name__ == "__main__":

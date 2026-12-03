@@ -56,6 +56,7 @@ def default_settings() -> dict[str, Any]:
         "update_repo": DEFAULT_UPDATE_REPO,
         "auto_check_updates": True,
         "auto_check_updates_migrated": True,
+        "device_hwid": "",
     }
 
 
@@ -189,6 +190,9 @@ class StateStore:
                             merged["settings"]["auto_check_updates"] = True
                             merged["settings"]["auto_check_updates_migrated"] = True
                             migrated = True
+                        if not str(merged["settings"].get("device_hwid") or "").strip():
+                            merged["settings"]["device_hwid"] = secrets.token_hex(16)
+                            migrated = True
 
                     if isinstance(raw.get("ports"), list):
                         merged["ports"] = raw["ports"]
@@ -222,6 +226,9 @@ class StateStore:
                     self._state = default_state()
             else:
                 self._state = default_state()
+
+            if not str(self._state["settings"].get("device_hwid") or "").strip():
+                self._state["settings"]["device_hwid"] = secrets.token_hex(16)
 
             detected_autostart = get_autostart()
             if detected_autostart is not None:
@@ -837,6 +844,12 @@ class StateStore:
             if "auto_check_updates" in patch:
                 s["auto_check_updates"] = bool(patch["auto_check_updates"])
                 s["auto_check_updates_migrated"] = True
+            if "device_hwid" in patch:
+                hwid_val = str(patch["device_hwid"] or "").strip()[:128]
+                if hwid_val:
+                    s["device_hwid"] = hwid_val
+            if patch.get("regenerate_hwid"):
+                s["device_hwid"] = secrets.token_hex(16)
             self.save()
             return self.get_public_settings()
 

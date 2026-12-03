@@ -16,7 +16,9 @@ from .parsers import (
     build_xray_config,
     build_xray_config_from_ports,
     derive_ports_map_url,
+    fetch_and_parse_subscription,
     fetch_url_text,
+    is_placeholder_profiles,
     parse_subscription_content,
 )
 from .paths import get_app_home_dir, get_runtime_dir
@@ -390,15 +392,32 @@ class PortRouterController:
             if sub_id:
                 subs = [s for s in subs if s["id"] == sub_id]
             proxy_ports = self.get_active_proxy_ports()
+            device_hwid = str(self.store.get_settings().get("device_hwid") or "").strip() or None
 
             any_active_changed = False
             results = []
             for sub in subs:
                 try:
-                    raw_text = fetch_url_text(sub["url"], timeout=12, proxy_ports=proxy_ports)
-                    parsed, parse_errs = parse_subscription_content(raw_text)
+                    parsed, parse_errs = fetch_and_parse_subscription(
+                        sub["url"],
+                        timeout=12,
+                        proxy_ports=proxy_ports,
+                        hwid=device_hwid,
+                    )
                     if not parsed:
                         err_msg = parse_errs[0] if parse_errs else "В подписке не найдено поддерживаемых ссылок"
+                        self.store.update_subscription_meta(sub["id"], last_error=err_msg)
+                        results.append({"id": sub["id"], "name": sub["name"], "ok": False, "error": err_msg})
+                        continue
+                    if is_placeholder_profiles(parsed):
+                        stub_names = " · ".join(
+                            str(p.get("name") or "").strip() for p in parsed[:3] if str(p.get("name") or "").strip()
+                        )
+                        err_msg = (
+                            f"Подписка вернула заглушку вместо серверов: {stub_names}"
+                            if stub_names
+                            else "Подписка вернула только заглушки (0.0.0.0:1)"
+                        )
                         self.store.update_subscription_meta(sub["id"], last_error=err_msg)
                         results.append({"id": sub["id"], "name": sub["name"], "ok": False, "error": err_msg})
                         continue
