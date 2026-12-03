@@ -172,6 +172,7 @@ createApp({
       base_port: 10801,
       update_repo: "gryuser/nodeflowpc",
       auto_check_updates: true,
+      ports_hint_dismissed: true,
     });
     const settingsForm = reactive({
       autostart: false,
@@ -208,6 +209,9 @@ createApp({
 
     // Modals & Popovers
     const newSub = reactive({ name: "", url: "" });
+    const subAddMode = ref("url");
+    const inlineLinksText = ref("");
+    const subUrlInputEl = ref(null);
     const addModal = reactive({ open: false, text: "" });
     const slotModal = reactive({ open: false, id: "", port: 10801, label: "", profile_id: "" });
     const assignModal = reactive({ open: false, profile: null });
@@ -322,6 +326,15 @@ createApp({
       }
     }
 
+    async function dismissPortsHint() {
+      settings.value.ports_hint_dismissed = true;
+      try {
+        await apiFetch("/api/settings", { method: "POST", body: { ports_hint_dismissed: true } });
+      } catch (err) {
+        notify(err.message, "err");
+      }
+    }
+
     async function cycleTheme() {
       const order = ["neon", "light", "dark", "system"];
       const idx = order.indexOf(themePref.value);
@@ -370,6 +383,31 @@ createApp({
     const enabledPortsCount = computed(
       () => ports.value.filter((s) => s.enabled && s.port && s.profile_id).length
     );
+
+    const pingBtnDisabled = computed(() => {
+      if (tab.value === "profiles") {
+        return busy.pingAll || profiles.value.length === 0;
+      }
+      return busy.check || !engine.value.running;
+    });
+
+    async function checkPingSmart() {
+      if (tab.value === "profiles") {
+        await pingProfiles();
+        return;
+      }
+      await checkSlots();
+    }
+
+    function openAddLinkSection() {
+      closeAllPopovers();
+      tab.value = "subs";
+      nextTick(() => {
+        if (subAddMode.value === "url" && subUrlInputEl.value) {
+          subUrlInputEl.value.focus();
+        }
+      });
+    }
 
     const engineDotClass = computed(() => {
       if (!engine.value.running) return "";
@@ -766,6 +804,25 @@ createApp({
       }
     }
 
+    async function submitInlineLinks() {
+      const raw = inlineLinksText.value.trim();
+      if (!raw) return;
+      busy.addLinks = true;
+      try {
+        const res = await apiFetch("/api/profile/add", {
+          method: "POST",
+          body: { links: raw },
+        });
+        inlineLinksText.value = "";
+        await loadState();
+        notify(t("toast_links_added", { count: res.added }));
+      } catch (err) {
+        notify(err.message, "err");
+      } finally {
+        busy.addLinks = false;
+      }
+    }
+
     function openAssignModal(prof) {
       closeAllPopovers();
       assignModal.profile = prof;
@@ -864,11 +921,31 @@ createApp({
     // SUBSCRIPTIONS & SETTINGS
     // ------------------------------------------------------------------
     async function addSubscription() {
+      const rawUrl = (newSub.url || "").trim();
+      if (!rawUrl) return;
+      if (/^(vless|vmess|trojan|ss|hy2|hysteria2|tuic):\/\//i.test(rawUrl)) {
+        busy.addSub = true;
+        try {
+          const res = await apiFetch("/api/profile/add", {
+            method: "POST",
+            body: { links: rawUrl },
+          });
+          newSub.name = "";
+          newSub.url = "";
+          await loadState();
+          notify(t("toast_links_added", { count: res.added }));
+        } catch (err) {
+          notify(err.message, "err");
+        } finally {
+          busy.addSub = false;
+        }
+        return;
+      }
       busy.addSub = true;
       try {
         await apiFetch("/api/subscription/add", {
           method: "POST",
-          body: { name: newSub.name || "Subscription", url: newSub.url },
+          body: { name: newSub.name || "Subscription", url: rawUrl },
         });
         newSub.name = "";
         newSub.url = "";
@@ -1319,6 +1396,7 @@ createApp({
       window.addEventListener("blur", onWindowDismiss);
       window.addEventListener("resize", onWindowDismiss);
       window.addEventListener("scroll", onWindowDismiss, true);
+      window.__nfOpenUpdates = () => checkUpdates(true);
     });
     onUnmounted(() => {
       if (stateTimer) clearInterval(stateTimer);
@@ -1332,23 +1410,25 @@ createApp({
       window.removeEventListener("blur", onWindowDismiss);
       window.removeEventListener("resize", onWindowDismiss);
       window.removeEventListener("scroll", onWindowDismiss, true);
+      delete window.__nfOpenUpdates;
     });
 
     return {
       tab, language, supportedLanguages, themeOptions, themeIcon, themeCycleTooltip,
       ports, profiles, subscriptions, nextFreePort, engine, appInfo, updateInfo, settings, settingsForm,
       busy, checkingSlotIds, pingingProfileIds,
-      newSub, addModal, slotModal, assignModal, renameModal, updateModal,
+      newSub, subAddMode, inlineLinksText, subUrlInputEl,
+      addModal, slotModal, assignModal, renameModal, updateModal,
       onModalBackdropDown, onModalBackdropUp,
       ctxMenu, ctxMenuEl, srvPicker, srvPickerEl, hasOpenPopover,
       slotDrag, drag, toasts,
       logEntries, filteredLogs, logPortFilter, logTextFilter, logAutoScroll, logPaused,
       dockCollapsed, dockHeight, dockLogEl, fullLogEl, knownPorts, activePortBadges,
-      enabledPortsCount, engineDotClass, filteredPickerProfiles,
-      t, applyTheme, setTheme, cycleTheme, setLanguage, loadState, engineAction,
+      enabledPortsCount, pingBtnDisabled, engineDotClass, filteredPickerProfiles,
+      t, applyTheme, setTheme, cycleTheme, setLanguage, dismissPortsHint, loadState, engineAction,
       openSlotModal, submitSlotModal, toggleSlot, deleteSlot,
-      openServerPicker, selectServerForSlot, clearServerForSlot, checkSlots,
-      openAddModal, submitAddLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
+      openServerPicker, selectServerForSlot, clearServerForSlot, checkSlots, checkPingSmart, openAddLinkSection,
+      openAddModal, submitAddLinks, submitInlineLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
       openRenameProfileModal, submitRenameProfile, deleteProfile, pingProfiles,
       addSubscription, syncSubs, deleteSub, saveSettings, testTelegram,
       openUpdateModal, checkUpdates, installUpdate, formatBytes,

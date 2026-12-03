@@ -173,14 +173,21 @@
 
     /* Header */
     .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      flex-wrap: wrap; gap: 8px 10px; padding: 10px 14px;
+      display: flex; flex-direction: column; gap: 7px; padding: 8px 14px 9px;
       background: var(--bg-bar); border-bottom: 1px solid var(--border);
       box-shadow: 0 2px 16px rgba(0, 245, 255, 0.06);
       flex-shrink: 0;
     }
     body[data-theme="dark"] .topbar,
     body[data-theme="light"] .topbar { box-shadow: none; }
+    .topbar-row-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap;
+    }
+    .top-utils {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+      margin-inline-start: auto;
+    }
     .brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
     .brand-logo {
       width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
@@ -224,18 +231,86 @@
       background: rgba(107, 158, 124, 0.14); border-color: rgba(107, 158, 124, 0.35);
       color: var(--green); box-shadow: none;
     }
-    .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .top-lang-select {
-      width: auto !important; padding: 4px 7px !important; font-size: 11.5px !important;
-      font-weight: 700; border-radius: 8px !important; cursor: pointer;
-      background: var(--bg-elev) !important; color: var(--text) !important;
-      border: 1px solid var(--border) !important;
+    .actions {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding-top: 6px; border-top: 1px solid var(--border-soft);
     }
-    .top-theme-btn { padding: 4px 8px; font-size: 13px; line-height: 1.2; }
+    .top-lang-select {
+      width: auto !important; padding: 2px 6px !important; font-size: 10.5px !important;
+      font-weight: 700; border-radius: 6px !important; cursor: pointer; height: 24px;
+      background: var(--bg-elev) !important; color: var(--text) !important;
+      border: 1px solid var(--border-soft) !important;
+    }
+    .top-theme-btn {
+      padding: 2px 7px; font-size: 11.5px; line-height: 1.2; height: 24px;
+      border-radius: 6px; border-color: var(--border-soft);
+    }
     .top-update-pill {
-      padding: 4px 10px; font-size: 11.5px; font-weight: 700; border-radius: 999px;
+      padding: 2px 8px; font-size: 10.5px; font-weight: 700; border-radius: 999px; height: 24px;
       background: rgba(59, 130, 246, 0.18); border: 1px solid rgba(96, 165, 250, 0.72);
-      color: #60a5fa; box-shadow: 0 0 10px rgba(59, 130, 246, 0.25);
+      color: #60a5fa; box-shadow: 0 0 8px rgba(59, 130, 246, 0.22);
+    }
+    .btn-plus-green {
+      color: #39ff14; font-weight: 900; font-size: 15px; line-height: 1;
+      text-shadow: 0 0 6px rgba(57, 255, 20, 0.55);
+    }
+    body[data-theme="light"] .btn-plus-green { color: #86efac; text-shadow: none; }
+    body[data-theme="dark"] .btn-plus-green { color: #7ee09b; text-shadow: none; }
+    button.active-nav-btn {
+      border-color: var(--accent); color: var(--accent); background: var(--bg-hover);
+    }
+    .power-toggle {
+      display: inline-flex; align-items: stretch; border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--border); background: var(--bg-input);
+    }
+    .power-seg {
+      border: none !important; border-radius: 0 !important; padding: 5px 10px;
+      font-size: 12px; font-weight: 700; background: transparent; color: var(--muted);
+      box-shadow: none !important;
+    }
+    .power-seg + .power-seg { border-inline-start: 1px solid var(--border-soft) !important; }
+    .power-seg.power-on:hover:not(:disabled):not(.active) {
+      background: rgba(57, 255, 20, 0.1); color: var(--green);
+    }
+    .power-seg.power-off:hover:not(:disabled):not(.active) {
+      background: rgba(255, 0, 85, 0.1); color: var(--danger-text);
+    }
+    .power-seg.power-on.active {
+      background: rgba(57, 255, 20, 0.22); color: var(--green);
+      box-shadow: inset 0 0 10px rgba(57, 255, 20, 0.25) !important;
+    }
+    .power-seg.power-off.active {
+      background: rgba(255, 0, 85, 0.24); color: #ff80ab;
+      box-shadow: inset 0 0 10px rgba(255, 0, 85, 0.22) !important;
+    }
+    body[data-theme="light"] .power-seg.power-on.active {
+      background: #16a34a; color: #ffffff; box-shadow: none !important;
+    }
+    body[data-theme="light"] .power-seg.power-off.active {
+      background: #dc2626; color: #ffffff; box-shadow: none !important;
+    }
+    body[data-theme="dark"] .power-seg.power-on.active {
+      background: #355743; color: #b7e4c7; box-shadow: none !important;
+    }
+    body[data-theme="dark"] .power-seg.power-off.active {
+      background: #6b3838; color: #f0b8b8; box-shadow: none !important;
+    }
+    .sub-mode-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .sub-mode-tabs {
+      display: inline-flex; border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--border); background: var(--bg-input);
+    }
+    .sub-mode-btn {
+      border: none !important; border-radius: 0 !important; padding: 4px 10px;
+      font-size: 11.5px; font-weight: 600; background: transparent; color: var(--muted);
+      box-shadow: none !important;
+    }
+    .sub-mode-btn + .sub-mode-btn { border-inline-start: 1px solid var(--border-soft) !important; }
+    .sub-mode-btn.active {
+      background: var(--bg-hover); color: var(--accent);
     }
     .top-update-pill:hover:not(:disabled) {
       background: rgba(59, 130, 246, 0.3); border-color: #93c5fd; color: #bfdbfe;
@@ -855,6 +930,10 @@
 
     .empty { text-align: center; padding: 32px 20px; color: var(--muted); }
     .hint { font-size: 11.5px; color: var(--muted); }
+    .ports-hint-bar {
+      margin-top: 8px; display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap;
+    }
 
     /* ============================================================
        RTL POLISH (PERSIAN / FARSI)
@@ -871,56 +950,76 @@
 <div id="app" @click="closeAllPopovers">
   <!-- TOPBAR -->
   <header class="topbar">
-    <div class="brand">
-      <img src="/nodeflow.png" alt="NodeFlowPC" class="brand-logo" />
-      <div class="brand-title-wrap">
-        <h1>{{ appInfo.name || 'NodeFlowPC' }}</h1>
-        <span class="brand-sub">{{ appInfo.subtitle || 'PROXY CLIENT' }}</span>
+    <div class="topbar-row-meta">
+      <div class="brand">
+        <img src="/nodeflow.png" alt="NodeFlowPC" class="brand-logo" />
+        <div class="brand-title-wrap">
+          <h1>{{ appInfo.name || 'NodeFlowPC' }}</h1>
+          <span class="brand-sub">{{ appInfo.subtitle || 'PROXY CLIENT' }}</span>
+        </div>
+        <span class="brand-dot" :class="engineDotClass"></span>
+        <span class="status-pill" :class="{ running: engine.running }">
+          {{ engine.running
+              ? t('status_running', { engine: engine.engine_version || engine.engine_kind || 'Xray', count: engine.active_ports.length })
+              : t('status_stopped') }}
+        </span>
       </div>
-      <span class="brand-dot" :class="engineDotClass"></span>
-      <span class="status-pill" :class="{ running: engine.running }">
-        {{ engine.running
-            ? t('status_running', { engine: engine.engine_version || engine.engine_kind || 'Xray', count: engine.active_ports.length })
-            : t('status_stopped') }}
-      </span>
+      <div class="top-utils">
+        <button
+          v-if="updateInfo && updateInfo.status === 'update_available'"
+          type="button"
+          class="top-update-pill"
+          :title="t('sb_update_avail_tip')"
+          @click="openUpdateModal()"
+        >{{ t('top_update_available') }}</button>
+        <select
+          class="top-lang-select"
+          :value="language"
+          :title="t('tooltip_lang')"
+          @change="setLanguage($event.target.value)"
+        >
+          <option v-for="l in supportedLanguages" :key="l.code" :value="l.code">🌐 {{ l.short }}</option>
+        </select>
+        <button
+          type="button"
+          class="top-theme-btn"
+          :title="themeCycleTooltip"
+          @click="cycleTheme()"
+        >{{ themeIcon }}</button>
+      </div>
     </div>
     <div class="actions">
-      <button v-if="!engine.running" class="success" :disabled="busy.engine || enabledPortsCount === 0" @click="engineAction('start')">
-        ▶ {{ t('btn_start') }}
+      <button class="primary" @click="openSlotModal(null)">
+        <span class="btn-plus-green">+</span> {{ t('btn_add_port') }}
       </button>
-      <button v-else class="danger" :disabled="busy.engine" @click="engineAction('stop')">
-        ⏹ {{ t('btn_stop') }}
+      <button :class="{ 'active-nav-btn': tab === 'subs' }" @click="openAddLinkSection()">
+        ➕ {{ t('btn_add_link') }}
       </button>
       <button :disabled="busy.sync || subscriptions.length === 0" @click="syncSubs()">
         🔄 {{ busy.sync ? t('btn_syncing') : t('btn_sync_subs') }}
       </button>
-      <button :disabled="busy.check || !engine.running" @click="checkSlots()">
-        🌐 {{ busy.check ? t('btn_checking') : t('btn_check_ports') }}
+      <button :disabled="pingBtnDisabled" @click="checkPingSmart()">
+        🌐 {{ (busy.check || busy.pingAll) ? t('btn_checking') : t('btn_check_ping') }}
       </button>
-      <button class="primary" @click="openSlotModal(null)">➕ {{ t('btn_add_port') }}</button>
-      <button @click="openAddModal">➕ {{ t('btn_add_links_short') }}</button>
-      <button @click="tab = 'settings'">⚙ {{ t('btn_settings') }}</button>
-      <select
-        class="top-lang-select"
-        :value="language"
-        :title="t('tooltip_lang')"
-        @change="setLanguage($event.target.value)"
-      >
-        <option v-for="l in supportedLanguages" :key="l.code" :value="l.code">🌐 {{ l.short }}</option>
-      </select>
-      <button
-        type="button"
-        class="top-theme-btn"
-        :title="themeCycleTooltip"
-        @click="cycleTheme()"
-      >{{ themeIcon }}</button>
-      <button
-        v-if="updateInfo && updateInfo.status === 'update_available'"
-        type="button"
-        class="top-update-pill"
-        :title="t('sb_update_avail_tip')"
-        @click="openUpdateModal()"
-      >{{ t('top_update_available') }}</button>
+      <button :class="{ 'active-nav-btn': tab === 'settings' }" @click="tab = 'settings'">
+        ⚙ {{ t('btn_settings') }}
+      </button>
+      <div class="power-toggle" role="group">
+        <button
+          type="button"
+          class="power-seg power-on"
+          :class="{ active: engine.running }"
+          :disabled="busy.engine || (!engine.running && enabledPortsCount === 0)"
+          @click="!engine.running && engineAction('start')"
+        >{{ t('btn_on') }}</button>
+        <button
+          type="button"
+          class="power-seg power-off"
+          :class="{ active: !engine.running }"
+          :disabled="busy.engine"
+          @click="engine.running && engineAction('stop')"
+        >{{ t('btn_off') }}</button>
+      </div>
     </div>
   </header>
 
@@ -937,9 +1036,6 @@
     </div>
     <div class="tab" :class="{ active: tab === 'logs' }" @click="tab = 'logs'">
       {{ t('tab_logs') }} <span class="badge">{{ logEntries.length }}</span>
-    </div>
-    <div class="tab" :class="{ active: tab === 'settings' }" @click="tab = 'settings'">
-      {{ t('tab_settings') }}
     </div>
   </nav>
 
@@ -1098,7 +1194,10 @@
           </table>
         </div>
       </div>
-      <div class="hint" style="margin-top: 8px;">{{ t('ports_footer_hint') }}</div>
+      <div v-if="!settings.ports_hint_dismissed" class="ports-hint-bar">
+        <span class="hint">{{ t('ports_footer_hint') }}</span>
+        <button type="button" class="sm" @click="dismissPortsHint()">✕ {{ t('btn_hide_hint') }}</button>
+      </div>
     </section>
 
     <!-- ============================================================
@@ -1219,27 +1318,52 @@
     </section>
 
     <!-- ============================================================
-         TAB 3: SUBSCRIPTIONS (GIST / URL)
+         TAB 3: SUBSCRIPTIONS (VLESS / URL)
          ============================================================ -->
     <section v-if="tab === 'subs'">
       <div class="card card-pad" style="margin-bottom: 14px;">
-        <div style="font-weight: 700; margin-bottom: 10px;">{{ t('sub_add_title') }}</div>
-        <div class="form-grid">
-          <div class="field" style="margin-bottom: 0;">
-            <label>{{ t('sub_name_label') }}</label>
-            <input type="text" v-model="newSub.name" :placeholder="t('sub_name_placeholder')" />
-          </div>
-          <div class="field" style="margin-bottom: 0;">
-            <label>{{ t('sub_url_label') }}</label>
-            <input type="text" v-model="newSub.url" placeholder="https://gist.githubusercontent.com/..." />
+        <div class="sub-mode-bar">
+          <div style="font-weight: 700;">{{ t('sub_add_title') }}</div>
+          <div class="sub-mode-tabs">
+            <button type="button" class="sub-mode-btn" :class="{ active: subAddMode === 'url' }" @click="subAddMode = 'url'">
+              🔗 {{ t('sub_mode_url') }}
+            </button>
+            <button type="button" class="sub-mode-btn" :class="{ active: subAddMode === 'vless' }" @click="subAddMode = 'vless'">
+              ⚡ {{ t('sub_mode_vless') }}
+            </button>
           </div>
         </div>
-        <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-          <button class="primary" :disabled="busy.addSub || !newSub.url.trim()" @click="addSubscription">
-            {{ busy.addSub ? t('sub_loading') : `➕ ${t('sub_add_btn')}` }}
-          </button>
-          <span class="hint">{{ t('sub_hint') }}</span>
-        </div>
+
+        <template v-if="subAddMode === 'url'">
+          <div class="form-grid">
+            <div class="field" style="margin-bottom: 0;">
+              <label>{{ t('sub_name_label') }}</label>
+              <input type="text" v-model="newSub.name" :placeholder="t('sub_name_placeholder')" />
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label>{{ t('sub_url_label') }}</label>
+              <input ref="subUrlInputEl" type="text" v-model="newSub.url" placeholder="https://example.com/sub/..." />
+            </div>
+          </div>
+          <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <button class="primary" :disabled="busy.addSub || !newSub.url.trim()" @click="addSubscription">
+              {{ busy.addSub ? t('sub_loading') : `➕ ${t('sub_add_btn')}` }}
+            </button>
+            <span class="hint">{{ t('sub_hint') }}</span>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="field" style="margin-bottom: 0;">
+            <label>{{ t('modal_add_links_label') }}</label>
+            <textarea v-model="inlineLinksText" placeholder="vless://...&#10;trojan://...&#10;ss://..."></textarea>
+          </div>
+          <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <button class="primary" :disabled="busy.addLinks || !inlineLinksText.trim()" @click="submitInlineLinks">
+              {{ busy.addLinks ? t('btn_adding') : `➕ ${t('btn_add')}` }}
+            </button>
+          </div>
+        </template>
       </div>
 
       <div class="card">
@@ -1494,19 +1618,6 @@
       <div class="sb-meta">
         <div class="sb-ver-line">
           <span class="sb-ver-name">{{ appInfo.name || 'NodeFlowPC' }} {{ appInfo.version }}</span>
-          <span style="color: var(--muted);">·</span>
-          <span
-            v-if="updateInfo && updateInfo.status === 'update_available'"
-            class="sb-update-link has-update"
-            :title="t('sb_update_avail_tip')"
-            @click.stop="openUpdateModal()"
-          >→ {{ updateInfo.latest_version }} · {{ t('sb_update_now') }}</span>
-          <span
-            v-else
-            class="sb-update-link"
-            :title="t('sb_update_check_tip')"
-            @click.stop="openUpdateModal()"
-          >{{ t('sb_update') }}</span>
         </div>
         <div class="sb-platform">{{ appInfo.platform }}</div>
       </div>

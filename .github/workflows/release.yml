@@ -263,6 +263,23 @@ jobs:
             --hidden-import PyObjCTools.AppHelper \
             main.py
 
+          # Set real app version in Info.plist so macOS "About NodeFlowPC" shows APP_VERSION instead of 0.0.0
+          python - <<'PY'
+          import plistlib
+          from pathlib import Path
+          from app.version import APP_VERSION
+
+          plist_path = Path("dist/NodeFlowPC.app/Contents/Info.plist")
+          with plist_path.open("rb") as f:
+              info = plistlib.load(f)
+          info["CFBundleShortVersionString"] = APP_VERSION
+          info["CFBundleVersion"] = APP_VERSION
+          info["NSHumanReadableCopyright"] = "Copyright © NodeFlowPC (MIT License)"
+          with plist_path.open("wb") as f:
+              plistlib.dump(info, f)
+          print(f"Updated Info.plist version -> {APP_VERSION}")
+          PY
+
           # Ad-hoc sign the app bundle so macOS Apple Silicon / Sequoia validates internal binaries cleanly
           codesign --force --deep --sign - dist/NodeFlowPC.app
 

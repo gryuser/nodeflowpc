@@ -286,8 +286,73 @@ def main() -> int:
     window.events.closing += on_closing
     guard.watch_show_event(show_window, quitting)
 
+    mac_menu_refs: list[object] = []
+
+    def _install_macos_app_menu() -> None:
+        if sys.platform != "darwin":
+            return
+        try:
+            import AppKit  # type: ignore[import-not-found]
+            import Foundation  # type: ignore[import-not-found]
+            from PyObjCTools import AppHelper  # type: ignore[import-not-found]
+
+            def _do_install() -> None:
+                try:
+                    ns_app = AppKit.NSApplication.sharedApplication()
+                    main_menu = ns_app.mainMenu()
+                    if main_menu is None or main_menu.numberOfItems() == 0:
+                        return
+                    app_menu = main_menu.itemAtIndex_(0).submenu()
+                    if app_menu is None:
+                        return
+
+                    lang = str(store.get_settings().get("language") or "ru")
+                    title_map = {
+                        "ru": "Проверить обновления…",
+                        "zh-CN": "检查更新…",
+                        "zh-TW": "檢查更新…",
+                        "fa": "بررسی به‌روزرسانی…",
+                    }
+                    item_title = title_map.get(lang, "Check for Updates…")
+
+                    # Avoid duplicate insertion if called again
+                    for i in range(app_menu.numberOfItems()):
+                        existing = app_menu.itemAtIndex_(i)
+                        if existing is not None and str(existing.action() or "") == "checkForUpdates:":
+                            existing.setTitle_(item_title)
+                            return
+
+                    class _NFMacMenuTarget(Foundation.NSObject):
+                        def checkForUpdates_(self, _sender: object) -> None:
+                            show_window()
+                            if window_ref:
+                                try:
+                                    window_ref[0].evaluate_js(
+                                        "window.__nfOpenUpdates && window.__nfOpenUpdates()"
+                                    )
+                                except Exception:
+                                    pass
+
+                    target = _NFMacMenuTarget.alloc().init()
+                    mac_menu_refs.append(target)
+
+                    upd_item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+                        item_title, "checkForUpdates:", ""
+                    )
+                    upd_item.setTarget_(target)
+                    insert_idx = 1 if app_menu.numberOfItems() >= 1 else 0
+                    app_menu.insertItem_atIndex_(upd_item, insert_idx)
+                    mac_menu_refs.append(upd_item)
+                except Exception:
+                    pass
+
+            AppHelper.callAfter(_do_install)
+        except Exception:
+            pass
+
     def _on_webview_ready() -> None:
         if sys.platform == "darwin":
+            _install_macos_app_menu()
             tray.start()
 
     try:

@@ -56,6 +56,7 @@ def default_settings() -> dict[str, Any]:
         "update_repo": DEFAULT_UPDATE_REPO,
         "auto_check_updates": True,
         "auto_check_updates_migrated": True,
+        "ports_hint_dismissed": False,
         "device_hwid": "",
     }
 
@@ -844,6 +845,8 @@ class StateStore:
             if "auto_check_updates" in patch:
                 s["auto_check_updates"] = bool(patch["auto_check_updates"])
                 s["auto_check_updates_migrated"] = True
+            if "ports_hint_dismissed" in patch:
+                s["ports_hint_dismissed"] = bool(patch["ports_hint_dismissed"])
             if "device_hwid" in patch:
                 hwid_val = str(patch["device_hwid"] or "").strip()[:128]
                 if hwid_val:
