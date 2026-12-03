@@ -326,12 +326,14 @@ def main() -> int:
                         def checkForUpdates_(self, _sender: object) -> None:
                             show_window()
                             if window_ref:
-                                try:
-                                    window_ref[0].evaluate_js(
-                                        "window.__nfOpenUpdates && window.__nfOpenUpdates()"
-                                    )
-                                except Exception:
-                                    pass
+                                def _trigger_js() -> None:
+                                    try:
+                                        window_ref[0].evaluate_js(
+                                            "window.__nfOpenUpdates && window.__nfOpenUpdates()"
+                                        )
+                                    except Exception:
+                                        pass
+                                threading.Thread(target=_trigger_js, daemon=True).start()
 
                     target = _NFMacMenuTarget.alloc().init()
                     mac_menu_refs.append(target)
