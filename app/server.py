@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from .firewall import open_lan_port_in_firewall
 from .monitor import PortRouterController
 from .parsers import parse_subscription_content
 from .paths import get_ui_dir
@@ -231,6 +232,14 @@ class LocalAPIServer:
                         sid = body.get("id")
                         res = ctrl.check_ports(slot_id=str(sid) if sid else None, trigger_alerts=False)
                         self._send_json(HTTPStatus.OK, {"ok": True, **res})
+                        return
+
+                    if path == "/api/port/firewall":
+                        res = open_lan_port_in_firewall(body.get("port"))
+                        if not res.get("ok"):
+                            self._send_json(HTTPStatus.BAD_REQUEST, res)
+                            return
+                        self._send_json(HTTPStatus.OK, res)
                         return
 
                     if path == "/api/profile/ping":

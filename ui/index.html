@@ -1972,6 +1972,14 @@
                 </div>
               </div>
             </div>
+            <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <button
+                type="button"
+                class="sm"
+                :disabled="firewallOpening"
+                @click="openPortInFirewall"
+              >🛡️ {{ firewallOpening ? t('btn_opening_firewall') : t('btn_open_firewall', { port: slotModal.port || nextFreePort }) }}</button>
+            </div>
             <div class="hint">{{ t('modal_lan_firewall_hint') }}</div>
           </div>
         </div>

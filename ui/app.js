@@ -661,6 +661,29 @@ createApp({
       if (!slotModal.lan_user.trim()) slotModal.lan_user = "nodeflow";
     }
 
+    const firewallOpening = ref(false);
+
+    async function openPortInFirewall() {
+      const port = Number(slotModal.port || nextFreePort.value || 0);
+      if (!port || port < 1 || port > 65535) {
+        notify(t("toast_firewall_invalid_port"), "err");
+        return;
+      }
+      firewallOpening.value = true;
+      try {
+        const res = await api("/api/port/firewall", { port });
+        if (res.already_open && res.platform === "macos") {
+          notify(t("toast_firewall_macos_off"));
+        } else {
+          notify(t("toast_firewall_opened", { port }));
+        }
+      } catch (e) {
+        notify(e.message, "err");
+      } finally {
+        firewallOpening.value = false;
+      }
+    }
+
     function onLanAuthToggle() {
       if (slotModal.lan_auth_enabled) {
         if (!slotModal.lan_user.trim()) slotModal.lan_user = "nodeflow";
@@ -1574,7 +1597,7 @@ createApp({
       enabledPortsCount, pingBtnDisabled, engineDotClass, filteredPickerProfiles,
       t, applyTheme, setTheme, cycleTheme, setLanguage, dismissPortsHint, loadState, engineAction,
       openSlotModal, submitSlotModal, toggleSlot, deleteSlot,
-      generateLanPassword, onLanAuthToggle, isSlotLan, isSlotLanAuth, slotListenHost, slotCopyHost, slotLanShareLink, copyLanShareLink,
+      generateLanPassword, onLanAuthToggle, firewallOpening, openPortInFirewall, isSlotLan, isSlotLanAuth, slotListenHost, slotCopyHost, slotLanShareLink, copyLanShareLink,
       openServerPicker, selectServerForSlot, clearServerForSlot, checkSlots, checkPingSmart, openAddLinkSection,
       openAddModal, submitAddLinks, submitInlineLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
       openRenameProfileModal, submitRenameProfile, deleteProfile, pingProfiles,
