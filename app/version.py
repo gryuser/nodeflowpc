@@ -7,7 +7,7 @@ import sys
 APP_NAME = "NodeFlowPC"
 APP_SUBTITLE = "Proxy Client"
 APP_TITLE = "NodeFlowPC — Proxy Client"
-APP_VERSION = "1.1.7"
+APP_VERSION = "1.1.8"
 DEFAULT_UPDATE_REPO = "gryuser/nodeflowpc"
 
 

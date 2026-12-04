@@ -8,6 +8,7 @@
   <link rel="icon" type="image/png" href="/nodeflow.png" />
   <script src="/vendor/vue.global.prod.js"></script>
   <script src="/flags.js"></script>
+  <script src="/qrcode.js"></script>
   <script src="/i18n.js"></script>
   <style>
     /* ============================================================
@@ -779,6 +780,20 @@
     body[data-theme="light"] .lan-copy-btn {
       background: #eff6ff; border-color: #93c5fd; color: #1d4ed8;
     }
+    .qr-card {
+      background: #ffffff; border-radius: 14px; padding: 12px;
+      width: 244px; height: 244px; margin: 4px auto 12px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+    .qr-card svg { width: 100%; height: 100%; display: block; border-radius: 6px; }
+    .qr-link-box {
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.45;
+      padding: 8px 10px; border-radius: 8px;
+      background: var(--bg-elev); border: 1px solid var(--border-soft);
+      color: var(--text); word-break: break-all; user-select: all;
+      max-height: 92px; overflow-y: auto;
+    }
     .lan-auth-box {
       margin-top: 8px; padding: 10px 11px; border-radius: 9px;
       background: var(--bg-elev); border: 1px solid var(--border-soft);
@@ -1289,6 +1304,13 @@
                       :title="t('act_copy_lan_link_tip')"
                       @click.stop="copyLanShareLink(s)"
                     >🔗 {{ t('btn_copy_lan_link_short') }}</button>
+                    <button
+                      v-if="isSlotLan(s)"
+                      type="button"
+                      class="lan-copy-btn"
+                      :title="t('act_show_lan_qr_tip')"
+                      @click.stop="openLanQrModal(s)"
+                    >📱 {{ t('btn_qr_short') }}</button>
                   </div>
                 </td>
                 <td>
@@ -1883,8 +1905,16 @@
       <div v-if="ctxMenu.item.profile_id" class="ctx-item" @click="ctxAction('slot_check')">🌐 {{ t('ctx_check_slot') }}</div>
       <div v-if="ctxMenu.item.profile_id" class="ctx-item" @click="ctxAction('slot_clear')">⭕ {{ t('picker_empty_option') }}</div>
       <div v-if="ctxMenu.item.profile_id" class="ctx-sep"></div>
-      <div v-if="isSlotLan(ctxMenu.item)" class="ctx-item" @click="ctxAction('copy_lan_link')">🔗 {{ t('ctx_copy_lan_link') }}</div>
-      <div v-if="isSlotLan(ctxMenu.item) && appInfo.lan_ip" class="ctx-item" @click="ctxAction('copy_lan')">🌐 {{ t('ctx_copy_addr', { addr: `${appInfo.lan_ip}:${ctxMenu.item.port}` }) }}</div>
+      <template v-if="isSlotLan(ctxMenu.item)">
+        <div class="ctx-item" @click="ctxAction('copy_lan_link')">🔗 {{ t('ctx_copy_lan_link') }}</div>
+        <div class="ctx-item" @click="ctxAction('show_lan_qr')">📱 {{ t('ctx_show_lan_qr') }}</div>
+        <template v-if="appInfo.lan_ip">
+          <div class="ctx-item" @click="ctxAction('copy_lan')">🌐 {{ t('ctx_copy_addr', { addr: `${appInfo.lan_ip}:${ctxMenu.item.port}` }) }}</div>
+          <div class="ctx-item" @click="ctxAction('copy_lan_http')">🌐 {{ t('ctx_copy_addr', { addr: `http://${appInfo.lan_ip}:${ctxMenu.item.port}` }) }}</div>
+          <div class="ctx-item" @click="ctxAction('copy_lan_socks')">🌐 {{ t('ctx_copy_addr', { addr: `socks5://${appInfo.lan_ip}:${ctxMenu.item.port}` }) }}</div>
+        </template>
+        <div class="ctx-sep"></div>
+      </template>
       <div class="ctx-item" @click="ctxAction('copy_host')">📋 {{ t('ctx_copy_addr', { addr: `127.0.0.1:${ctxMenu.item.port}` }) }}</div>
       <div class="ctx-item" @click="ctxAction('copy_http')">📋 {{ t('ctx_copy_addr', { addr: `http://127.0.0.1:${ctxMenu.item.port}` }) }}</div>
       <div class="ctx-item" @click="ctxAction('copy_socks')">📋 {{ t('ctx_copy_addr', { addr: `socks5://127.0.0.1:${ctxMenu.item.port}` }) }}</div>
@@ -2147,6 +2177,25 @@
           🔄 {{ busy.updateCheck ? t('btn_checking') : t('btn_check_updates') }}
         </button>
         <button class="primary" @click="updateModal.open = false">{{ t('btn_close') }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LAN QR CODE -->
+  <div v-if="qrModal.open" class="modal-backdrop" @mousedown="onModalBackdropDown" @mouseup="onModalBackdropUp($event, qrModal)">
+    <div class="modal" style="max-width: 400px;">
+      <div class="modal-head">
+        <h3>📱 {{ qrModal.title || t('modal_qr_title') }}</h3>
+        <button class="icon-btn sm" @click="qrModal.open = false">✕</button>
+      </div>
+      <div class="modal-body" style="text-align: center;">
+        <div class="qr-card" v-html="qrModal.svg"></div>
+        <div class="hint" style="margin-bottom: 10px;">{{ t('modal_qr_hint') }}</div>
+        <div class="qr-link-box" :title="qrModal.link">{{ qrModal.link }}</div>
+      </div>
+      <div class="modal-foot">
+        <button @click="qrModal.open = false">{{ t('btn_close') }}</button>
+        <button class="primary" @click="copyQrLink">🔗 {{ t('btn_copy_link') }}</button>
       </div>
     </div>
   </div>

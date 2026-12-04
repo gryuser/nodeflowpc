@@ -64,6 +64,7 @@ jobs:
         run: |
           node --check ui/i18n.js
           node --check ui/flags.js
+          node --check ui/qrcode.js
           node --check ui/app.js
           python -m unittest discover -s tests -v
 
@@ -232,6 +233,7 @@ jobs:
         run: |
           node --check ui/i18n.js
           node --check ui/flags.js
+          node --check ui/qrcode.js
           node --check ui/app.js
           python -m unittest discover -s tests -v
 

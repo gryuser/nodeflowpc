@@ -150,7 +150,7 @@ createApp({
       name: "NodeFlowPC",
       subtitle: "Proxy Client",
       title: "NodeFlowPC — Proxy Client",
-      version: "1.1.7",
+      version: "1.1.8",
       platform: "Python + Vue 3",
       frozen: false,
       repo: "gryuser/nodeflowpc",
@@ -231,6 +231,7 @@ createApp({
     const assignModal = reactive({ open: false, profile: null });
     const renameModal = reactive({ open: false, id: "", name: "" });
     const updateModal = reactive({ open: false });
+    const qrModal = reactive({ open: false, title: "", link: "", svg: "" });
     let modalBackdropDown = false;
 
     function onModalBackdropDown(ev) {
@@ -795,9 +796,28 @@ createApp({
       if (isSlotLanAuth(slot)) {
         const u = encodeURIComponent(String(slot.lan_user).trim());
         const p = encodeURIComponent(String(slot.lan_pass).trim());
-        return `socks://${u}:${p}@${host}:${slot.port}#${remark}`;
+        return `socks5://${u}:${p}@${host}:${slot.port}#${remark}`;
       }
-      return `socks://${host}:${slot.port}#${remark}`;
+      return `socks5://${host}:${slot.port}#${remark}`;
+    }
+
+    function openLanQrModal(slot) {
+      const link = slotLanShareLink(slot);
+      if (!link) return;
+      try {
+        const svg = window.NodeFlowQR ? window.NodeFlowQR.toSvg(link, 4) : "";
+        qrModal.title = `${slot.label || `Port ${slot.port}`} (:${slot.port})`;
+        qrModal.link = link;
+        qrModal.svg = svg;
+        qrModal.open = true;
+      } catch (e) {
+        notify(e.message || "QR error", "err");
+      }
+    }
+
+    function copyQrLink() {
+      if (!qrModal.link) return;
+      copyText(qrModal.link, t("toast_lan_link_copied"));
     }
 
     function copyLanShareLink(slot) {
@@ -1305,6 +1325,7 @@ createApp({
         if (renameModal.open) renameModal.open = false;
         if (addModal.open) addModal.open = false;
         if (updateModal.open) updateModal.open = false;
+        if (qrModal.open) qrModal.open = false;
       }
     }
 
@@ -1334,8 +1355,16 @@ createApp({
       else if (kind === "slot_clear") clearServerForSlot(item);
       else if (kind === "copy_lan_link") {
         copyLanShareLink(item);
+      } else if (kind === "show_lan_qr") {
+        openLanQrModal(item);
       } else if (kind === "copy_lan" && appInfo.value.lan_ip) {
         const lanAddr = `${appInfo.value.lan_ip}:${item.port}`;
+        copyText(lanAddr, t("toast_copied_val", { val: lanAddr }));
+      } else if (kind === "copy_lan_http" && appInfo.value.lan_ip) {
+        const lanAddr = `http://${appInfo.value.lan_ip}:${item.port}`;
+        copyText(lanAddr, t("toast_copied_val", { val: lanAddr }));
+      } else if (kind === "copy_lan_socks" && appInfo.value.lan_ip) {
+        const lanAddr = `socks5://${appInfo.value.lan_ip}:${item.port}`;
         copyText(lanAddr, t("toast_copied_val", { val: lanAddr }));
       } else if (kind === "copy_host") copyText(`127.0.0.1:${item.port}`, t("toast_copied_val", { val: `127.0.0.1:${item.port}` }));
       else if (kind === "copy_http") copyText(`http://127.0.0.1:${item.port}`, t("toast_copied_val", { val: `http://127.0.0.1:${item.port}` }));
@@ -1588,7 +1617,7 @@ createApp({
       ports, profiles, subscriptions, nextFreePort, engine, appInfo, updateInfo, settings, settingsForm,
       busy, checkingSlotIds, pingingProfileIds,
       newSub, subAddMode, inlineLinksText, subUrlInputEl,
-      addModal, slotModal, assignModal, renameModal, updateModal,
+      addModal, slotModal, assignModal, renameModal, updateModal, qrModal,
       onModalBackdropDown, onModalBackdropUp,
       ctxMenu, ctxMenuEl, srvPicker, srvPickerEl, hasOpenPopover,
       slotDrag, drag, toasts,
@@ -1597,7 +1626,7 @@ createApp({
       enabledPortsCount, pingBtnDisabled, engineDotClass, filteredPickerProfiles,
       t, applyTheme, setTheme, cycleTheme, setLanguage, dismissPortsHint, loadState, engineAction,
       openSlotModal, submitSlotModal, toggleSlot, deleteSlot,
-      generateLanPassword, onLanAuthToggle, firewallOpening, openPortInFirewall, isSlotLan, isSlotLanAuth, slotListenHost, slotCopyHost, slotLanShareLink, copyLanShareLink,
+      generateLanPassword, onLanAuthToggle, firewallOpening, openPortInFirewall, isSlotLan, isSlotLanAuth, slotListenHost, slotCopyHost, slotLanShareLink, copyLanShareLink, openLanQrModal, copyQrLink,
       openServerPicker, selectServerForSlot, clearServerForSlot, checkSlots, checkPingSmart, openAddLinkSection,
       openAddModal, submitAddLinks, submitInlineLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
       openRenameProfileModal, submitRenameProfile, deleteProfile, pingProfiles,
