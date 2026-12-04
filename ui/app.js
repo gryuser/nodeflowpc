@@ -150,7 +150,7 @@ createApp({
       name: "NodeFlowPC",
       subtitle: "Proxy Client",
       title: "NodeFlowPC — Proxy Client",
-      version: "1.1.6",
+      version: "1.1.7",
       platform: "Python + Vue 3",
       frozen: false,
       repo: "gryuser/nodeflowpc",
@@ -216,7 +216,18 @@ createApp({
     const inlineLinksText = ref("");
     const subUrlInputEl = ref(null);
     const addModal = reactive({ open: false, text: "" });
-    const slotModal = reactive({ open: false, id: "", port: 10801, label: "", profile_id: "", allow_lan: false });
+    const slotModal = reactive({
+      open: false,
+      id: "",
+      port: 10801,
+      label: "",
+      profile_id: "",
+      allow_lan: false,
+      lan_auth_enabled: false,
+      lan_user: "",
+      lan_pass: "",
+      show_lan_pass: false,
+    });
     const assignModal = reactive({ open: false, profile: null });
     const renameModal = reactive({ open: false, id: "", name: "" });
     const updateModal = reactive({ open: false });
@@ -632,14 +643,43 @@ createApp({
     // ------------------------------------------------------------------
     // PORTS (SOCKETS) ACTIONS
     // ------------------------------------------------------------------
+    function generateLanPassword(length = 16) {
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+      let out = "";
+      if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+        const buf = new Uint32Array(length);
+        window.crypto.getRandomValues(buf);
+        for (let i = 0; i < length; i++) {
+          out += alphabet[buf[i] % alphabet.length];
+        }
+      } else {
+        for (let i = 0; i < length; i++) {
+          out += alphabet[Math.floor(Math.random() * alphabet.length)];
+        }
+      }
+      slotModal.lan_pass = out;
+      if (!slotModal.lan_user.trim()) slotModal.lan_user = "nodeflow";
+    }
+
+    function onLanAuthToggle() {
+      if (slotModal.lan_auth_enabled) {
+        if (!slotModal.lan_user.trim()) slotModal.lan_user = "nodeflow";
+        if (!slotModal.lan_pass.trim()) generateLanPassword();
+      }
+    }
+
     function openSlotModal(slot) {
       closeAllPopovers();
+      slotModal.show_lan_pass = false;
       if (slot) {
         slotModal.id = slot.id;
         slotModal.port = slot.port;
         slotModal.label = slot.label || "";
         slotModal.profile_id = slot.profile_id || "";
         slotModal.allow_lan = Boolean(slot.allow_lan);
+        slotModal.lan_auth_enabled = Boolean(slot.lan_auth_enabled);
+        slotModal.lan_user = slot.lan_user || "";
+        slotModal.lan_pass = slot.lan_pass || "";
       } else {
         slotModal.id = "";
         slotModal.port = nextFreePort.value;
@@ -647,11 +687,19 @@ createApp({
         // Empty by default so user can create an unplugged socket immediately!
         slotModal.profile_id = "";
         slotModal.allow_lan = false;
+        slotModal.lan_auth_enabled = false;
+        slotModal.lan_user = "";
+        slotModal.lan_pass = "";
       }
       slotModal.open = true;
     }
 
     async function submitSlotModal() {
+      const isLanEffective = Boolean(slotModal.allow_lan || settings.value.allow_lan);
+      if (isLanEffective && slotModal.lan_auth_enabled && (!slotModal.lan_user.trim() || !slotModal.lan_pass.trim())) {
+        notify(t("toast_lan_auth_required"), "err");
+        return;
+      }
       try {
         if (slotModal.id) {
           const res = await apiFetch("/api/port/update", {
@@ -661,6 +709,9 @@ createApp({
               port: Number(slotModal.port),
               label: slotModal.label,
               allow_lan: Boolean(slotModal.allow_lan),
+              lan_auth_enabled: Boolean(slotModal.lan_auth_enabled),
+              lan_user: (slotModal.lan_user || "").trim(),
+              lan_pass: (slotModal.lan_pass || "").trim(),
             },
           });
           applySnapshot(res.data);
@@ -675,6 +726,9 @@ createApp({
               profile_id: hasProf ? slotModal.profile_id : null,
               enabled: hasProf,
               allow_lan: Boolean(slotModal.allow_lan),
+              lan_auth_enabled: Boolean(slotModal.lan_auth_enabled),
+              lan_user: (slotModal.lan_user || "").trim(),
+              lan_pass: (slotModal.lan_pass || "").trim(),
             },
           });
           applySnapshot(res.data);
@@ -690,6 +744,16 @@ createApp({
       return Boolean((slot && slot.allow_lan) || settings.value.allow_lan);
     }
 
+    function isSlotLanAuth(slot) {
+      return Boolean(
+        isSlotLan(slot) &&
+          slot &&
+          slot.lan_auth_enabled &&
+          String(slot.lan_user || "").trim() &&
+          String(slot.lan_pass || "").trim()
+      );
+    }
+
     function slotListenHost(slot) {
       return isSlotLan(slot) ? "0.0.0.0" : "127.0.0.1";
     }
@@ -699,6 +763,24 @@ createApp({
         return `${appInfo.value.lan_ip}:${slot.port}`;
       }
       return `127.0.0.1:${slot.port}`;
+    }
+
+    function slotLanShareLink(slot) {
+      if (!slot) return "";
+      const host = appInfo.value.lan_ip || "127.0.0.1";
+      const remark = encodeURIComponent(slot.label || `Port ${slot.port}`);
+      if (isSlotLanAuth(slot)) {
+        const u = encodeURIComponent(String(slot.lan_user).trim());
+        const p = encodeURIComponent(String(slot.lan_pass).trim());
+        return `socks://${u}:${p}@${host}:${slot.port}#${remark}`;
+      }
+      return `socks://${host}:${slot.port}#${remark}`;
+    }
+
+    function copyLanShareLink(slot) {
+      const link = slotLanShareLink(slot);
+      if (!link) return;
+      copyText(link, t("toast_lan_link_copied"));
     }
 
     function openServerPickerAtElement(btnEl, slot) {
@@ -967,7 +1049,7 @@ createApp({
     async function addSubscription() {
       const rawUrl = (newSub.url || "").trim();
       if (!rawUrl) return;
-      if (/^(vless|vmess|trojan|ss|hy2|hysteria2|tuic):\/\//i.test(rawUrl)) {
+      if (/^(vless|vmess|trojan|ss|socks|socks5|hy2|hysteria2|tuic):\/\//i.test(rawUrl)) {
         busy.addSub = true;
         try {
           const res = await apiFetch("/api/profile/add", {
@@ -1227,7 +1309,9 @@ createApp({
       if (!item) return;
       if (kind === "slot_check") checkSlots(item.id);
       else if (kind === "slot_clear") clearServerForSlot(item);
-      else if (kind === "copy_lan" && appInfo.value.lan_ip) {
+      else if (kind === "copy_lan_link") {
+        copyLanShareLink(item);
+      } else if (kind === "copy_lan" && appInfo.value.lan_ip) {
         const lanAddr = `${appInfo.value.lan_ip}:${item.port}`;
         copyText(lanAddr, t("toast_copied_val", { val: lanAddr }));
       } else if (kind === "copy_host") copyText(`127.0.0.1:${item.port}`, t("toast_copied_val", { val: `127.0.0.1:${item.port}` }));
@@ -1489,7 +1573,8 @@ createApp({
       dockCollapsed, dockHeight, dockLogEl, fullLogEl, knownPorts, activePortBadges,
       enabledPortsCount, pingBtnDisabled, engineDotClass, filteredPickerProfiles,
       t, applyTheme, setTheme, cycleTheme, setLanguage, dismissPortsHint, loadState, engineAction,
-      openSlotModal, submitSlotModal, toggleSlot, deleteSlot, isSlotLan, slotListenHost, slotCopyHost,
+      openSlotModal, submitSlotModal, toggleSlot, deleteSlot,
+      generateLanPassword, onLanAuthToggle, isSlotLan, isSlotLanAuth, slotListenHost, slotCopyHost, slotLanShareLink, copyLanShareLink,
       openServerPicker, selectServerForSlot, clearServerForSlot, checkSlots, checkPingSmart, openAddLinkSection,
       openAddModal, submitAddLinks, submitInlineLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
       openRenameProfileModal, submitRenameProfile, deleteProfile, pingProfiles,

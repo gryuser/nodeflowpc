@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable
 
-from .http_client import build_http_opener
+from .http_client import ProxyTarget, build_http_opener
 from .paths import get_app_bundle_path
 from .version import APP_NAME, APP_VERSION, is_newer_version
 
@@ -371,15 +371,15 @@ def _open_url_with_fallback(
     url: str,
     headers: dict[str, str],
     timeout: float,
-    proxy_port: int | None = None,
+    proxy_port: ProxyTarget | None = None,
 ) -> tuple[int, bytes]:
     """
     Perform HTTP GET directly, falling back to local mixed proxy port ONLY on network errors
     (HTTP status errors like 404 are returned cleanly without unnecessary proxy retry).
     """
-    attempts: list[int | None] = [None]
-    if proxy_port:
-        attempts.append(int(proxy_port))
+    attempts: list[ProxyTarget | None] = [None]
+    if proxy_port is not None:
+        attempts.append(proxy_port)
 
     last_err: Exception | None = None
     for p_port in attempts:
@@ -406,7 +406,7 @@ def _open_url_with_fallback(
 def check_github_release(
     repo: str,
     current_version: str = APP_VERSION,
-    proxy_port: int | None = None,
+    proxy_port: ProxyTarget | None = None,
 ) -> dict[str, Any]:
     clean_repo = validate_repo_slug(repo)
     checked_at = datetime.datetime.now().strftime("%H:%M:%S")
@@ -510,7 +510,7 @@ def install_update_from_zip(
     download_url: str,
     app_dir: Path,
     runtime_dir: Path,
-    proxy_port: int | None = None,
+    proxy_port: ProxyTarget | None = None,
     on_before_restart: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     if not getattr(sys, "frozen", False):

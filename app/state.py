@@ -70,7 +70,7 @@ def get_local_lan_ip() -> str | None:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.connect(("8.8.8.8", 80))
         ip = sock.getsockname()[0]
-        if ip and not ip.startswith("127."):
+        if ip and not ip.startswith("127.") and not ip.startswith("169.254."):
             return ip
     except OSError:
         pass
@@ -314,6 +314,9 @@ class StateStore:
         profile_id: str | None = None,
         enabled: bool = True,
         allow_lan: bool = False,
+        lan_auth_enabled: bool = False,
+        lan_user: str = "",
+        lan_pass: str = "",
     ) -> dict[str, Any]:
         with self._lock:
             if port is None or str(port).strip() == "":
@@ -348,12 +351,22 @@ class StateStore:
             if not clean_label:
                 clean_label = strip_flag_prefix(prof["name"]) if prof else f"Порт {p_num}"
 
+            clean_user = str(lan_user or "").strip()
+            clean_pass = str(lan_pass or "").strip()
+            auth_on = bool(lan_auth_enabled)
+            global_lan = bool(self._state["settings"].get("allow_lan", False))
+            if (bool(allow_lan) or global_lan) and auth_on and (not clean_user or not clean_pass):
+                raise ValueError("Укажите логин и пароль для защиты LAN-порта")
+
             slot = {
                 "id": "slot_" + secrets.token_hex(5),
                 "port": p_num,
                 "label": clean_label,
                 "enabled": final_enabled,
                 "allow_lan": bool(allow_lan),
+                "lan_auth_enabled": auth_on,
+                "lan_user": clean_user,
+                "lan_pass": clean_pass,
                 "profile_id": pid,
                 "last_check": None,
             }
@@ -370,6 +383,9 @@ class StateStore:
         profile_id: str | None | object = ...,
         enabled: bool | None = None,
         allow_lan: bool | None = None,
+        lan_auth_enabled: bool | None = None,
+        lan_user: str | None = None,
+        lan_pass: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             slot = next((s for s in self._state["ports"] if s["id"] == slot_id), None)
@@ -420,11 +436,21 @@ class StateStore:
                         f"Конфликт портов: порт {next_port} уже занят включённой розеткой «{conflict.get('label') or conflict['port']}»"
                     )
 
+            next_allow_lan = bool(slot.get("allow_lan", False)) if allow_lan is None else bool(allow_lan)
+            next_auth = bool(slot.get("lan_auth_enabled", False)) if lan_auth_enabled is None else bool(lan_auth_enabled)
+            next_user = str(slot.get("lan_user") or "").strip() if lan_user is None else str(lan_user or "").strip()
+            next_pass = str(slot.get("lan_pass") or "").strip() if lan_pass is None else str(lan_pass or "").strip()
+            global_lan = bool(self._state["settings"].get("allow_lan", False))
+            if (next_allow_lan or global_lan) and next_auth and (not next_user or not next_pass):
+                raise ValueError("Укажите логин и пароль для защиты LAN-порта")
+
             slot["port"] = next_port
             slot["profile_id"] = next_pid
             slot["enabled"] = next_enabled
-            if allow_lan is not None:
-                slot["allow_lan"] = bool(allow_lan)
+            slot["allow_lan"] = next_allow_lan
+            slot["lan_auth_enabled"] = next_auth
+            slot["lan_user"] = next_user
+            slot["lan_pass"] = next_pass
             if label is not None:
                 clean_lbl = label.strip()
                 if clean_lbl:
@@ -938,6 +964,9 @@ class StateStore:
                         "label": slot.get("label") or f"Порт {slot['port']}",
                         "enabled": bool(slot.get("enabled")),
                         "allow_lan": bool(slot.get("allow_lan", False)),
+                        "lan_auth_enabled": bool(slot.get("lan_auth_enabled", False)),
+                        "lan_user": str(slot.get("lan_user") or ""),
+                        "lan_pass": str(slot.get("lan_pass") or ""),
                         "profile_id": pid if prof else None,
                         "profile_name": prof["name"] if prof else None,
                         "profile_protocol": prof["protocol"] if prof else None,

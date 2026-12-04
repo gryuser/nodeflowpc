@@ -9,7 +9,7 @@ import time
 import urllib.request
 from typing import Any, Callable
 
-from .http_client import build_http_opener
+from .http_client import ProxyTarget, build_http_opener, format_local_proxy_url
 from .parsers import (
     build_singbox_config,
     build_singbox_config_from_ports,
@@ -78,12 +78,13 @@ def check_port_connectivity(
     timeout: float = 10.0,
     server_host: str | None = None,
     server_port: int | None = None,
+    proxy_auth: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
     """
     Verify outbound connectivity through local mixed proxy 127.0.0.1:<port>
     and measure honest TCP RTT (ping_ms) directly to server_host:server_port.
     """
-    opener = build_http_opener(port)
+    opener = build_http_opener(port, proxy_auth=proxy_auth)
     checked_at = datetime.datetime.now().strftime("%H:%M:%S")
     headers = {"User-Agent": f"{APP_NAME}/{APP_VERSION}"}
 
@@ -167,7 +168,7 @@ def send_telegram_notification(
     bot_token: str,
     chat_id: str,
     text: str,
-    proxy_ports: list[int] | None = None,
+    proxy_ports: list[ProxyTarget] | None = None,
 ) -> tuple[bool, str]:
     """
     Send HTML Telegram message. Tries direct connection first; if blocked (e.g. RF),
@@ -188,7 +189,7 @@ def send_telegram_notification(
         }
     ).encode("utf-8")
 
-    attempts: list[int | None] = [None]
+    attempts: list[ProxyTarget | None] = [None]
     if proxy_ports:
         attempts.extend(proxy_ports)
 
@@ -206,7 +207,12 @@ def send_telegram_notification(
             with opener.open(req, timeout=timeout) as resp:
                 body = json.loads(resp.read().decode("utf-8", errors="replace"))
             if body.get("ok"):
-                via = "напрямую" if p_port is None else f"через порт {p_port}"
+                if p_port is None:
+                    via = "напрямую"
+                elif isinstance(p_port, tuple):
+                    via = f"через порт {p_port[0]}"
+                else:
+                    via = f"через порт {p_port}"
                 return True, f"Отправлено ({via})"
             last_err = str(body.get("description") or "Telegram API error")
         except Exception as exc:
@@ -254,9 +260,9 @@ class PortRouterController:
         with self._update_check_lock:
             settings = self.store.get_settings()
             repo = (repo_override or settings.get("update_repo") or DEFAULT_UPDATE_REPO).strip()
-            active_ports = self.get_active_proxy_ports()
-            proxy_port = active_ports[0] if active_ports else None
-            info = check_github_release(repo=repo, current_version=APP_VERSION, proxy_port=proxy_port)
+            active_targets = self.get_active_proxy_targets()
+            proxy_target = active_targets[0] if active_targets else None
+            info = check_github_release(repo=repo, current_version=APP_VERSION, proxy_port=proxy_target)
             now = time.monotonic()
             if info.get("status") == "error" and silent:
                 self._last_update_check_ts = now - (
@@ -279,13 +285,13 @@ class PortRouterController:
             url = str(self._update_info.get("download_url") or "").strip()
         if not url:
             return {"ok": False, "error": "Сначала проверьте обновления, чтобы получить ссылку на архив релиза"}
-        active_ports = self.get_active_proxy_ports()
-        proxy_port = active_ports[0] if active_ports else None
+        active_targets = self.get_active_proxy_targets()
+        proxy_target = active_targets[0] if active_targets else None
         return install_update_from_zip(
             download_url=url,
             app_dir=get_app_home_dir(),
             runtime_dir=get_runtime_dir(),
-            proxy_port=proxy_port,
+            proxy_port=proxy_target,
             on_before_restart=on_before_restart,
         )
 
@@ -301,6 +307,43 @@ class PortRouterController:
         if not st["running"]:
             return []
         return list(st.get("active_ports") or [])
+
+    def get_slot_proxy_auth(self, slot: dict[str, Any], *, global_allow_lan: bool | None = None) -> tuple[str, str] | None:
+        """Return (user, pass) for internal proxy requests if LAN auth is active on this slot."""
+        g_lan = bool(self.store.get_settings().get("allow_lan", False)) if global_allow_lan is None else global_allow_lan
+        is_lan = g_lan or bool(slot.get("allow_lan", False))
+        if not is_lan or not slot.get("lan_auth_enabled"):
+            return None
+        u = str(slot.get("lan_user") or "").strip()
+        p = str(slot.get("lan_pass") or "").strip()
+        return (u, p) if (u and p) else None
+
+    def get_proxy_url_for_port(self, port: int) -> str:
+        """Return authenticated or plain local proxy URL for a configured port."""
+        global_lan = bool(self.store.get_settings().get("allow_lan", False))
+        for slot in self.store.get_ports():
+            if slot.get("enabled") and int(slot.get("port") or 0) == int(port):
+                auth = self.get_slot_proxy_auth(slot, global_allow_lan=global_lan)
+                if auth:
+                    return format_local_proxy_url(int(port), auth[0], auth[1])
+                break
+        return format_local_proxy_url(int(port))
+
+    def get_active_proxy_targets(self) -> list[ProxyTarget]:
+        """Return active local proxy targets (with LAN credentials where enabled)."""
+        ports = self.get_active_proxy_ports()
+        if not ports:
+            return []
+        global_lan = bool(self.store.get_settings().get("allow_lan", False))
+        slots_by_port = {
+            int(s["port"]): s for s in self.store.get_ports() if s.get("enabled") and s.get("port")
+        }
+        targets: list[ProxyTarget] = []
+        for pt in ports:
+            slot = slots_by_port.get(int(pt))
+            auth = self.get_slot_proxy_auth(slot, global_allow_lan=global_lan) if slot else None
+            targets.append((int(pt), auth[0], auth[1]) if auth else int(pt))
+        return targets
 
     def get_tray_health_state(self) -> str:
         """Return 'stopped' | 'ok' | 'degraded' for dynamic tray icon."""
@@ -361,7 +404,7 @@ class PortRouterController:
             except Exception:
                 pass
 
-    def _fetch_ports_map(self, sub_url: str, proxy_ports: list[int]) -> dict[str, Any] | None:
+    def _fetch_ports_map(self, sub_url: str, proxy_ports: list[ProxyTarget]) -> dict[str, Any] | None:
         map_url = derive_ports_map_url(sub_url)
         if not map_url:
             return None
@@ -394,7 +437,7 @@ class PortRouterController:
             subs = self.store.get_subscriptions()
             if sub_id:
                 subs = [s for s in subs if s["id"] == sub_id]
-            proxy_ports = self.get_active_proxy_ports()
+            proxy_ports = self.get_active_proxy_targets()
             device_hwid = str(self.store.get_settings().get("device_hwid") or "").strip() or None
 
             any_active_changed = False
@@ -490,6 +533,7 @@ class PortRouterController:
                 return {"checked": []}
 
             results: list[dict[str, Any]] = []
+            global_lan = bool(self.store.get_settings().get("allow_lan", False))
             max_workers = min(8, len(targets))
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
                 future_map = {}
@@ -497,12 +541,14 @@ class PortRouterController:
                     prof = profs_by_id.get(slot.get("profile_id"))
                     if not prof:
                         continue
+                    slot_auth = self.get_slot_proxy_auth(slot, global_allow_lan=global_lan)
                     fut = pool.submit(
                         check_port_connectivity,
                         int(slot["port"]),
                         10.0,
                         prof.get("server"),
                         prof.get("server_port"),
+                        slot_auth,
                     )
                     future_map[fut] = (slot, prof)
 
@@ -578,9 +624,18 @@ class PortRouterController:
         if not token or not chat_id:
             return
 
-        healthy_ports = [int(r["port"]) for r in check_results if r.get("ok") and r.get("port")]
-        all_ports = self.get_active_proxy_ports()
-        fallback_ports = healthy_ports + [p for p in all_ports if p not in healthy_ports]
+        healthy_port_nums = [int(r["port"]) for r in check_results if r.get("ok") and r.get("port")]
+        all_targets = self.get_active_proxy_targets()
+        target_by_port = {
+            (t[0] if isinstance(t, tuple) else int(t)): t
+            for t in all_targets
+            if isinstance(t, (int, tuple))
+        }
+        fallback_ports: list[ProxyTarget] = [
+            target_by_port.get(p, p) for p in healthy_port_nums
+        ] + [
+            t for pt, t in target_by_port.items() if pt not in healthy_port_nums
+        ]
 
         for r in check_results:
             key_id = r.get("slot_id") or r.get("profile_id")
@@ -617,12 +672,13 @@ class PortRouterController:
         token = settings.get("tg_bot_token", "")
         chat_id = settings.get("tg_chat_id", "")
         ports = self.get_active_proxy_ports()
+        targets = self.get_active_proxy_targets()
         msg = (
             "✅ <b>NodeFlowPC: тестовое уведомление</b>\n"
             f"Активных портов: <b>{len(ports)}</b> "
             f"({', '.join(str(p) for p in ports) if ports else 'нет'})"
         )
-        return send_telegram_notification(token, chat_id, msg, proxy_ports=ports)
+        return send_telegram_notification(token, chat_id, msg, proxy_ports=targets)
 
     def start_background_tasks(self) -> None:
         if self._bg_thread and self._bg_thread.is_alive():

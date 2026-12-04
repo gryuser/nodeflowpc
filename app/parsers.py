@@ -10,10 +10,10 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from .http_client import build_http_opener
+from .http_client import ProxyTarget, build_http_opener
 
 
-SUPPORTED_SCHEMES = ("vless://", "vmess://", "trojan://", "ss://")
+SUPPORTED_SCHEMES = ("vless://", "vmess://", "trojan://", "ss://", "socks://", "socks5://", "http://")
 
 REGION_RULES: list[tuple[str, list[str]]] = [
     ("usa", ["🇺🇸", "usa", "united states", "сша", "us-east", "us-west", "us-central", "america", "америк", "carolina", "oregon", "iowa", "virginia"]),
@@ -466,6 +466,165 @@ def parse_ss(link: str) -> dict[str, Any]:
     }
 
 
+def _decode_proxy_userinfo(raw_userinfo: str, *, allow_b64: bool = False) -> tuple[str, str]:
+    """Decode user:pass from URI userinfo (supports URL-encoding and optional Base64 user:pass)."""
+    raw = (raw_userinfo or "").strip()
+    if not raw:
+        return "", ""
+    if ":" in raw:
+        u_raw, p_raw = raw.split(":", 1)
+        return urllib.parse.unquote(u_raw), urllib.parse.unquote(p_raw)
+    unquoted = urllib.parse.unquote(raw)
+    if ":" in unquoted:
+        u_dec, p_dec = unquoted.split(":", 1)
+        return u_dec, p_dec
+    if allow_b64:
+        try:
+            b64_text = _b64_decode(raw).decode("utf-8")
+            if ":" in b64_text:
+                u_b64, p_b64 = b64_text.split(":", 1)
+                return u_b64, p_b64
+        except Exception:
+            pass
+    return unquoted, ""
+
+
+def _parse_host_port(hostport: str, scheme_label: str) -> tuple[str, int]:
+    """Parse IPv4, IPv6 ([::1]:port), or domain:port safely."""
+    clean_hp = (hostport or "").strip().rstrip("/")
+    if not clean_hp:
+        raise ValueError(f"Некорректная {scheme_label} ссылка (отсутствует хост или порт)")
+    parsed = urllib.parse.urlsplit(f"socks5://{clean_hp}")
+    server = (parsed.hostname or "").strip()
+    try:
+        port = int(parsed.port or 0)
+    except ValueError as exc:
+        raise ValueError(f"Некорректный порт в {scheme_label} ссылке") from exc
+    if not server or port < 1 or port > 65535:
+        raise ValueError(f"Некорректная {scheme_label} ссылка (отсутствует хост или валидный порт)")
+    return server, port
+
+
+def parse_socks(link: str) -> dict[str, Any]:
+    raw = (link or "").strip()
+    low = raw.lower()
+    if low.startswith("socks5://"):
+        body = raw[len("socks5://") :]
+    elif low.startswith("socks://"):
+        body = raw[len("socks://") :]
+    else:
+        raise ValueError("Ожидалась ссылка socks:// или socks5://")
+
+    remark = ""
+    if "#" in body:
+        body, frag = body.split("#", 1)
+        remark = urllib.parse.unquote(frag).strip()
+
+    if "?" in body:
+        body = body.split("?", 1)[0]
+    body = body.strip().rstrip("/")
+
+    username = ""
+    password = ""
+    if "@" in body:
+        raw_userinfo, hostport = body.rsplit("@", 1)
+        username, password = _decode_proxy_userinfo(raw_userinfo, allow_b64=True)
+    else:
+        # Support full-base64 Shadowrocket/v2rayN format: socks://base64(user:pass@host:port)
+        hostport = body
+        if ":" not in body and "[" not in body:
+            try:
+                decoded = _b64_decode(body).decode("utf-8").strip()
+                if "@" in decoded:
+                    u_part, hostport = decoded.rsplit("@", 1)
+                    username, password = _decode_proxy_userinfo(u_part, allow_b64=False)
+                elif ":" in decoded:
+                    hostport = decoded
+            except Exception:
+                pass
+
+    server, port = _parse_host_port(hostport, "SOCKS5")
+    if not remark:
+        remark = f"SOCKS5 {server}:{port}"
+
+    outbound: dict[str, Any] = {
+        "type": "socks",
+        "server": server,
+        "server_port": port,
+        "version": "5",
+    }
+    if username or password:
+        outbound["username"] = username
+        outbound["password"] = password
+
+    cred_seed = f"{username}:{password}" if (username or password) else f"{server}:{port}"
+    return {
+        "name": remark,
+        "protocol": "socks",
+        "server": server,
+        "server_port": port,
+        "raw_link": raw,
+        "credential_hash": hashlib.sha1(cred_seed.encode("utf-8")).hexdigest()[:12],
+        "match_key": compute_match_key(remark, "socks", credential=cred_seed, server=server),
+        "outbound": outbound,
+    }
+
+
+def parse_http_proxy(link: str) -> dict[str, Any]:
+    raw = (link or "").strip()
+    if not raw.lower().startswith("http://"):
+        raise ValueError("Ожидалась ссылка http://")
+
+    body = raw[len("http://") :]
+    remark = ""
+    if "#" in body:
+        body, frag = body.split("#", 1)
+        remark = urllib.parse.unquote(frag).strip()
+
+    if "?" in body:
+        body = body.split("?", 1)[0]
+
+    # Split authority from optional trailing path; HTTP proxy links must not have non-root paths
+    authority = body
+    if "/" in body:
+        authority, path_tail = body.split("/", 1)
+        if path_tail.strip():
+            raise ValueError("Некорректная HTTP-прокси ссылка (укажите формат http://[user:pass@]host:port)")
+
+    username = ""
+    password = ""
+    if "@" in authority:
+        raw_userinfo, hostport = authority.rsplit("@", 1)
+        username, password = _decode_proxy_userinfo(raw_userinfo, allow_b64=False)
+    else:
+        hostport = authority
+
+    server, port = _parse_host_port(hostport, "HTTP")
+    if not remark:
+        remark = f"HTTP {server}:{port}"
+
+    outbound: dict[str, Any] = {
+        "type": "http",
+        "server": server,
+        "server_port": port,
+    }
+    if username or password:
+        outbound["username"] = username
+        outbound["password"] = password
+
+    cred_seed = f"{username}:{password}" if (username or password) else f"{server}:{port}"
+    return {
+        "name": remark,
+        "protocol": "http",
+        "server": server,
+        "server_port": port,
+        "raw_link": raw,
+        "credential_hash": hashlib.sha1(cred_seed.encode("utf-8")).hexdigest()[:12],
+        "match_key": compute_match_key(remark, "http", credential=cred_seed, server=server),
+        "outbound": outbound,
+    }
+
+
 def parse_proxy_link(link: str) -> dict[str, Any]:
     s = (link or "").strip()
     low = s.lower()
@@ -477,7 +636,13 @@ def parse_proxy_link(link: str) -> dict[str, Any]:
         return parse_trojan(s)
     if low.startswith("ss://"):
         return parse_ss(s)
-    raise ValueError("Неподдерживаемый протокол (поддерживаются vless://, vmess://, trojan://, ss://)")
+    if low.startswith(("socks://", "socks5://")):
+        return parse_socks(s)
+    if low.startswith("http://"):
+        return parse_http_proxy(s)
+    raise ValueError(
+        "Неподдерживаемый протокол (поддерживаются vless://, vmess://, trojan://, ss://, socks://, socks5://, http://)"
+    )
 
 
 def _parse_xray_outbound(ob: dict[str, Any], remark: str) -> dict[str, Any] | None:
@@ -730,11 +895,14 @@ def parse_subscription_content(content: str) -> tuple[list[dict[str, Any]], list
     if xray_json_res is not None:
         profiles, errors = xray_json_res
     else:
-        # Check if already contains raw proxy links
-        if not any(scheme in text.lower() for scheme in SUPPORTED_SCHEMES):
+        # Check if already contains raw proxy links (line-start match avoids false positives in Base64)
+        raw_lines = [ln.strip() for ln in re.split(r"[\r\n]+", text) if ln.strip()]
+        has_raw_links = any(ln.lower().startswith(SUPPORTED_SCHEMES) for ln in raw_lines)
+        if not has_raw_links:
             try:
                 decoded = _b64_decode(text).decode("utf-8", errors="replace")
-                if any(scheme in decoded.lower() for scheme in SUPPORTED_SCHEMES):
+                dec_lines = [ln.strip() for ln in re.split(r"[\r\n]+", decoded) if ln.strip()]
+                if any(ln.lower().startswith(SUPPORTED_SCHEMES) for ln in dec_lines):
                     text = decoded
                 else:
                     dec_json = _parse_xray_json_subscription(decoded)
@@ -835,7 +1003,7 @@ def build_subscription_headers(
 def fetch_url_text(
     url: str,
     timeout: int = 12,
-    proxy_ports: list[int] | None = None,
+    proxy_ports: list[ProxyTarget] | None = None,
     *,
     hwid: str | None = None,
     user_agent: str | None = None,
@@ -844,7 +1012,7 @@ def fetch_url_text(
     headers = build_subscription_headers(hwid=hwid, user_agent=user_agent)
 
     last_err: Exception | None = None
-    attempts: list[int | None] = [None]
+    attempts: list[ProxyTarget | None] = [None]
     if proxy_ports:
         attempts.extend(proxy_ports)
 
@@ -864,7 +1032,7 @@ def fetch_url_text(
 def fetch_and_parse_subscription(
     url: str,
     timeout: int = 12,
-    proxy_ports: list[int] | None = None,
+    proxy_ports: list[ProxyTarget] | None = None,
     *,
     hwid: str | None = None,
     user_agents: list[str] | None = None,
@@ -954,7 +1122,8 @@ def build_singbox_config(profiles: list[dict[str, Any]], *, allow_lan: bool = Fa
     """
     inbounds: list[dict[str, Any]] = []
     outbounds: list[dict[str, Any]] = []
-    rules: list[dict[str, Any]] = [{"action": "sniff"}]
+    lan_inbound_tags: list[str] = []
+    port_rules: list[dict[str, Any]] = []
     used_ports: dict[int, str] = {}
 
     for prof in profiles:
@@ -980,16 +1149,25 @@ def build_singbox_config(profiles: list[dict[str, Any]], *, allow_lan: bool = Fa
 
         in_tag = f"in-{port}"
         out_tag = f"out-{port}"
-        listen_addr = "0.0.0.0" if (allow_lan or bool(prof.get("allow_lan"))) else "127.0.0.1"
+        is_lan = bool(allow_lan or prof.get("allow_lan"))
+        listen_addr = "0.0.0.0" if is_lan else "127.0.0.1"
 
-        inbounds.append(
-            {
-                "type": "mixed",
-                "tag": in_tag,
-                "listen": listen_addr,
-                "listen_port": port,
-            }
-        )
+        ib_obj: dict[str, Any] = {
+            "type": "mixed",
+            "tag": in_tag,
+            "listen": listen_addr,
+            "listen_port": port,
+        }
+        # Only attach proxy auth to LAN inbounds (0.0.0.0); never require auth on 127.0.0.1
+        if is_lan:
+            lan_inbound_tags.append(in_tag)
+            if prof.get("lan_auth_enabled"):
+                lan_u = str(prof.get("lan_user") or "").strip()
+                lan_p = str(prof.get("lan_pass") or "").strip()
+                if lan_u and lan_p:
+                    ib_obj["users"] = [{"username": lan_u, "password": lan_p}]
+
+        inbounds.append(ib_obj)
 
         # Ensure outbound is fresh from raw_link if available, else stored outbound
         if prof.get("raw_link"):
@@ -1001,7 +1179,26 @@ def build_singbox_config(profiles: list[dict[str, Any]], *, allow_lan: bool = Fa
 
         parsed_out["tag"] = out_tag
         outbounds.append(parsed_out)
-        rules.append({"inbound": [in_tag], "outbound": out_tag})
+        port_rules.append({"inbound": [in_tag], "outbound": out_tag})
+
+    rules: list[dict[str, Any]] = [{"action": "sniff"}]
+    if lan_inbound_tags:
+        # Anti-SSRF: block LAN clients from reaching host loopback services
+        rules.append(
+            {
+                "inbound": list(lan_inbound_tags),
+                "ip_cidr": ["127.0.0.0/8", "::1/128"],
+                "action": "reject",
+            }
+        )
+        rules.append(
+            {
+                "inbound": list(lan_inbound_tags),
+                "domain": ["localhost"],
+                "action": "reject",
+            }
+        )
+    rules.extend(port_rules)
 
     outbounds.append({"type": "direct", "tag": "direct"})
 
@@ -1081,6 +1278,28 @@ def _singbox_outbound_to_xray(ob: dict[str, Any], tag: str, fp_override: str | N
                 ]
             },
         }
+    elif otype == "socks":
+        srv: dict[str, Any] = {"address": server, "port": port}
+        u = str(ob.get("username") or "").strip()
+        pw = str(ob.get("password") or "").strip()
+        if u or pw:
+            srv["users"] = [{"user": u, "pass": pw}]
+        x_ob = {
+            "tag": tag,
+            "protocol": "socks",
+            "settings": {"servers": [srv]},
+        }
+    elif otype == "http":
+        srv = {"address": server, "port": port}
+        u = str(ob.get("username") or "").strip()
+        pw = str(ob.get("password") or "").strip()
+        if u or pw:
+            srv["users"] = [{"user": u, "pass": pw}]
+        x_ob = {
+            "tag": tag,
+            "protocol": "http",
+            "settings": {"servers": [srv]},
+        }
     else:
         raise ValueError(f"Неподдерживаемый тип outbound для Xray: {otype}")
 
@@ -1137,7 +1356,7 @@ def _singbox_outbound_to_xray(ob: dict[str, Any], tag: str, fp_override: str | N
                 tls_s["alpn"] = tls["alpn"]
             stream["tlsSettings"] = tls_s
 
-    if otype != "shadowsocks":
+    if otype not in ("shadowsocks", "socks", "http"):
         x_ob["streamSettings"] = stream
     return x_ob
 
@@ -1157,28 +1376,67 @@ def build_xray_config(
     sb_cfg = build_singbox_config(profiles, allow_lan=allow_lan)
     inbounds: list[dict[str, Any]] = []
     outbounds: list[dict[str, Any]] = []
-    rules: list[dict[str, Any]] = []
+    lan_inbound_tags: list[str] = []
+    port_rules: list[dict[str, Any]] = []
 
     for ib in sb_cfg["inbounds"]:
         port = int(ib["listen_port"])
         in_tag = f"in-{port}"
         out_tag = f"out-{port}"
+        listen_addr = str(ib.get("listen") or "127.0.0.1")
+        is_lan = listen_addr == "0.0.0.0"
+
+        ib_settings: dict[str, Any] = {"udp": True}
+        if is_lan:
+            lan_inbound_tags.append(in_tag)
+            sb_users = ib.get("users")
+            if isinstance(sb_users, list) and sb_users:
+                accounts = [
+                    {"user": str(u.get("username") or ""), "pass": str(u.get("password") or "")}
+                    for u in sb_users
+                    if isinstance(u, dict) and u.get("username") and u.get("password")
+                ]
+                if accounts:
+                    ib_settings["auth"] = "password"
+                    ib_settings["accounts"] = accounts
+
         inbounds.append(
             {
                 "tag": in_tag,
-                "listen": str(ib.get("listen") or "127.0.0.1"),
+                "listen": listen_addr,
                 "port": port,
                 "protocol": "mixed",
-                "settings": {"udp": True},
+                "settings": ib_settings,
                 "sniffing": {"enabled": True, "destOverride": ["http", "tls", "quic"]},
             }
         )
-        rules.append({"type": "field", "inboundTag": [in_tag], "outboundTag": out_tag})
+        port_rules.append({"type": "field", "inboundTag": [in_tag], "outboundTag": out_tag})
 
     for ob in sb_cfg["outbounds"]:
         if ob.get("type") == "direct":
             continue
         outbounds.append(_singbox_outbound_to_xray(ob, tag=ob["tag"], fp_override=fp_override))
+
+    rules: list[dict[str, Any]] = []
+    if lan_inbound_tags:
+        outbounds.append({"tag": "block", "protocol": "blackhole"})
+        rules.append(
+            {
+                "type": "field",
+                "inboundTag": list(lan_inbound_tags),
+                "ip": ["127.0.0.0/8", "::1/128"],
+                "outboundTag": "block",
+            }
+        )
+        rules.append(
+            {
+                "type": "field",
+                "inboundTag": list(lan_inbound_tags),
+                "domain": ["full:localhost"],
+                "outboundTag": "block",
+            }
+        )
+    rules.extend(port_rules)
 
     outbounds.append({"tag": "direct", "protocol": "freedom"})
 
@@ -1230,6 +1488,9 @@ def _expand_ports_to_active_entries(
         entry["port"] = port
         entry["enabled"] = True
         entry["allow_lan"] = bool(slot.get("allow_lan", False))
+        entry["lan_auth_enabled"] = bool(slot.get("lan_auth_enabled", False))
+        entry["lan_user"] = str(slot.get("lan_user") or "")
+        entry["lan_pass"] = str(slot.get("lan_pass") or "")
         entries.append(entry)
 
     return entries

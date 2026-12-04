@@ -766,6 +766,27 @@
     body[data-theme="light"] .lan-tag {
       background: #dcfce7; border-color: #86efac; color: #15803d;
     }
+    .lan-copy-btn {
+      font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 3px;
+      background: rgba(0, 245, 255, 0.10); border: 1px solid rgba(0, 245, 255, 0.36);
+      color: var(--accent); transition: background .12s, border-color .12s;
+    }
+    .lan-copy-btn:hover { background: rgba(0, 245, 255, 0.22); border-color: var(--accent); }
+    body[data-theme="dark"] .lan-copy-btn {
+      background: rgba(127, 155, 184, 0.12); border-color: rgba(127, 155, 184, 0.34); color: #b6c7d9;
+    }
+    body[data-theme="light"] .lan-copy-btn {
+      background: #eff6ff; border-color: #93c5fd; color: #1d4ed8;
+    }
+    .lan-auth-box {
+      margin-top: 8px; padding: 10px 11px; border-radius: 9px;
+      background: var(--bg-elev); border: 1px solid var(--border-soft);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .lan-auth-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .pass-row { display: flex; gap: 4px; align-items: center; }
+    .pass-row input { min-width: 0; }
 
     /* Health status */
     .health { display: flex; align-items: center; gap: 7px; font-size: 12.5px; flex-wrap: wrap; }
@@ -1258,9 +1279,16 @@
                     </span>
                     <button class="icon-btn sm" :title="t('edit_port_tip')" @click="openSlotModal(s)">✎</button>
                   </div>
-                  <div class="slot-label">
+                  <div class="slot-label" style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
                     <span>{{ s.label }}</span>
-                    <span v-if="isSlotLan(s)" class="lan-tag" style="margin-inline-start: 6px;">LAN</span>
+                    <span v-if="isSlotLan(s)" class="lan-tag">LAN<template v-if="isSlotLanAuth(s)"> 🔒</template></span>
+                    <button
+                      v-if="isSlotLan(s)"
+                      type="button"
+                      class="lan-copy-btn"
+                      :title="t('act_copy_lan_link_tip')"
+                      @click.stop="copyLanShareLink(s)"
+                    >🔗 {{ t('btn_copy_lan_link_short') }}</button>
                   </div>
                 </td>
                 <td>
@@ -1498,7 +1526,7 @@
         <template v-else>
           <div class="field" style="margin-bottom: 0;">
             <label>{{ t('modal_add_links_label') }}</label>
-            <textarea v-model="inlineLinksText" placeholder="vless://...&#10;trojan://...&#10;ss://..."></textarea>
+            <textarea v-model="inlineLinksText" placeholder="vless://...&#10;trojan://...&#10;ss://...&#10;socks5://user:pass@192.168.1.10:10879#MyPC&#10;http://192.168.1.10:10879#MyPC"></textarea>
           </div>
           <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <button class="primary" :disabled="busy.addLinks || !inlineLinksText.trim()" @click="submitInlineLinks">
@@ -1855,6 +1883,7 @@
       <div v-if="ctxMenu.item.profile_id" class="ctx-item" @click="ctxAction('slot_check')">🌐 {{ t('ctx_check_slot') }}</div>
       <div v-if="ctxMenu.item.profile_id" class="ctx-item" @click="ctxAction('slot_clear')">⭕ {{ t('picker_empty_option') }}</div>
       <div v-if="ctxMenu.item.profile_id" class="ctx-sep"></div>
+      <div v-if="isSlotLan(ctxMenu.item)" class="ctx-item" @click="ctxAction('copy_lan_link')">🔗 {{ t('ctx_copy_lan_link') }}</div>
       <div v-if="isSlotLan(ctxMenu.item) && appInfo.lan_ip" class="ctx-item" @click="ctxAction('copy_lan')">🌐 {{ t('ctx_copy_addr', { addr: `${appInfo.lan_ip}:${ctxMenu.item.port}` }) }}</div>
       <div class="ctx-item" @click="ctxAction('copy_host')">📋 {{ t('ctx_copy_addr', { addr: `127.0.0.1:${ctxMenu.item.port}` }) }}</div>
       <div class="ctx-item" @click="ctxAction('copy_http')">📋 {{ t('ctx_copy_addr', { addr: `http://127.0.0.1:${ctxMenu.item.port}` }) }}</div>
@@ -1907,6 +1936,43 @@
                 : (appInfo.lan_ip
                     ? t('modal_allow_lan_hint_ip', { ip: appInfo.lan_ip, port: slotModal.port || nextFreePort })
                     : t('modal_allow_lan_hint')) }}
+          </div>
+
+          <div v-if="slotModal.allow_lan || settings.allow_lan" class="lan-auth-box">
+            <label class="check-row" style="margin-bottom: 0; color: var(--text); font-weight: 600;">
+              <input type="checkbox" v-model="slotModal.lan_auth_enabled" @change="onLanAuthToggle" />
+              <span>🔒 {{ t('modal_lan_auth_enable') }}</span>
+            </label>
+            <div v-if="slotModal.lan_auth_enabled" class="lan-auth-grid">
+              <div class="field" style="margin-bottom: 0;">
+                <label>{{ t('modal_lan_user') }}</label>
+                <input type="text" v-model="slotModal.lan_user" placeholder="nodeflow" autocomplete="off" />
+              </div>
+              <div class="field" style="margin-bottom: 0;">
+                <label>{{ t('modal_lan_pass') }}</label>
+                <div class="pass-row">
+                  <input
+                    :type="slotModal.show_lan_pass ? 'text' : 'password'"
+                    v-model="slotModal.lan_pass"
+                    placeholder="••••••••"
+                    autocomplete="off"
+                  />
+                  <button
+                    type="button"
+                    class="icon-btn sm"
+                    :title="slotModal.show_lan_pass ? t('btn_hide_pass') : t('btn_show_pass')"
+                    @click="slotModal.show_lan_pass = !slotModal.show_lan_pass"
+                  >{{ slotModal.show_lan_pass ? '🙈' : '👁' }}</button>
+                  <button
+                    type="button"
+                    class="icon-btn sm"
+                    :title="t('btn_gen_pass')"
+                    @click="generateLanPassword()"
+                  >🎲</button>
+                </div>
+              </div>
+            </div>
+            <div class="hint">{{ t('modal_lan_firewall_hint') }}</div>
           </div>
         </div>
         <div class="field" v-if="!slotModal.id" style="margin-bottom: 0;">
@@ -1987,7 +2053,7 @@
       <div class="modal-body">
         <div class="field" style="margin-bottom: 0;">
           <label>{{ t('modal_add_links_label') }}</label>
-          <textarea v-model="addModal.text" placeholder="vless://...&#10;trojan://...&#10;ss://..."></textarea>
+          <textarea v-model="addModal.text" placeholder="vless://...&#10;trojan://...&#10;ss://...&#10;socks5://user:pass@192.168.1.10:10879#MyPC&#10;http://192.168.1.10:10879#MyPC"></textarea>
         </div>
       </div>
       <div class="modal-foot">

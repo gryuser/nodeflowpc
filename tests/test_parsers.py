@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from unittest import mock
 
-from app.http_client import build_http_opener, get_ssl_context
+from app.http_client import build_http_opener, format_local_proxy_url, get_ssl_context
 from app.monitor import PortRouterController, measure_tcp_ping
 from app.parsers import (
     build_singbox_config,
@@ -364,7 +364,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
     def test_brand_constants_and_semver_comparison(self) -> None:
         self.assertEqual(APP_NAME, "NodeFlowPC")
         self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
-        self.assertEqual(APP_VERSION, "1.1.6")
+        self.assertEqual(APP_VERSION, "1.1.7")
         self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
 
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
@@ -912,6 +912,224 @@ class UpdaterAndVersionTests(unittest.TestCase):
                 store.update_settings({"base_port": ""})
             with self.assertRaises(ValueError):
                 store.update_settings({"sync_interval_min": "abc"})
+
+    def test_socks_and_http_proxy_link_parsing(self) -> None:
+        # 1. Plain socks:// without auth + Cyrillic remark
+        p1 = parse_proxy_link("socks://192.168.1.50:10879#%D0%94%D0%BE%D0%BC%D0%B0%D1%88%D0%BD%D0%B8%D0%B9%20%D0%9F%D0%9A")
+        self.assertEqual(p1["protocol"], "socks")
+        self.assertEqual(p1["name"], "Домашний ПК")
+        self.assertEqual(p1["server"], "192.168.1.50")
+        self.assertEqual(p1["server_port"], 10879)
+        self.assertEqual(p1["outbound"]["type"], "socks")
+        self.assertEqual(p1["outbound"]["version"], "5")
+        self.assertNotIn("username", p1["outbound"])
+
+        # 2. socks5:// with URL-encoded special chars in user:pass
+        p2 = parse_proxy_link("socks5://u%401:p%3A%2F%3F%23@192.168.1.50:10879#Mac%20Link")
+        self.assertEqual(p2["protocol"], "socks")
+        self.assertEqual(p2["name"], "Mac Link")
+        self.assertEqual(p2["outbound"]["username"], "u@1")
+        self.assertEqual(p2["outbound"]["password"], "p:/?#")
+
+        # 3. Shadowrocket/v2rayN Base64 userinfo socks://base64(user:pass)@host:port#Remark
+        b64_up = base64.urlsafe_b64encode(b"nf_user:S3cr3t@Pass!").decode().rstrip("=")
+        p3 = parse_proxy_link(f"socks://{b64_up}@proxy.local:10880#%D0%9C%D0%B0%D0%BA%D0%B1%D1%83%D0%BA")
+        self.assertEqual(p3["name"], "Макбук")
+        self.assertEqual(p3["server"], "proxy.local")
+        self.assertEqual(p3["server_port"], 10880)
+        self.assertEqual(p3["outbound"]["username"], "nf_user")
+        self.assertEqual(p3["outbound"]["password"], "S3cr3t@Pass!")
+
+        # 4. Full-base64 socks://base64(user:pass@host:port)#Remark
+        b64_full = base64.b64encode(b"admin:pass123@10.0.0.5:1080").decode()
+        p4 = parse_proxy_link(f"socks://{b64_full}#LAN%20Bridge")
+        self.assertEqual(p4["server"], "10.0.0.5")
+        self.assertEqual(p4["server_port"], 1080)
+        self.assertEqual(p4["outbound"]["username"], "admin")
+        self.assertEqual(p4["outbound"]["password"], "pass123")
+
+        # 5. IPv6 socks5:// without auth
+        p5 = parse_proxy_link("socks5://[2001:db8::1]:1080#IPv6%20Node")
+        self.assertEqual(p5["server"], "2001:db8::1")
+        self.assertEqual(p5["server_port"], 1080)
+
+        # 6. http:// with and without auth, plus reject non-proxy web URL
+        h1 = parse_proxy_link("http://192.168.1.50:10879#HTTP%20%D0%A8%D0%BB%D1%8E%D0%B7")
+        self.assertEqual(h1["protocol"], "http")
+        self.assertEqual(h1["name"], "HTTP Шлюз")
+        self.assertNotIn("username", h1["outbound"])
+
+        h2 = parse_proxy_link("http://alice:p%40ss%3A1@192.168.1.50:10879#AuthHTTP")
+        self.assertEqual(h2["outbound"]["type"], "http")
+        self.assertEqual(h2["outbound"]["username"], "alice")
+        self.assertEqual(h2["outbound"]["password"], "p@ss:1")
+
+        with self.assertRaises(ValueError):
+            parse_proxy_link("http://example.com/about")
+
+        # Subscription batch parsing accepts mixed socks5 + http links
+        parsed_batch, errs = parse_subscription_content(
+            "socks5://192.168.1.50:10879#WinPC\nhttp://user:pw@192.168.1.50:10880#WinHTTP\n"
+        )
+        self.assertEqual(len(errs), 0)
+        self.assertEqual(len(parsed_batch), 2)
+
+    def test_lan_auth_anti_ssrf_outbounds_and_internal_proxy_url(self) -> None:
+        socks_noauth = parse_proxy_link("socks://192.168.1.50:10879#WinPC")
+        socks_auth = parse_proxy_link("socks5://u1:p1@192.168.1.50:10880#WinPCAuth")
+        http_auth = parse_proxy_link("http://huser:hpass@192.168.1.50:10881#WinHTTP")
+        http_noauth = parse_proxy_link("http://192.168.1.50:10882#WinHTTPPlain")
+
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            added = store.add_manual_profiles(
+                [socks_noauth, socks_auth, http_auth, http_noauth],
+                auto_assign=False,
+                create_slots=False,
+            )
+            p_s0, p_s1, p_h1, p_h0 = [p["id"] for p in added]
+
+            # 127.0.0.1 port WITH lan_auth fields filled: auth MUST NOT be emitted on localhost!
+            slot_local = store.add_port(
+                20846,
+                label="LocalChrome",
+                profile_id=p_s0,
+                enabled=True,
+                allow_lan=False,
+                lan_auth_enabled=True,
+                lan_user="ignored_user",
+                lan_pass="ignored_pass",
+            )
+            # 0.0.0.0 port WITH auth enabled
+            slot_lan_auth = store.add_port(
+                10879,
+                label="LANAuth",
+                profile_id=p_s1,
+                enabled=True,
+                allow_lan=True,
+                lan_auth_enabled=True,
+                lan_user="mac@user",
+                lan_pass="s3cr:et/1",
+            )
+            # 0.0.0.0 port WITHOUT auth
+            slot_lan_open = store.add_port(
+                10880,
+                label="LANOpen",
+                profile_id=p_h1,
+                enabled=True,
+                allow_lan=True,
+                lan_auth_enabled=False,
+            )
+            # Local port with plain HTTP outbound
+            store.add_port(20847, label="LocalHTTP", profile_id=p_h0, enabled=True, allow_lan=False)
+
+            # Empty credentials on LAN port with auth enabled must fail validation
+            with self.assertRaises(ValueError):
+                store.add_port(10899, label="BadLAN", profile_id=p_s0, enabled=True, allow_lan=True, lan_auth_enabled=True)
+
+            # Verify Xray config
+            xcfg = build_xray_config_from_ports(store.get_ports(), store.get_profiles(), allow_lan=False)
+            x_in_by_port = {ib["port"]: ib for ib in xcfg["inbounds"]}
+
+            # 127.0.0.1 has NO auth/accounts even though lan_auth_enabled=True
+            self.assertEqual(x_in_by_port[20846]["listen"], "127.0.0.1")
+            self.assertNotIn("accounts", x_in_by_port[20846]["settings"])
+            self.assertNotEqual(x_in_by_port[20846]["settings"].get("auth"), "password")
+
+            # 0.0.0.0 with auth has auth=password and accounts
+            self.assertEqual(x_in_by_port[10879]["listen"], "0.0.0.0")
+            self.assertEqual(x_in_by_port[10879]["settings"]["auth"], "password")
+            self.assertEqual(
+                x_in_by_port[10879]["settings"]["accounts"],
+                [{"user": "mac@user", "pass": "s3cr:et/1"}],
+            )
+
+            # 0.0.0.0 without auth has NO accounts
+            self.assertEqual(x_in_by_port[10880]["listen"], "0.0.0.0")
+            self.assertNotIn("accounts", x_in_by_port[10880]["settings"])
+
+            # Anti-SSRF blackhole outbound + rules ABOVE main port routing rules
+            x_out_by_tag = {ob["tag"]: ob for ob in xcfg["outbounds"]}
+            self.assertIn("block", x_out_by_tag)
+            self.assertEqual(x_out_by_tag["block"]["protocol"], "blackhole")
+            rules = xcfg["routing"]["rules"]
+            self.assertEqual(rules[0]["outboundTag"], "block")
+            self.assertIn("127.0.0.0/8", rules[0]["ip"])
+            self.assertIn("::1/128", rules[0]["ip"])
+            self.assertEqual(set(rules[0]["inboundTag"]), {"in-10879", "in-10880"})
+            self.assertEqual(rules[1]["outboundTag"], "block")
+            self.assertIn("full:localhost", rules[1]["domain"])
+
+            # Verify socks & http outbounds in Xray (with and without users)
+            self.assertEqual(x_out_by_tag["out-20846"]["protocol"], "socks")
+            self.assertNotIn("users", x_out_by_tag["out-20846"]["settings"]["servers"][0])
+            self.assertEqual(x_out_by_tag["out-10879"]["protocol"], "socks")
+            self.assertEqual(
+                x_out_by_tag["out-10879"]["settings"]["servers"][0]["users"],
+                [{"user": "u1", "pass": "p1"}],
+            )
+            self.assertEqual(x_out_by_tag["out-10880"]["protocol"], "http")
+            self.assertEqual(
+                x_out_by_tag["out-10880"]["settings"]["servers"][0]["users"],
+                [{"user": "huser", "pass": "hpass"}],
+            )
+            self.assertEqual(x_out_by_tag["out-20847"]["protocol"], "http")
+            self.assertNotIn("users", x_out_by_tag["out-20847"]["settings"]["servers"][0])
+
+            # Verify sing-box config (users only on LAN auth inbound + anti-SSRF reject rules)
+            sbcfg = build_singbox_config_from_ports(store.get_ports(), store.get_profiles(), allow_lan=False)
+            sb_in_by_port = {ib["listen_port"]: ib for ib in sbcfg["inbounds"]}
+            self.assertNotIn("users", sb_in_by_port[20846])
+            self.assertEqual(
+                sb_in_by_port[10879]["users"],
+                [{"username": "mac@user", "password": "s3cr:et/1"}],
+            )
+            self.assertNotIn("users", sb_in_by_port[10880])
+            sb_rules = sbcfg["route"]["rules"]
+            self.assertEqual(sb_rules[1]["action"], "reject")
+            self.assertIn("127.0.0.0/8", sb_rules[1]["ip_cidr"])
+            self.assertIn("::1/128", sb_rules[1]["ip_cidr"])
+            self.assertEqual(sb_rules[2]["action"], "reject")
+            self.assertIn("localhost", sb_rules[2]["domain"])
+
+            # Verify real core binaries accept the generated configs if present
+            mgr = SingBoxManager()
+            if mgr._xray_bin.exists():
+                xp = Path(td) / "xray_lan_test.json"
+                xp.write_text(json.dumps(xcfg, indent=2), encoding="utf-8")
+                ok_x, out_x = mgr.check_config_file(xp, engine_kind="xray")
+                self.assertTrue(ok_x, f"Xray config validation failed: {out_x}")
+            if mgr._singbox_bin.exists():
+                sp = Path(td) / "sb_lan_test.json"
+                sp.write_text(json.dumps(sbcfg, indent=2), encoding="utf-8")
+                ok_s, out_s = mgr.check_config_file(sp, engine_kind="sing-box")
+                self.assertTrue(ok_s, f"sing-box config validation failed: {out_s}")
+
+            # Verify internal monitoring proxy URL with URL-encoded credentials
+            fake_engine = mock.MagicMock()
+            fake_engine.status.return_value = {"running": True, "active_ports": [20846, 10879, 10880]}
+            ctrl = PortRouterController(store, fake_engine)
+
+            self.assertEqual(ctrl.get_proxy_url_for_port(20846), "http://127.0.0.1:20846")
+            self.assertEqual(
+                ctrl.get_proxy_url_for_port(10879),
+                "http://mac%40user:s3cr%3Aet%2F1@127.0.0.1:10879",
+            )
+            self.assertEqual(ctrl.get_proxy_url_for_port(10880), "http://127.0.0.1:10880")
+            self.assertEqual(
+                format_local_proxy_url(10879, "mac@user", "s3cr:et/1"),
+                "http://mac%40user:s3cr%3Aet%2F1@127.0.0.1:10879",
+            )
+            targets = ctrl.get_active_proxy_targets()
+            self.assertEqual(targets[0], 20846)
+            self.assertEqual(targets[1], (10879, "mac@user", "s3cr:et/1"))
+            self.assertEqual(targets[2], 10880)
+            self.assertIsNone(ctrl.get_slot_proxy_auth(slot_local, global_allow_lan=False))
+            self.assertEqual(
+                ctrl.get_slot_proxy_auth(slot_lan_auth, global_allow_lan=False),
+                ("mac@user", "s3cr:et/1"),
+            )
+            self.assertIsNone(ctrl.get_slot_proxy_auth(slot_lan_open, global_allow_lan=False))
 
 
 if __name__ == "__main__":

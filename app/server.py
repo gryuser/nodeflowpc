@@ -157,6 +157,9 @@ class LocalAPIServer:
                             profile_id=body.get("profile_id"),
                             enabled=bool(body.get("enabled", True)),
                             allow_lan=bool(body.get("allow_lan", False)),
+                            lan_auth_enabled=bool(body.get("lan_auth_enabled", False)),
+                            lan_user=str(body.get("lan_user") or ""),
+                            lan_pass=str(body.get("lan_pass") or ""),
                         )
                         if ctrl.engine.is_running() and slot.get("enabled"):
                             ctrl.restart_engine_if_running()
@@ -181,6 +184,12 @@ class LocalAPIServer:
                             kwargs["enabled"] = bool(body["enabled"])
                         if "allow_lan" in body:
                             kwargs["allow_lan"] = bool(body["allow_lan"])
+                        if "lan_auth_enabled" in body:
+                            kwargs["lan_auth_enabled"] = bool(body["lan_auth_enabled"])
+                        if "lan_user" in body:
+                            kwargs["lan_user"] = str(body["lan_user"] or "")
+                        if "lan_pass" in body:
+                            kwargs["lan_pass"] = str(body["lan_pass"] or "")
                         updated = ctrl.store.update_port(sid, **kwargs)
                         if ctrl.engine.is_running():
                             ctrl.restart_engine_if_running()
@@ -234,7 +243,11 @@ class LocalAPIServer:
                         raw_text = str(body.get("links") or body.get("text") or "").strip()
                         parsed_list, errs = parse_subscription_content(raw_text)
                         if not parsed_list:
-                            raise ValueError(errs[0] if errs else "Не найдено валидных ссылок vless/vmess/trojan/ss")
+                            raise ValueError(
+                                errs[0]
+                                if errs
+                                else "Не найдено валидных ссылок vless/vmess/trojan/ss/socks/socks5/http"
+                            )
                         added = ctrl.store.add_manual_profiles(parsed_list, auto_assign=False, create_slots=False)
                         self._send_json(
                             HTTPStatus.OK,
