@@ -947,7 +947,7 @@ def parse_singbox_outbound_as_profile(
     }
 
 
-def build_singbox_config(profiles: list[dict[str, Any]]) -> dict[str, Any]:
+def build_singbox_config(profiles: list[dict[str, Any]], *, allow_lan: bool = False) -> dict[str, Any]:
     """
     Build a valid sing-box 1.12+ multi-port config for all enabled profiles.
     Raises ValueError on duplicate or invalid ports among enabled profiles.
@@ -980,12 +980,13 @@ def build_singbox_config(profiles: list[dict[str, Any]]) -> dict[str, Any]:
 
         in_tag = f"in-{port}"
         out_tag = f"out-{port}"
+        listen_addr = "0.0.0.0" if (allow_lan or bool(prof.get("allow_lan"))) else "127.0.0.1"
 
         inbounds.append(
             {
                 "type": "mixed",
                 "tag": in_tag,
-                "listen": "127.0.0.1",
+                "listen": listen_addr,
                 "listen_port": port,
             }
         )
@@ -1141,14 +1142,19 @@ def _singbox_outbound_to_xray(ob: dict[str, Any], tag: str, fp_override: str | N
     return x_ob
 
 
-def build_xray_config(profiles: list[dict[str, Any]], fp_override: str | None = "ios") -> dict[str, Any]:
+def build_xray_config(
+    profiles: list[dict[str, Any]],
+    fp_override: str | None = "ios",
+    *,
+    allow_lan: bool = False,
+) -> dict[str, Any]:
     """
     Build a valid Xray-core v26.x multi-port config (mixed HTTP+SOCKS5 per port).
     Default fp_override='ios' guarantees universal Reality compatibility across both
     Xray 24.x and Xray 26.x servers simultaneously.
     """
     # Reuse strict port & duplicate validation from build_singbox_config
-    sb_cfg = build_singbox_config(profiles)
+    sb_cfg = build_singbox_config(profiles, allow_lan=allow_lan)
     inbounds: list[dict[str, Any]] = []
     outbounds: list[dict[str, Any]] = []
     rules: list[dict[str, Any]] = []
@@ -1160,7 +1166,7 @@ def build_xray_config(profiles: list[dict[str, Any]], fp_override: str | None = 
         inbounds.append(
             {
                 "tag": in_tag,
-                "listen": "127.0.0.1",
+                "listen": str(ib.get("listen") or "127.0.0.1"),
                 "port": port,
                 "protocol": "mixed",
                 "settings": {"udp": True},
@@ -1223,6 +1229,7 @@ def _expand_ports_to_active_entries(
         entry = dict(prof)
         entry["port"] = port
         entry["enabled"] = True
+        entry["allow_lan"] = bool(slot.get("allow_lan", False))
         entries.append(entry)
 
     return entries
@@ -1231,15 +1238,19 @@ def _expand_ports_to_active_entries(
 def build_singbox_config_from_ports(
     ports: list[dict[str, Any]],
     profiles: list[dict[str, Any]],
+    *,
+    allow_lan: bool = False,
 ) -> dict[str, Any]:
     entries = _expand_ports_to_active_entries(ports, profiles)
-    return build_singbox_config(entries)
+    return build_singbox_config(entries, allow_lan=allow_lan)
 
 
 def build_xray_config_from_ports(
     ports: list[dict[str, Any]],
     profiles: list[dict[str, Any]],
     fp_override: str | None = "ios",
+    *,
+    allow_lan: bool = False,
 ) -> dict[str, Any]:
     entries = _expand_ports_to_active_entries(ports, profiles)
-    return build_xray_config(entries, fp_override=fp_override)
+    return build_xray_config(entries, fp_override=fp_override, allow_lan=allow_lan)

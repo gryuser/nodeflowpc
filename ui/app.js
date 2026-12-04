@@ -154,6 +154,7 @@ createApp({
       platform: "Python + Vue 3",
       frozen: false,
       repo: "gryuser/nodeflowpc",
+      lan_ip: null,
     });
     const updateInfo = ref(null);
     const settings = ref({
@@ -170,6 +171,7 @@ createApp({
       tg_bot_token_masked: "",
       tg_chat_id: "",
       base_port: 10801,
+      allow_lan: false,
       update_repo: "gryuser/nodeflowpc",
       auto_check_updates: true,
       ports_hint_dismissed: true,
@@ -187,6 +189,7 @@ createApp({
       tg_bot_token: "",
       tg_chat_id: "",
       base_port: 10801,
+      allow_lan: false,
       update_repo: "gryuser/nodeflowpc",
       auto_check_updates: true,
     });
@@ -213,7 +216,7 @@ createApp({
     const inlineLinksText = ref("");
     const subUrlInputEl = ref(null);
     const addModal = reactive({ open: false, text: "" });
-    const slotModal = reactive({ open: false, id: "", port: 10801, label: "", profile_id: "" });
+    const slotModal = reactive({ open: false, id: "", port: 10801, label: "", profile_id: "", allow_lan: false });
     const assignModal = reactive({ open: false, profile: null });
     const renameModal = reactive({ open: false, id: "", name: "" });
     const updateModal = reactive({ open: false });
@@ -475,6 +478,27 @@ createApp({
       if (d.app_info) appInfo.value = d.app_info;
       if (d.update_info) updateInfo.value = d.update_info;
 
+      // Keep open popover references fresh across 4s background polling
+      if (srvPicker.visible && srvPicker.slot) {
+        const freshSlot = ports.value.find((s) => s.id === srvPicker.slot.id);
+        if (freshSlot) {
+          srvPicker.slot = freshSlot;
+        } else {
+          srvPicker.visible = false;
+          srvPicker.slot = null;
+        }
+      }
+      if (ctxMenu.visible && ctxMenu.item) {
+        const srcList = ctxMenu.kind === "slot" ? ports.value : profiles.value;
+        const freshItem = srcList.find((x) => x.id === ctxMenu.item.id);
+        if (freshItem) {
+          ctxMenu.item = freshItem;
+        } else {
+          ctxMenu.visible = false;
+          ctxMenu.item = null;
+        }
+      }
+
       if (!settingsInitialized || syncSettingsForm) {
         applyTheme(settings.value.theme || "neon");
         applyLanguage(settings.value.language || "ru");
@@ -487,6 +511,7 @@ createApp({
         settingsForm.health_check_interval_min = Number(settings.value.health_check_interval_min || 5);
         settingsForm.tg_chat_id = settings.value.tg_chat_id || "";
         settingsForm.base_port = Number(settings.value.base_port || 10801);
+        settingsForm.allow_lan = Boolean(settings.value.allow_lan);
         settingsForm.tg_bot_token = "";
         settingsForm.update_repo = settings.value.update_repo || appInfo.value.repo || "gryuser/nodeflowpc";
         settingsForm.auto_check_updates = Boolean(settings.value.auto_check_updates);
@@ -614,12 +639,14 @@ createApp({
         slotModal.port = slot.port;
         slotModal.label = slot.label || "";
         slotModal.profile_id = slot.profile_id || "";
+        slotModal.allow_lan = Boolean(slot.allow_lan);
       } else {
         slotModal.id = "";
         slotModal.port = nextFreePort.value;
         slotModal.label = "";
         // Empty by default so user can create an unplugged socket immediately!
         slotModal.profile_id = "";
+        slotModal.allow_lan = false;
       }
       slotModal.open = true;
     }
@@ -633,6 +660,7 @@ createApp({
               id: slotModal.id,
               port: Number(slotModal.port),
               label: slotModal.label,
+              allow_lan: Boolean(slotModal.allow_lan),
             },
           });
           applySnapshot(res.data);
@@ -646,6 +674,7 @@ createApp({
               label: slotModal.label,
               profile_id: hasProf ? slotModal.profile_id : null,
               enabled: hasProf,
+              allow_lan: Boolean(slotModal.allow_lan),
             },
           });
           applySnapshot(res.data);
@@ -655,6 +684,21 @@ createApp({
       } catch (err) {
         notify(err.message, "err");
       }
+    }
+
+    function isSlotLan(slot) {
+      return Boolean((slot && slot.allow_lan) || settings.value.allow_lan);
+    }
+
+    function slotListenHost(slot) {
+      return isSlotLan(slot) ? "0.0.0.0" : "127.0.0.1";
+    }
+
+    function slotCopyHost(slot) {
+      if (isSlotLan(slot) && appInfo.value.lan_ip) {
+        return `${appInfo.value.lan_ip}:${slot.port}`;
+      }
+      return `127.0.0.1:${slot.port}`;
     }
 
     function openServerPickerAtElement(btnEl, slot) {
@@ -1046,7 +1090,10 @@ createApp({
     }
 
     async function checkUpdates(openModalAfter = false) {
-      if (openModalAfter) updateModal.open = true;
+      if (openModalAfter) {
+        closeAllPopovers();
+        updateModal.open = true;
+      }
       busy.updateCheck = true;
       try {
         const repoVal = (settingsForm.update_repo || appInfo.value.repo || "").trim();
@@ -1161,13 +1208,29 @@ createApp({
       if (hasOpenPopover.value) closeAllPopovers();
     }
 
+    function onWindowScroll(ev) {
+      if (!hasOpenPopover.value) return;
+      const target = ev && ev.target;
+      if (
+        target &&
+        typeof target.closest === "function" &&
+        target.closest(".srv-dropdown, .ctx-menu, .log-stream, .log-dock, .modal")
+      ) {
+        return;
+      }
+      closeAllPopovers();
+    }
+
     function ctxAction(kind) {
       const item = ctxMenu.item;
       closeAllPopovers();
       if (!item) return;
       if (kind === "slot_check") checkSlots(item.id);
       else if (kind === "slot_clear") clearServerForSlot(item);
-      else if (kind === "copy_host") copyText(`127.0.0.1:${item.port}`, t("toast_copied_val", { val: `127.0.0.1:${item.port}` }));
+      else if (kind === "copy_lan" && appInfo.value.lan_ip) {
+        const lanAddr = `${appInfo.value.lan_ip}:${item.port}`;
+        copyText(lanAddr, t("toast_copied_val", { val: lanAddr }));
+      } else if (kind === "copy_host") copyText(`127.0.0.1:${item.port}`, t("toast_copied_val", { val: `127.0.0.1:${item.port}` }));
       else if (kind === "copy_http") copyText(`http://127.0.0.1:${item.port}`, t("toast_copied_val", { val: `http://127.0.0.1:${item.port}` }));
       else if (kind === "copy_socks") copyText(`socks5://127.0.0.1:${item.port}`, t("toast_copied_val", { val: `socks5://127.0.0.1:${item.port}` }));
       else if (kind === "slot_edit") openSlotModal(item);
@@ -1395,7 +1458,7 @@ createApp({
       document.addEventListener("keydown", onGlobalKeyDown, true);
       window.addEventListener("blur", onWindowDismiss);
       window.addEventListener("resize", onWindowDismiss);
-      window.addEventListener("scroll", onWindowDismiss, true);
+      window.addEventListener("scroll", onWindowScroll, true);
       window.__nfOpenUpdates = () => checkUpdates(true);
     });
     onUnmounted(() => {
@@ -1409,7 +1472,7 @@ createApp({
       document.removeEventListener("keydown", onGlobalKeyDown, true);
       window.removeEventListener("blur", onWindowDismiss);
       window.removeEventListener("resize", onWindowDismiss);
-      window.removeEventListener("scroll", onWindowDismiss, true);
+      window.removeEventListener("scroll", onWindowScroll, true);
       delete window.__nfOpenUpdates;
     });
 
@@ -1426,7 +1489,7 @@ createApp({
       dockCollapsed, dockHeight, dockLogEl, fullLogEl, knownPorts, activePortBadges,
       enabledPortsCount, pingBtnDisabled, engineDotClass, filteredPickerProfiles,
       t, applyTheme, setTheme, cycleTheme, setLanguage, dismissPortsHint, loadState, engineAction,
-      openSlotModal, submitSlotModal, toggleSlot, deleteSlot,
+      openSlotModal, submitSlotModal, toggleSlot, deleteSlot, isSlotLan, slotListenHost, slotCopyHost,
       openServerPicker, selectServerForSlot, clearServerForSlot, checkSlots, checkPingSmart, openAddLinkSection,
       openAddModal, submitAddLinks, submitInlineLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
       openRenameProfileModal, submitRenameProfile, deleteProfile, pingProfiles,

@@ -7,6 +7,7 @@ import os
 import plistlib
 import re
 import secrets
+import socket
 import sys
 import threading
 from pathlib import Path
@@ -53,12 +54,33 @@ def default_settings() -> dict[str, Any]:
         "tg_bot_token": "",
         "tg_chat_id": "",
         "base_port": 10801,
+        "allow_lan": False,
         "update_repo": DEFAULT_UPDATE_REPO,
         "auto_check_updates": True,
         "auto_check_updates_migrated": True,
         "ports_hint_dismissed": False,
         "device_hwid": "",
     }
+
+
+def get_local_lan_ip() -> str | None:
+    """Detect primary LAN IPv4 address without sending network traffic."""
+    sock: socket.socket | None = None
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.connect(("8.8.8.8", 80))
+        ip = sock.getsockname()[0]
+        if ip and not ip.startswith("127."):
+            return ip
+    except OSError:
+        pass
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+    return None
 
 
 def default_state() -> dict[str, Any]:
@@ -291,6 +313,7 @@ class StateStore:
         label: str = "",
         profile_id: str | None = None,
         enabled: bool = True,
+        allow_lan: bool = False,
     ) -> dict[str, Any]:
         with self._lock:
             if port is None or str(port).strip() == "":
@@ -330,6 +353,7 @@ class StateStore:
                 "port": p_num,
                 "label": clean_label,
                 "enabled": final_enabled,
+                "allow_lan": bool(allow_lan),
                 "profile_id": pid,
                 "last_check": None,
             }
@@ -345,6 +369,7 @@ class StateStore:
         label: str | None = None,
         profile_id: str | None | object = ...,
         enabled: bool | None = None,
+        allow_lan: bool | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             slot = next((s for s in self._state["ports"] if s["id"] == slot_id), None)
@@ -398,6 +423,8 @@ class StateStore:
             slot["port"] = next_port
             slot["profile_id"] = next_pid
             slot["enabled"] = next_enabled
+            if allow_lan is not None:
+                slot["allow_lan"] = bool(allow_lan)
             if label is not None:
                 clean_lbl = label.strip()
                 if clean_lbl:
@@ -821,11 +848,19 @@ class StateStore:
             if "sync_enabled" in patch:
                 s["sync_enabled"] = bool(patch["sync_enabled"])
             if "sync_interval_min" in patch:
-                s["sync_interval_min"] = max(1, min(1440, int(patch["sync_interval_min"])))
+                try:
+                    sync_int = int(patch["sync_interval_min"])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("Интервал синхронизации должен быть целым числом (1..1440)") from exc
+                s["sync_interval_min"] = max(1, min(1440, sync_int))
             if "health_check_enabled" in patch:
                 s["health_check_enabled"] = bool(patch["health_check_enabled"])
             if "health_check_interval_min" in patch:
-                s["health_check_interval_min"] = max(1, min(1440, int(patch["health_check_interval_min"])))
+                try:
+                    hc_int = int(patch["health_check_interval_min"])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("Интервал Health-Check должен быть целым числом (1..1440)") from exc
+                s["health_check_interval_min"] = max(1, min(1440, hc_int))
             if "tg_chat_id" in patch:
                 s["tg_chat_id"] = str(patch["tg_chat_id"] or "").strip()
             if "tg_bot_token" in patch:
@@ -835,9 +870,16 @@ class StateStore:
             if patch.get("clear_tg_token"):
                 s["tg_bot_token"] = ""
             if "base_port" in patch:
-                bp = int(patch["base_port"])
+                try:
+                    bp = int(patch["base_port"])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("Стартовый порт должен быть целым числом (1024..65000)") from exc
                 if 1024 <= bp <= 65000:
                     s["base_port"] = bp
+                else:
+                    raise ValueError("Стартовый порт должен быть в диапазоне 1024..65000")
+            if "allow_lan" in patch:
+                s["allow_lan"] = bool(patch["allow_lan"])
             if "update_repo" in patch:
                 repo_val = str(patch["update_repo"] or "").strip().strip("/")
                 if repo_val:
@@ -895,6 +937,7 @@ class StateStore:
                         "port": slot["port"],
                         "label": slot.get("label") or f"Порт {slot['port']}",
                         "enabled": bool(slot.get("enabled")),
+                        "allow_lan": bool(slot.get("allow_lan", False)),
                         "profile_id": pid if prof else None,
                         "profile_name": prof["name"] if prof else None,
                         "profile_protocol": prof["protocol"] if prof else None,
@@ -957,6 +1000,7 @@ class StateStore:
                     "platform": APP_PLATFORM,
                     "frozen": is_frozen(),
                     "repo": pub_settings.get("update_repo") or DEFAULT_UPDATE_REPO,
+                    "lan_ip": get_local_lan_ip(),
                 },
                 "update_info": update_info,
             }

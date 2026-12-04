@@ -863,6 +863,56 @@ class UpdaterAndVersionTests(unittest.TestCase):
         self.assertEqual(hdrs["User-Agent"], "Happ/3.3.0/windows")
         self.assertEqual(hdrs["x-hwid"], "abcd1234")
 
+    def test_allow_lan_per_port_and_global_and_settings_validation(self) -> None:
+        link = (
+            "vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443"
+            "?security=reality&type=tcp&flow=xtls-rprx-vision"
+            "&sni=dl.google.com&fp=chrome&pbk=TEST_PBK&sid=aabbccdd#🇸🇪%20Sweden"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            self.assertFalse(store.get_settings()["allow_lan"])
+
+            profs = store.add_manual_profiles([parse_proxy_link(link)], auto_assign=False, create_slots=False)
+            pid = profs[0]["id"]
+
+            s_local = store.add_port(20846, label="Local", profile_id=pid, enabled=True, allow_lan=False)
+            s_lan = store.add_port(10879, label="LAN", profile_id=pid, enabled=True, allow_lan=True)
+            self.assertFalse(s_local["allow_lan"])
+            self.assertTrue(s_lan["allow_lan"])
+
+            # Per-port Allow LAN: only 10879 binds 0.0.0.0; 20846 stays 127.0.0.1
+            xcfg = build_xray_config_from_ports(store.get_ports(), store.get_profiles(), allow_lan=False)
+            x_listen = {ib["port"]: ib["listen"] for ib in xcfg["inbounds"]}
+            self.assertEqual(x_listen[20846], "127.0.0.1")
+            self.assertEqual(x_listen[10879], "0.0.0.0")
+
+            sbcfg = build_singbox_config_from_ports(store.get_ports(), store.get_profiles(), allow_lan=False)
+            sb_listen = {ib["listen_port"]: ib["listen"] for ib in sbcfg["inbounds"]}
+            self.assertEqual(sb_listen[20846], "127.0.0.1")
+            self.assertEqual(sb_listen[10879], "0.0.0.0")
+
+            # Global Allow LAN: all enabled ports bind 0.0.0.0
+            pub = store.update_settings({"allow_lan": True})
+            self.assertTrue(pub["allow_lan"])
+            xcfg_all = build_xray_config_from_ports(store.get_ports(), store.get_profiles(), allow_lan=True)
+            self.assertTrue(all(ib["listen"] == "0.0.0.0" for ib in xcfg_all["inbounds"]))
+
+            # Toggle per-port allow_lan off
+            updated = store.update_port(s_lan["id"], allow_lan=False)
+            self.assertFalse(updated["allow_lan"])
+
+            # Snapshot exposes allow_lan on ports & lan_ip key in app_info
+            snap = store.get_public_snapshot({"running": False}, [])
+            self.assertIn("lan_ip", snap["app_info"])
+            self.assertIn("allow_lan", snap["ports"][0])
+
+            # Invalid empty numeric settings raise friendly ValueError
+            with self.assertRaises(ValueError):
+                store.update_settings({"base_port": ""})
+            with self.assertRaises(ValueError):
+                store.update_settings({"sync_interval_min": "abc"})
+
 
 if __name__ == "__main__":
     unittest.main()

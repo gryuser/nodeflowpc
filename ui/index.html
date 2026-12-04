@@ -754,6 +754,18 @@
     .port-chip:hover { background: rgba(0, 245, 255, 0.22); }
     .port-chip.mini { font-size: 11.5px; padding: 2px 7px; }
     .port-chip.off { opacity: .55; border-style: dashed; }
+    .lan-tag {
+      font-size: 9.5px; font-weight: 800; letter-spacing: .04em;
+      padding: 1px 5px; border-radius: 4px;
+      background: rgba(57, 255, 20, 0.14); border: 1px solid rgba(57, 255, 20, 0.45);
+      color: var(--green);
+    }
+    body[data-theme="dark"] .lan-tag {
+      background: rgba(107, 158, 124, 0.16); border-color: rgba(107, 158, 124, 0.42); color: #95bfa2;
+    }
+    body[data-theme="light"] .lan-tag {
+      background: #dcfce7; border-color: #86efac; color: #15803d;
+    }
 
     /* Health status */
     .health { display: flex; align-items: center; gap: 7px; font-size: 12.5px; flex-wrap: wrap; }
@@ -1239,14 +1251,17 @@
                   <div class="port-wrap">
                     <span
                       class="port-chip"
-                      :title="t('port_chip_tip')"
-                      @click="copyText(`127.0.0.1:${s.port}`, t('toast_copied_val', { val: `127.0.0.1:${s.port}` }))"
+                      :title="isSlotLan(s) && appInfo.lan_ip ? t('port_chip_lan_tip', { addr: `${appInfo.lan_ip}:${s.port}` }) : t('port_chip_tip')"
+                      @click="copyText(slotCopyHost(s), t('toast_copied_val', { val: slotCopyHost(s) }))"
                     >
-                      127.0.0.1:{{ s.port }}
+                      {{ slotListenHost(s) }}:{{ s.port }}
                     </span>
                     <button class="icon-btn sm" :title="t('edit_port_tip')" @click="openSlotModal(s)">✎</button>
                   </div>
-                  <div class="slot-label">{{ s.label }}</div>
+                  <div class="slot-label">
+                    <span>{{ s.label }}</span>
+                    <span v-if="isSlotLan(s)" class="lan-tag" style="margin-inline-start: 6px;">LAN</span>
+                  </div>
                 </td>
                 <td>
                   <button
@@ -1630,6 +1645,13 @@
               <label>{{ t('set_base_port') }}</label>
               <input type="number" min="1024" max="65000" v-model.number="settingsForm.base_port" />
             </div>
+            <label class="check-row" style="margin-top: 4px;">
+              <input type="checkbox" v-model="settingsForm.allow_lan" />
+              <span>
+                {{ t('set_allow_lan') }}
+                <span v-if="appInfo.lan_ip" class="src-tag" style="margin-inline-start: 6px;">{{ appInfo.lan_ip }}</span>
+              </span>
+            </label>
           </div>
 
           <div>
@@ -1833,6 +1855,7 @@
       <div v-if="ctxMenu.item.profile_id" class="ctx-item" @click="ctxAction('slot_check')">🌐 {{ t('ctx_check_slot') }}</div>
       <div v-if="ctxMenu.item.profile_id" class="ctx-item" @click="ctxAction('slot_clear')">⭕ {{ t('picker_empty_option') }}</div>
       <div v-if="ctxMenu.item.profile_id" class="ctx-sep"></div>
+      <div v-if="isSlotLan(ctxMenu.item) && appInfo.lan_ip" class="ctx-item" @click="ctxAction('copy_lan')">🌐 {{ t('ctx_copy_addr', { addr: `${appInfo.lan_ip}:${ctxMenu.item.port}` }) }}</div>
       <div class="ctx-item" @click="ctxAction('copy_host')">📋 {{ t('ctx_copy_addr', { addr: `127.0.0.1:${ctxMenu.item.port}` }) }}</div>
       <div class="ctx-item" @click="ctxAction('copy_http')">📋 {{ t('ctx_copy_addr', { addr: `http://127.0.0.1:${ctxMenu.item.port}` }) }}</div>
       <div class="ctx-item" @click="ctxAction('copy_socks')">📋 {{ t('ctx_copy_addr', { addr: `socks5://127.0.0.1:${ctxMenu.item.port}` }) }}</div>
@@ -1872,6 +1895,19 @@
         <div class="field">
           <label>{{ t('modal_slot_name') }}</label>
           <input type="text" v-model="slotModal.label" :placeholder="t('modal_slot_name_placeholder')" @keyup.enter="submitSlotModal" />
+        </div>
+        <div class="field" :style="{ marginBottom: slotModal.id ? '0' : '12px' }">
+          <label class="check-row" style="margin-bottom: 2px; color: var(--text); font-weight: 500;">
+            <input type="checkbox" v-model="slotModal.allow_lan" />
+            <span>{{ t('modal_allow_lan') }}</span>
+          </label>
+          <div class="hint">
+            {{ settings.allow_lan
+                ? t('modal_allow_lan_global_on')
+                : (appInfo.lan_ip
+                    ? t('modal_allow_lan_hint_ip', { ip: appInfo.lan_ip, port: slotModal.port || nextFreePort })
+                    : t('modal_allow_lan_hint')) }}
+          </div>
         </div>
         <div class="field" v-if="!slotModal.id" style="margin-bottom: 0;">
           <label>{{ t('modal_initial_server') }}</label>

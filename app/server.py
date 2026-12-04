@@ -74,7 +74,7 @@ class LocalAPIServer:
                 clean = rel_path.lstrip("/") or "index.html"
                 target = (server_ref.ui_dir / clean).resolve()
                 ui_root = server_ref.ui_dir.resolve()
-                if not str(target).startswith(str(ui_root)) or not target.is_file():
+                if not target.is_relative_to(ui_root) or not target.is_file():
                     self._send_bytes(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"Not Found")
                     return
 
@@ -156,10 +156,15 @@ class LocalAPIServer:
                             label=str(body.get("label") or ""),
                             profile_id=body.get("profile_id"),
                             enabled=bool(body.get("enabled", True)),
+                            allow_lan=bool(body.get("allow_lan", False)),
                         )
                         if ctrl.engine.is_running() and slot.get("enabled"):
                             ctrl.restart_engine_if_running()
-                        snap = ctrl.store.get_public_snapshot(ctrl.engine.status(), ctrl.engine.get_logs())
+                        snap = ctrl.store.get_public_snapshot(
+                            ctrl.engine.status(),
+                            ctrl.engine.get_logs(),
+                            update_info=ctrl.get_update_info(),
+                        )
                         self._send_json(HTTPStatus.OK, {"ok": True, "slot": slot, "data": snap})
                         return
 
@@ -174,10 +179,16 @@ class LocalAPIServer:
                             kwargs["profile_id"] = body["profile_id"]
                         if "enabled" in body:
                             kwargs["enabled"] = bool(body["enabled"])
+                        if "allow_lan" in body:
+                            kwargs["allow_lan"] = bool(body["allow_lan"])
                         updated = ctrl.store.update_port(sid, **kwargs)
                         if ctrl.engine.is_running():
                             ctrl.restart_engine_if_running()
-                        snap = ctrl.store.get_public_snapshot(ctrl.engine.status(), ctrl.engine.get_logs())
+                        snap = ctrl.store.get_public_snapshot(
+                            ctrl.engine.status(),
+                            ctrl.engine.get_logs(),
+                            update_info=ctrl.get_update_info(),
+                        )
                         self._send_json(HTTPStatus.OK, {"ok": True, "slot": updated, "data": snap})
                         return
 
@@ -186,7 +197,11 @@ class LocalAPIServer:
                         removed = ctrl.store.delete_port(sid)
                         if removed and ctrl.engine.is_running():
                             ctrl.restart_engine_if_running()
-                        snap = ctrl.store.get_public_snapshot(ctrl.engine.status(), ctrl.engine.get_logs())
+                        snap = ctrl.store.get_public_snapshot(
+                            ctrl.engine.status(),
+                            ctrl.engine.get_logs(),
+                            update_info=ctrl.get_update_info(),
+                        )
                         self._send_json(HTTPStatus.OK, {"ok": True, "removed": removed, "data": snap})
                         return
 
@@ -195,7 +210,11 @@ class LocalAPIServer:
                         if not isinstance(raw_ids, list):
                             raise ValueError("Ожидался массив ids")
                         ctrl.store.reorder_ports([str(i) for i in raw_ids])
-                        snap = ctrl.store.get_public_snapshot(ctrl.engine.status(), ctrl.engine.get_logs())
+                        snap = ctrl.store.get_public_snapshot(
+                            ctrl.engine.status(),
+                            ctrl.engine.get_logs(),
+                            update_info=ctrl.get_update_info(),
+                        )
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": snap})
                         return
 
@@ -258,6 +277,7 @@ class LocalAPIServer:
                         snap = ctrl.store.get_public_snapshot(
                             ctrl.engine.status(),
                             ctrl.engine.get_logs(),
+                            update_info=ctrl.get_update_info(),
                         )
                         self._send_json(HTTPStatus.OK, {"ok": True, "data": snap})
                         return
@@ -347,6 +367,7 @@ class LocalAPIServer:
                         if ctrl.engine.is_running() and (
                             old_s.get("core_engine") != pub.get("core_engine")
                             or old_s.get("utls_fingerprint") != pub.get("utls_fingerprint")
+                            or bool(old_s.get("allow_lan", False)) != bool(pub.get("allow_lan", False))
                         ):
                             try:
                                 ctrl.restart_engine_if_running()

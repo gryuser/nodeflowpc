@@ -321,14 +321,17 @@ class PortRouterController:
         profiles = self.store.get_profiles()
         settings = self.store.get_settings()
         engine_kind = settings.get("core_engine") or "xray"
+        global_allow_lan = bool(settings.get("allow_lan", False))
         if engine_kind == "xray" and not self.engine._xray_bin.exists():
             engine_kind = "sing-box"
         if engine_kind == "xray":
             fp_pref = settings.get("utls_fingerprint", "ios")
             fp_override = None if fp_pref == "link" else fp_pref
-            cfg = build_xray_config_from_ports(ports, profiles, fp_override=fp_override)
+            cfg = build_xray_config_from_ports(
+                ports, profiles, fp_override=fp_override, allow_lan=global_allow_lan
+            )
         else:
-            cfg = build_singbox_config_from_ports(ports, profiles)
+            cfg = build_singbox_config_from_ports(ports, profiles, allow_lan=global_allow_lan)
         res = self.engine.start(cfg, engine_kind=engine_kind)
         self._notify_change()
         return res
