@@ -906,10 +906,7 @@ class StateStore:
                     raise ValueError("Стартовый порт должен быть в диапазоне 1024..65000")
             if "allow_lan" in patch:
                 s["allow_lan"] = bool(patch["allow_lan"])
-            if "update_repo" in patch:
-                repo_val = str(patch["update_repo"] or "").strip().strip("/")
-                if repo_val:
-                    s["update_repo"] = repo_val
+            s["update_repo"] = DEFAULT_UPDATE_REPO
             if "auto_check_updates" in patch:
                 s["auto_check_updates"] = bool(patch["auto_check_updates"])
                 s["auto_check_updates_migrated"] = True
@@ -1028,7 +1025,7 @@ class StateStore:
                     "version": APP_VERSION,
                     "platform": APP_PLATFORM,
                     "frozen": is_frozen(),
-                    "repo": pub_settings.get("update_repo") or DEFAULT_UPDATE_REPO,
+                    "repo": DEFAULT_UPDATE_REPO,
                     "lan_ip": get_local_lan_ip(),
                 },
                 "update_info": update_info,

@@ -361,8 +361,7 @@ class LocalAPIServer:
                         return
 
                     if path == "/api/update/check":
-                        repo_override = body.get("repo")
-                        info = ctrl.check_updates(repo_override=str(repo_override) if repo_override else None)
+                        info = ctrl.check_updates()
                         self._send_json(HTTPStatus.OK, {"ok": True, "update_info": info})
                         return
 

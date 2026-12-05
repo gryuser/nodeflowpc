@@ -256,10 +256,9 @@ class PortRouterController:
     def get_update_info(self) -> dict[str, Any] | None:
         return dict(self._update_info) if isinstance(self._update_info, dict) else None
 
-    def check_updates(self, repo_override: str | None = None, *, silent: bool = False) -> dict[str, Any]:
+    def check_updates(self, *, silent: bool = False) -> dict[str, Any]:
         with self._update_check_lock:
-            settings = self.store.get_settings()
-            repo = (repo_override or settings.get("update_repo") or DEFAULT_UPDATE_REPO).strip()
+            repo = DEFAULT_UPDATE_REPO
             active_targets = self.get_active_proxy_targets()
             proxy_target = active_targets[0] if active_targets else None
             info = check_github_release(repo=repo, current_version=APP_VERSION, proxy_port=proxy_target)

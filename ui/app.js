@@ -1221,10 +1221,9 @@ createApp({
       }
       busy.updateCheck = true;
       try {
-        const repoVal = (settingsForm.update_repo || appInfo.value.repo || "").trim();
         const res = await apiFetch("/api/update/check", {
           method: "POST",
-          body: repoVal ? { repo: repoVal } : {},
+          body: {},
         });
         updateInfo.value = res.update_info || null;
         if (updateInfo.value) {

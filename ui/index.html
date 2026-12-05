@@ -1733,10 +1733,6 @@
 
             <div class="settings-divider"></div>
             <div style="font-weight: 700; margin-bottom: 10px;">🚀 {{ t('set_upd_title') }}</div>
-            <div class="field">
-              <label>{{ t('set_upd_repo_label') }}</label>
-              <input type="text" v-model="settingsForm.update_repo" placeholder="gryuser/nodeflowpc" />
-            </div>
             <label class="check-row">
               <input type="checkbox" v-model="settingsForm.auto_check_updates" />
               <span>{{ t('set_upd_auto') }}</span>
@@ -2117,7 +2113,7 @@
           <span class="k">{{ t('modal_upd_platform') }}</span>
           <span class="v">{{ appInfo.platform }}</span>
           <span class="k">{{ t('modal_upd_repo') }}</span>
-          <span class="v mono">{{ settingsForm.update_repo || appInfo.repo }}</span>
+          <span class="v mono">{{ appInfo.repo }}</span>
           <template v-if="updateInfo && updateInfo.checked_at">
             <span class="k">{{ t('modal_upd_checked') }}</span>
             <span class="v">{{ updateInfo.checked_at }}</span>
