@@ -506,13 +506,14 @@ def safe_extract_zip(zip_path: Path, dest_dir: Path) -> None:
                     shutil.copyfileobj(src, dst)
 
 
-def install_update_from_zip(
+def stage_update_from_zip(
     download_url: str,
     app_dir: Path,
     runtime_dir: Path,
     proxy_port: ProxyTarget | None = None,
-    on_before_restart: Callable[[], None] | None = None,
+    version: str | None = None,
 ) -> dict[str, Any]:
+    """Download and extract update archive into runtime/update_stage without stopping VPN or closing the app."""
     if not getattr(sys, "frozen", False):
         return {
             "ok": False,
@@ -535,7 +536,6 @@ def install_update_from_zip(
     runtime_dir.mkdir(parents=True, exist_ok=True)
     zip_path = runtime_dir / "update_pkg.zip"
     stage_dir = runtime_dir / "update_stage"
-    log_path = runtime_dir / "update.log"
 
     headers = {
         "User-Agent": f"{APP_NAME}/{APP_VERSION}",
@@ -550,6 +550,44 @@ def install_update_from_zip(
         shutil.rmtree(stage_dir, ignore_errors=True)
     safe_extract_zip(zip_path, stage_dir)
 
+    if sys.platform == "darwin":
+        dst_bundle = app_dir.resolve() if app_dir.suffix.lower() == ".app" else get_app_bundle_path()
+        if not dst_bundle or not dst_bundle.exists():
+            return {"ok": False, "error": "Не найден пакет NodeFlowPC.app для автообновления."}
+        app_matches = list(stage_dir.rglob("NodeFlowPC.app"))
+        if not app_matches:
+            return {"ok": False, "error": "В архиве обновления не найден NodeFlowPC.app"}
+    else:
+        exe_matches = list(stage_dir.rglob("NodeFlowPC.exe"))
+        if not exe_matches:
+            return {"ok": False, "error": "В архиве обновления не найден NodeFlowPC.exe"}
+
+    return {
+        "ok": True,
+        "staged": True,
+        "version": str(version or ""),
+        "message": "Обновление скачано и готово к установке. Перезапустите NodeFlowPC, когда будете готовы.",
+    }
+
+
+def apply_staged_update(
+    app_dir: Path,
+    runtime_dir: Path,
+    on_before_restart: Callable[[], None] | None = None,
+) -> dict[str, Any]:
+    """Launch apply_update script for an already staged update and restart the application."""
+    if not getattr(sys, "frozen", False):
+        return {
+            "ok": False,
+            "error": "Автообновление работает в собранном приложении. В dev-режиме обновитесь через git pull.",
+        }
+
+    zip_path = runtime_dir / "update_pkg.zip"
+    stage_dir = runtime_dir / "update_stage"
+    log_path = runtime_dir / "update.log"
+    if not stage_dir.exists():
+        return {"ok": False, "error": "Обновление ещё не скачано. Сначала скачайте архив."}
+
     pid = os.getpid()
 
     if sys.platform == "darwin":
@@ -558,7 +596,7 @@ def install_update_from_zip(
             return {"ok": False, "error": "Не найден пакет NodeFlowPC.app для автообновления."}
         app_matches = list(stage_dir.rglob("NodeFlowPC.app"))
         if not app_matches:
-            return {"ok": False, "error": "В архиве обновления не найден NodeFlowPC.app"}
+            return {"ok": False, "error": "В папке обновления не найден NodeFlowPC.app"}
         sh_path = runtime_dir / "apply_update.sh"
         write_macos_apply_update_script(
             sh_path,
@@ -574,10 +612,9 @@ def install_update_from_zip(
         launch_macos_apply_update_script(sh_path)
     else:
         ps1_path = runtime_dir / "apply_update.ps1"
-        # Locate folder containing NodeFlowPC.exe inside stage_dir
         exe_matches = list(stage_dir.rglob("NodeFlowPC.exe"))
         if not exe_matches:
-            return {"ok": False, "error": "В архиве обновления не найден NodeFlowPC.exe"}
+            return {"ok": False, "error": "В папке обновления не найден NodeFlowPC.exe"}
         src_dir = exe_matches[0].parent.resolve()
         target_dir = app_dir.resolve()
 
@@ -599,5 +636,28 @@ def install_update_from_zip(
 
     return {
         "ok": True,
-        "message": "Обновление скачано! NodeFlowPC перезапускается для установки...",
+        "restarting": True,
+        "message": "NodeFlowPC перезапускается для установки обновления...",
     }
+
+
+def install_update_from_zip(
+    download_url: str,
+    app_dir: Path,
+    runtime_dir: Path,
+    proxy_port: ProxyTarget | None = None,
+    on_before_restart: Callable[[], None] | None = None,
+) -> dict[str, Any]:
+    staged = stage_update_from_zip(
+        download_url=download_url,
+        app_dir=app_dir,
+        runtime_dir=runtime_dir,
+        proxy_port=proxy_port,
+    )
+    if not staged.get("ok"):
+        return staged
+    return apply_staged_update(
+        app_dir=app_dir,
+        runtime_dir=runtime_dir,
+        on_before_restart=on_before_restart,
+    )

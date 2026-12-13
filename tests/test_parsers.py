@@ -1159,6 +1159,43 @@ class UpdaterAndVersionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 store.rename_subscription(sub["id"], "   ")
 
+    def test_two_stage_update_download_does_not_restart_until_apply(self) -> None:
+        from unittest.mock import patch
+        from app import updater
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            app_dir = root / "app"
+            runtime_dir = root / "runtime"
+            app_dir.mkdir()
+            runtime_dir.mkdir()
+
+            buf_zip = root / "sample.zip"
+            with zipfile.ZipFile(buf_zip, "w") as zf:
+                zf.writestr("NodeFlowPC/NodeFlowPC.exe", b"MZ_NEW_BIN")
+            zip_bytes = buf_zip.read_bytes()
+
+            with patch.object(updater.sys, "frozen", True, create=True), patch.object(
+                updater.sys, "platform", "win32"
+            ), patch.object(
+                updater, "_open_url_with_fallback", return_value=(200, zip_bytes)
+            ), patch.object(updater, "launch_apply_update_script") as mock_launch:
+                res_stage = updater.stage_update_from_zip(
+                    "https://github.com/gryuser/nodeflowpc/releases/download/v1.1.9/NodeFlowPC-v1.1.9-win64.zip",
+                    app_dir=app_dir,
+                    runtime_dir=runtime_dir,
+                    version="1.1.9",
+                )
+                self.assertTrue(res_stage["ok"])
+                self.assertTrue(res_stage["staged"])
+                mock_launch.assert_not_called()
+                self.assertTrue((runtime_dir / "update_stage" / "NodeFlowPC" / "NodeFlowPC.exe").exists())
+
+                res_apply = updater.apply_staged_update(app_dir=app_dir, runtime_dir=runtime_dir)
+                self.assertTrue(res_apply["ok"])
+                self.assertTrue(res_apply["restarting"])
+                mock_launch.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

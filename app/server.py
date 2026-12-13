@@ -372,6 +372,19 @@ class LocalAPIServer:
                         self._send_json(HTTPStatus.OK, {"ok": True, "update_info": info})
                         return
 
+                    if path == "/api/update/download":
+                        dl_url = body.get("download_url")
+                        res = ctrl.download_update(download_url=str(dl_url) if dl_url else None)
+                        status_code = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST
+                        self._send_json(status_code, res)
+                        return
+
+                    if path == "/api/update/apply":
+                        res = ctrl.apply_update(on_before_restart=server_ref.on_shutdown)
+                        status_code = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST
+                        self._send_json(status_code, res)
+                        return
+
                     if path == "/api/update/install":
                         dl_url = body.get("download_url")
                         res = ctrl.install_update(

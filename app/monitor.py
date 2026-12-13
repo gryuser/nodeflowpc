@@ -24,7 +24,7 @@ from .parsers import (
 from .paths import get_app_home_dir, get_runtime_dir
 from .singbox import SingBoxManager
 from .state import StateStore
-from .updater import check_github_release, install_update_from_zip
+from .updater import apply_staged_update, check_github_release, install_update_from_zip, stage_update_from_zip
 from .version import APP_NAME, APP_VERSION, DEFAULT_UPDATE_REPO
 
 
@@ -247,6 +247,7 @@ class PortRouterController:
         self._fail_counts: dict[str, int] = {}
         self._alerted_down: dict[str, bool] = {}
         self._update_info: dict[str, Any] | None = None
+        self._staged_update_version: str | None = None
         self._last_sync_ts: float = time.monotonic()
         self._last_health_ts: float = time.monotonic()
         self._last_update_check_ts: float = time.monotonic() - (
@@ -271,8 +272,46 @@ class PortRouterController:
                     return dict(self._update_info)
             else:
                 self._last_update_check_ts = now
+            if (
+                self._staged_update_version
+                and info.get("status") == "update_available"
+                and str(info.get("latest_version") or "") == self._staged_update_version
+            ):
+                info["staged"] = True
             self._update_info = info
             return info
+
+    def download_update(self, download_url: str | None = None) -> dict[str, Any]:
+        url = (download_url or "").strip()
+        ver = ""
+        if isinstance(self._update_info, dict):
+            if not url:
+                url = str(self._update_info.get("download_url") or "").strip()
+            ver = str(self._update_info.get("latest_version") or "")
+        if not url:
+            return {"ok": False, "error": "Сначала проверьте обновления, чтобы получить ссылку на архив релиза"}
+        active_targets = self.get_active_proxy_targets()
+        proxy_target = active_targets[0] if active_targets else None
+        res = stage_update_from_zip(
+            download_url=url,
+            app_dir=get_app_home_dir(),
+            runtime_dir=get_runtime_dir(),
+            proxy_port=proxy_target,
+            version=ver,
+        )
+        if res.get("ok"):
+            self._staged_update_version = ver or "staged"
+            if isinstance(self._update_info, dict):
+                self._update_info["staged"] = True
+            res["update_info"] = self.get_update_info()
+        return res
+
+    def apply_update(self, on_before_restart: Callable[[], None] | None = None) -> dict[str, Any]:
+        return apply_staged_update(
+            app_dir=get_app_home_dir(),
+            runtime_dir=get_runtime_dir(),
+            on_before_restart=on_before_restart,
+        )
 
     def install_update(
         self,

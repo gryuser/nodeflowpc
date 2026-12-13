@@ -1150,7 +1150,7 @@
           class="top-update-pill"
           :title="t('sb_update_avail_tip')"
           @click="openUpdateModal()"
-        >{{ t('top_update_available') }}</button>
+        >{{ updateInfo.staged ? t('top_update_ready', { ver: updateInfo.latest_version }) : t('top_update_available') }}</button>
         <select
           class="top-lang-select"
           :value="language"
@@ -2155,22 +2155,51 @@
           <div class="hint" style="margin-bottom: 10px;">
             {{ t('modal_upd_preserve') }}
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button
-              class="success"
-              :disabled="busy.updateInstall || !updateInfo.download_url"
-              @click="installUpdate()"
-            >
-              ⬇️ {{ busy.updateInstall ? t('btn_installing') : t('btn_download_install') }}
-            </button>
-            <a
-              v-if="updateInfo.html_url"
-              class="btn-link"
-              :href="updateInfo.html_url"
-              target="_blank"
-              rel="noopener noreferrer"
-            >🔗 {{ t('btn_open_github') }}</a>
-          </div>
+
+          <template v-if="updateInfo.staged">
+            <div class="update-box ok" style="margin-bottom: 10px;">
+              <div style="font-weight: 700; margin-bottom: 4px;">
+                ✅ {{ t('modal_upd_staged_ready', { ver: updateInfo.latest_version }) }}
+              </div>
+              <div class="hint" style="color: var(--text);">
+                ⚠️ {{ t('modal_upd_restart_warn') }}
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button
+                class="success"
+                :disabled="busy.updateApply"
+                @click="applyUpdate()"
+              >
+                🔄 {{ busy.updateApply ? t('btn_restarting_update') : t('btn_restart_and_update') }}
+              </button>
+              <button type="button" :disabled="busy.updateApply" @click="updateModal.open = false">
+                {{ t('btn_later') }}
+              </button>
+            </div>
+          </template>
+
+          <template v-else>
+            <div class="hint" style="margin-bottom: 10px;">
+              ℹ️ {{ t('modal_upd_bg_note') }}
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button
+                class="success"
+                :disabled="busy.updateInstall || !updateInfo.download_url"
+                @click="downloadUpdate()"
+              >
+                ⬇️ {{ busy.updateInstall ? t('btn_downloading_bg') : t('btn_download_update') }}
+              </button>
+              <a
+                v-if="updateInfo.html_url"
+                class="btn-link"
+                :href="updateInfo.html_url"
+                target="_blank"
+                rel="noopener noreferrer"
+              >🔗 {{ t('btn_open_github') }}</a>
+            </div>
+          </template>
         </div>
 
         <div v-else-if="updateInfo.status === 'up_to_date'" class="update-box ok">

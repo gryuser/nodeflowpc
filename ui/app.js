@@ -206,6 +206,7 @@ createApp({
       tgTest: false,
       updateCheck: false,
       updateInstall: false,
+      updateApply: false,
     });
     const checkingSlotIds = reactive({});
     const pingingProfileIds = reactive({});
@@ -1264,20 +1265,43 @@ createApp({
       }
     }
 
-    async function installUpdate() {
+    async function downloadUpdate() {
       if (!updateInfo.value || !updateInfo.value.download_url) return;
       busy.updateInstall = true;
       try {
-        const res = await apiFetch("/api/update/install", {
+        const res = await apiFetch("/api/update/download", {
           method: "POST",
           body: { download_url: updateInfo.value.download_url },
         });
-        notify(res.message || t("toast_upd_downloading"), "ok");
+        if (res.update_info) {
+          updateInfo.value = res.update_info;
+        } else if (updateInfo.value) {
+          updateInfo.value = { ...updateInfo.value, staged: true };
+        }
+        notify(t("toast_upd_ready_restart", { ver: updateInfo.value?.latest_version || "" }), "ok");
       } catch (err) {
         notify(err.message, "err");
       } finally {
         busy.updateInstall = false;
       }
+    }
+
+    async function applyUpdate() {
+      busy.updateApply = true;
+      try {
+        const res = await apiFetch("/api/update/apply", {
+          method: "POST",
+          body: {},
+        });
+        notify(res.message || t("btn_restarting_update"), "ok");
+      } catch (err) {
+        notify(err.message, "err");
+        busy.updateApply = false;
+      }
+    }
+
+    async function installUpdate() {
+      return downloadUpdate();
     }
 
     // ------------------------------------------------------------------
@@ -1649,7 +1673,7 @@ createApp({
       openAddModal, submitAddLinks, submitInlineLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
       openRenameProfileModal, openRenameSubModal, submitRenameProfile, deleteProfile, pingProfiles,
       addSubscription, syncSubs, deleteSub, saveSettings, testTelegram,
-      openUpdateModal, checkUpdates, installUpdate, formatBytes,
+      openUpdateModal, checkUpdates, downloadUpdate, applyUpdate, installUpdate, formatBytes,
       clearLogs, copyVisibleLogs, startDockResize,
       openSlotCtxMenu, openProfileCtxMenu, closeAllPopovers, ctxAction, copyText,
       stripEmoji, countryCode, flagSvg, displayName, slotCountryCode, slotFlagSvg, slotServerPing,
