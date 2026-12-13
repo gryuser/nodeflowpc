@@ -229,7 +229,7 @@ createApp({
       show_lan_pass: false,
     });
     const assignModal = reactive({ open: false, profile: null });
-    const renameModal = reactive({ open: false, id: "", name: "" });
+    const renameModal = reactive({ open: false, kind: "profile", id: "", name: "" });
     const updateModal = reactive({ open: false });
     const qrModal = reactive({ open: false, title: "", link: "", svg: "" });
     let modalBackdropDown = false;
@@ -462,7 +462,7 @@ createApp({
       const q = (srvPicker.query || "").trim().toLowerCase();
       if (!q) return profiles.value;
       return profiles.value.filter((p) => {
-        const txt = `${p.name} ${p.match_key || ""} ${p.protocol || ""} ${p.server || ""}`.toLowerCase();
+        const txt = `${p.name} ${p.match_key || ""} ${p.protocol || ""} ${p.server || ""} ${p.source_name || ""}`.toLowerCase();
         return txt.includes(q);
       });
     });
@@ -1025,13 +1025,32 @@ createApp({
 
     function openRenameProfileModal(prof) {
       closeAllPopovers();
+      renameModal.kind = "profile";
       renameModal.id = prof.id;
       renameModal.name = prof.name;
       renameModal.open = true;
     }
 
+    function openRenameSubModal(sub) {
+      closeAllPopovers();
+      renameModal.kind = "subscription";
+      renameModal.id = sub.id;
+      renameModal.name = sub.name;
+      renameModal.open = true;
+    }
+
     async function submitRenameProfile() {
       try {
+        if (renameModal.kind === "subscription") {
+          await apiFetch("/api/subscription/rename", {
+            method: "POST",
+            body: { id: renameModal.id, name: renameModal.name },
+          });
+          renameModal.open = false;
+          await loadState();
+          notify(t("toast_sub_renamed"));
+          return;
+        }
         await apiFetch("/api/profile/update", {
           method: "POST",
           body: { id: renameModal.id, name: renameModal.name },
@@ -1114,7 +1133,7 @@ createApp({
       try {
         await apiFetch("/api/subscription/add", {
           method: "POST",
-          body: { name: newSub.name || "Subscription", url: rawUrl },
+          body: { name: (newSub.name || "").trim(), url: rawUrl },
         });
         newSub.name = "";
         newSub.url = "";
@@ -1628,7 +1647,7 @@ createApp({
       generateLanPassword, onLanAuthToggle, firewallOpening, openPortInFirewall, isSlotLan, isSlotLanAuth, slotListenHost, slotCopyHost, slotLanShareLink, copyLanShareLink, openLanQrModal, copyQrLink,
       openServerPicker, selectServerForSlot, clearServerForSlot, checkSlots, checkPingSmart, openAddLinkSection,
       openAddModal, submitAddLinks, submitInlineLinks, openAssignModal, assignProfileToExistingSlot, createNewSlotForProfile,
-      openRenameProfileModal, submitRenameProfile, deleteProfile, pingProfiles,
+      openRenameProfileModal, openRenameSubModal, submitRenameProfile, deleteProfile, pingProfiles,
       addSubscription, syncSubs, deleteSub, saveSettings, testTelegram,
       openUpdateModal, checkUpdates, installUpdate, formatBytes,
       clearLogs, copyVisibleLogs, startDockResize,

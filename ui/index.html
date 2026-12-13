@@ -665,6 +665,10 @@
     .srv-picker-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
     .srv-picker-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .srv-picker-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .picker-src-tag {
+      max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      flex-shrink: 0; font-size: 10px; padding: 1px 6px;
+    }
     .srv-caret { color: var(--accent); font-size: 10px; }
 
     /* Floating Dropdown Popover */
@@ -1331,6 +1335,11 @@
                     </span>
                     <span class="srv-picker-right">
                       <span
+                        v-if="s.profile_id && s.profile_source_type === 'subscription' && s.profile_source_name"
+                        class="src-tag picker-src-tag"
+                        :title="s.profile_source_name"
+                      >{{ s.profile_source_name }}</span>
+                      <span
                         v-if="s.profile_id && slotServerPing(s) !== null"
                         class="ping-pill"
                         :class="pingClass(slotServerPing(s))"
@@ -1573,7 +1582,10 @@
             <tbody>
               <tr v-for="s in subscriptions" :key="s.id">
                 <td>
-                  <div style="font-weight: 600;">{{ s.name }}</div>
+                  <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                    <span>{{ s.name }}</span>
+                    <button type="button" class="icon-btn sm" :title="t('act_rename_sub_tip')" @click="openRenameSubModal(s)">✎</button>
+                  </div>
                   <div class="hint">
                     {{ t('sub_profiles_count') }} <b>{{ s.last_count }}</b>
                     <span v-if="s.ports_map_applied" class="src-tag" style="margin-inline-start: 6px;">ports-map.json</span>
@@ -1872,6 +1884,11 @@
           <span class="flag-mini" v-html="flagSvg(prof)"></span>
           <span class="srv-dd-title">{{ displayName(prof) }}</span>
           <span class="proto-tag">{{ prof.protocol }}</span>
+          <span
+            v-if="prof.source_type === 'subscription' && prof.source_name"
+            class="src-tag picker-src-tag"
+            :title="prof.source_name"
+          >{{ prof.source_name }}</span>
         </span>
         <span class="srv-dd-right">
           <span
@@ -2061,7 +2078,7 @@
   <div v-if="renameModal.open" class="modal-backdrop" @mousedown="onModalBackdropDown" @mouseup="onModalBackdropUp($event, renameModal)">
     <div class="modal" style="max-width: 400px;">
       <div class="modal-head">
-        <span>✎ {{ t('modal_rename_title') }}</span>
+        <span>✎ {{ renameModal.kind === 'subscription' ? t('modal_rename_sub_title') : t('modal_rename_title') }}</span>
         <button class="icon-btn" @click="renameModal.open = false">✕</button>
       </div>
       <div class="modal-body">

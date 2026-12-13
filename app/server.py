@@ -306,11 +306,18 @@ class LocalAPIServer:
 
                     if path == "/api/subscription/add":
                         sub = ctrl.store.add_subscription(
-                            str(body.get("name") or "Подписка"),
+                            str(body.get("name") or ""),
                             str(body.get("url") or ""),
                         )
                         sync_res = ctrl.sync_subscriptions(sub_id=sub["id"])
                         self._send_json(HTTPStatus.OK, {"ok": True, "subscription": sub, "sync": sync_res})
+                        return
+
+                    if path == "/api/subscription/rename":
+                        sub_id = str(body.get("id") or "")
+                        new_name = str(body.get("name") or "")
+                        sub = ctrl.store.rename_subscription(sub_id, new_name)
+                        self._send_json(HTTPStatus.OK, {"ok": True, "subscription": sub})
                         return
 
                     if path == "/api/subscription/delete":

@@ -10,6 +10,7 @@ import secrets
 import socket
 import sys
 import threading
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -632,11 +633,21 @@ class StateStore:
     # SUBSCRIPTIONS & MERGE
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _default_sub_name_from_url(url: str) -> str:
+        try:
+            host = (urllib.parse.urlparse(url).hostname or "").strip().lower()
+            if host.startswith("www."):
+                host = host[4:]
+            return host
+        except Exception:
+            return ""
+
     def add_subscription(self, name: str, url: str) -> dict[str, Any]:
         clean_url = url.strip()
         if not clean_url.startswith(("http://", "https://")):
             raise ValueError("URL подписки должен начинаться с http:// или https://")
-        clean_name = name.strip() or "Подписка"
+        clean_name = name.strip() or self._default_sub_name_from_url(clean_url) or "Подписка"
         with self._lock:
             existing = next((s for s in self._state["subscriptions"] if s["url"] == clean_url), None)
             if existing:
@@ -651,6 +662,18 @@ class StateStore:
                 "ports_map_applied": False,
             }
             self._state["subscriptions"].append(sub)
+            self.save()
+            return copy.deepcopy(sub)
+
+    def rename_subscription(self, sub_id: str, name: str) -> dict[str, Any]:
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise ValueError("Название подписки не может быть пустым")
+        with self._lock:
+            sub = next((s for s in self._state["subscriptions"] if s["id"] == sub_id), None)
+            if not sub:
+                raise KeyError("Подписка не найдена")
+            sub["name"] = clean_name
             self.save()
             return copy.deepcopy(sub)
 
@@ -970,6 +993,8 @@ class StateStore:
                         "profile_server": prof["server"] if prof else None,
                         "profile_server_port": prof["server_port"] if prof else None,
                         "profile_match_key": prof.get("match_key", "") if prof else "",
+                        "profile_source_type": prof.get("source_type", "manual") if prof else None,
+                        "profile_source_name": subs_map.get(prof.get("source_id"), "Вручную") if prof else None,
                         "profile_ping_ms": prof_chk.get("ping_ms") if isinstance(prof_chk, dict) else None,
                         "last_check": slot.get("last_check"),
                     }

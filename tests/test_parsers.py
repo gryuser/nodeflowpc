@@ -1131,6 +1131,34 @@ class UpdaterAndVersionTests(unittest.TestCase):
             )
             self.assertIsNone(ctrl.get_slot_proxy_auth(slot_lan_open, global_allow_lan=False))
 
+    def test_subscription_default_hostname_rename_and_slot_source_name(self) -> None:
+        p1 = parse_proxy_link("socks5://192.168.1.50:10879#Sweden%20Node")
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            sub = store.add_subscription("", "https://www.my-vpn.example.com/sub/abc")
+            self.assertEqual(sub["name"], "my-vpn.example.com")
+
+            store.merge_subscription_profiles(sub["id"], [p1])
+            profs = store.get_profiles()
+            self.assertEqual(len(profs), 1)
+            slot = store.add_port(20846, label="Main", profile_id=profs[0]["id"], enabled=True)
+
+            snap1 = store.get_public_snapshot({"running": False}, [])
+            self.assertEqual(snap1["profiles"][0]["source_name"], "my-vpn.example.com")
+            self.assertEqual(snap1["ports"][0]["profile_source_type"], "subscription")
+            self.assertEqual(snap1["ports"][0]["profile_source_name"], "my-vpn.example.com")
+
+            renamed = store.rename_subscription(sub["id"], "My GCP")
+            self.assertEqual(renamed["name"], "My GCP")
+
+            snap2 = store.get_public_snapshot({"running": False}, [])
+            self.assertEqual(snap2["profiles"][0]["source_name"], "My GCP")
+            self.assertEqual(snap2["ports"][0]["profile_source_name"], "My GCP")
+            self.assertEqual(snap2["ports"][0]["id"], slot["id"])
+
+            with self.assertRaises(ValueError):
+                store.rename_subscription(sub["id"], "   ")
+
 
 if __name__ == "__main__":
     unittest.main()
