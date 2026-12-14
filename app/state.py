@@ -647,6 +647,7 @@ class StateStore:
         clean_url = url.strip()
         if not clean_url.startswith(("http://", "https://")):
             raise ValueError("URL подписки должен начинаться с http:// или https://")
+        has_custom = bool(name.strip())
         clean_name = name.strip() or self._default_sub_name_from_url(clean_url) or "Подписка"
         with self._lock:
             existing = next((s for s in self._state["subscriptions"] if s["url"] == clean_url), None)
@@ -655,6 +656,7 @@ class StateStore:
             sub = {
                 "id": "sub_" + secrets.token_hex(5),
                 "name": clean_name,
+                "custom_name": has_custom,
                 "url": clean_url,
                 "last_sync": None,
                 "last_count": 0,
@@ -674,6 +676,7 @@ class StateStore:
             if not sub:
                 raise KeyError("Подписка не найдена")
             sub["name"] = clean_name
+            sub["custom_name"] = True
             self.save()
             return copy.deepcopy(sub)
 
@@ -705,6 +708,7 @@ class StateStore:
         last_count: int | None = None,
         last_error: str | None = None,
         ports_map_applied: bool | None = None,
+        auto_name: str | None = None,
     ) -> None:
         with self._lock:
             sub = next((s for s in self._state["subscriptions"] if s["id"] == sub_id), None)
@@ -716,6 +720,12 @@ class StateStore:
             sub["last_error"] = last_error
             if ports_map_applied is not None:
                 sub["ports_map_applied"] = ports_map_applied
+            clean_auto = (auto_name or "").strip()
+            if clean_auto:
+                cur = str(sub.get("name") or "").strip().lower()
+                host_default = self._default_sub_name_from_url(str(sub.get("url") or "")).lower()
+                if not sub.get("custom_name") or cur in ("", "subscription", "подписка", host_default):
+                    sub["name"] = clean_auto
             self.save()
 
     def merge_subscription_profiles(

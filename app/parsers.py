@@ -1000,14 +1000,86 @@ def build_subscription_headers(
     return headers
 
 
-def fetch_url_text(
+def _decode_profile_title_value(raw: str) -> str:
+    val = (raw or "").strip().strip('"').strip("'")
+    if not val:
+        return ""
+    if val.lower().startswith("base64:"):
+        b64_part = val[7:].strip()
+        try:
+            pad = "=" * (-len(b64_part) % 4)
+            decoded = base64.b64decode(b64_part + pad).decode("utf-8", errors="replace").strip()
+            if decoded:
+                val = decoded
+        except Exception:
+            pass
+    elif "%" in val:
+        try:
+            val = urllib.parse.unquote(val).strip()
+        except Exception:
+            pass
+    val = re.sub(r"[\r\n\t]+", " ", val)
+    val = re.sub(r"\s{2,}", " ", val).strip()
+    return val[:80]
+
+
+def extract_subscription_title(
+    url: str,
+    headers: dict[str, str] | None = None,
+    raw_text: str = "",
+) -> str | None:
+    """
+    Extract human-readable subscription title just like Happ / Hiddify / Marzban:
+    1. HTTP header `profile-title` (plain, URL-encoded, or `base64:...`)
+    2. Comment header `#profile-title: ...` in the first lines of body
+    3. HTTP header `content-disposition` (`filename*=UTF-8''...` / `filename="..."`)
+    4. URL `#fragment`
+    """
+    hdrs = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
+
+    if hdrs.get("profile-title"):
+        title = _decode_profile_title_value(hdrs["profile-title"])
+        if title:
+            return title
+
+    for line in (raw_text or "").splitlines()[:15]:
+        m = re.match(r"^\s*#\s*profile-title\s*:\s*(.+)$", line, re.IGNORECASE)
+        if m:
+            title = _decode_profile_title_value(m.group(1))
+            if title:
+                return title
+
+    cd = hdrs.get("content-disposition", "")
+    if cd:
+        m_utf8 = re.search(r"filename\*\s*=\s*UTF-8''([^;\r\n]+)", cd, re.IGNORECASE)
+        m_plain = re.search(r'filename\s*=\s*"?([^";\r\n]+)"?', cd, re.IGNORECASE)
+        fname = m_utf8.group(1) if m_utf8 else (m_plain.group(1) if m_plain else "")
+        if fname:
+            fname = _decode_profile_title_value(fname)
+            fname = re.sub(r"\.(txt|yaml|yml|json|conf)$", "", fname, flags=re.IGNORECASE).strip()
+            if fname and fname.lower() not in ("subscription", "sub", "config"):
+                return fname
+
+    try:
+        frag = urllib.parse.unquote((urllib.parse.urlparse(url).fragment or "")).strip()
+        if frag:
+            title = _decode_profile_title_value(frag)
+            if title:
+                return title
+    except Exception:
+        pass
+
+    return None
+
+
+def fetch_url_with_headers(
     url: str,
     timeout: int = 12,
     proxy_ports: list[ProxyTarget] | None = None,
     *,
     hwid: str | None = None,
     user_agent: str | None = None,
-) -> str:
+) -> tuple[str, dict[str, str]]:
     """Fetch URL directly, falling back to active local mixed proxy ports if direct access fails."""
     headers = build_subscription_headers(hwid=hwid, user_agent=user_agent)
 
@@ -1021,12 +1093,36 @@ def fetch_url_text(
             req = urllib.request.Request(url, headers=headers)
             opener = build_http_opener(p_port)
             with opener.open(req, timeout=timeout) as resp:
-                return resp.read().decode("utf-8", errors="replace")
+                resp_headers = {str(k).lower(): str(v) for k, v in resp.headers.items()} if getattr(resp, "headers", None) else {}
+                text = resp.read().decode("utf-8", errors="replace")
+                return text, resp_headers
         except Exception as exc:
             last_err = exc
             continue
 
     raise RuntimeError(f"Не удалось загрузить URL: {last_err}")
+
+
+def fetch_url_text(
+    url: str,
+    timeout: int = 12,
+    proxy_ports: list[ProxyTarget] | None = None,
+    *,
+    hwid: str | None = None,
+    user_agent: str | None = None,
+    headers_out: dict[str, str] | None = None,
+) -> str:
+    """Fetch URL directly, falling back to active local mixed proxy ports if direct access fails."""
+    text, resp_headers = fetch_url_with_headers(
+        url,
+        timeout=timeout,
+        proxy_ports=proxy_ports,
+        hwid=hwid,
+        user_agent=user_agent,
+    )
+    if headers_out is not None:
+        headers_out.update(resp_headers)
+    return text
 
 
 def fetch_and_parse_subscription(
@@ -1036,6 +1132,7 @@ def fetch_and_parse_subscription(
     *,
     hwid: str | None = None,
     user_agents: list[str] | None = None,
+    meta_out: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """
     Fetch and parse a subscription URL with automatic User-Agent fallback (HiddifyNext -> Happ -> v2rayN)
@@ -1049,18 +1146,34 @@ def fetch_and_parse_subscription(
     any_fetched = False
 
     for ua in candidates:
+        resp_headers: dict[str, str] = {}
         try:
-            raw_text = fetch_url_text(
-                url,
-                timeout=timeout,
-                proxy_ports=proxy_ports,
-                hwid=hwid,
-                user_agent=ua,
-            )
+            try:
+                raw_text = fetch_url_text(
+                    url,
+                    timeout=timeout,
+                    proxy_ports=proxy_ports,
+                    hwid=hwid,
+                    user_agent=ua,
+                    headers_out=resp_headers if meta_out is not None else None,
+                )
+            except TypeError:
+                raw_text = fetch_url_text(
+                    url,
+                    timeout=timeout,
+                    proxy_ports=proxy_ports,
+                    hwid=hwid,
+                    user_agent=ua,
+                )
             any_fetched = True
         except Exception as exc:
             last_fetch_exc = exc
             continue
+
+        if meta_out is not None and not meta_out.get("title"):
+            detected_title = extract_subscription_title(url, resp_headers, raw_text)
+            if detected_title:
+                meta_out["title"] = detected_title
 
         parsed, parse_errs = parse_subscription_content(raw_text)
         if parsed and not is_placeholder_profiles(parsed):

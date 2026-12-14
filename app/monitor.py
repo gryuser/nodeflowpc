@@ -482,11 +482,13 @@ class PortRouterController:
             results = []
             for sub in subs:
                 try:
+                    sub_meta: dict[str, Any] = {}
                     parsed, parse_errs = fetch_and_parse_subscription(
                         sub["url"],
                         timeout=12,
                         proxy_ports=proxy_ports,
                         hwid=device_hwid,
+                        meta_out=sub_meta,
                     )
                     if not parsed:
                         err_msg = parse_errs[0] if parse_errs else "В подписке не найдено поддерживаемых ссылок"
@@ -517,6 +519,7 @@ class PortRouterController:
                         last_count=count,
                         last_error=None,
                         ports_map_applied=bool(ports_map),
+                        auto_name=sub_meta.get("title"),
                     )
                     results.append(
                         {

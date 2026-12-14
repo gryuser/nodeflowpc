@@ -1196,6 +1196,44 @@ class UpdaterAndVersionTests(unittest.TestCase):
                 self.assertTrue(res_apply["restarting"])
                 mock_launch.assert_called_once()
 
+    def test_extract_subscription_title_and_auto_name_update(self) -> None:
+        from app.parsers import extract_subscription_title
+
+        b64_title = base64.b64encode("LiteVPN | Подписка".encode("utf-8")).decode("ascii")
+        self.assertEqual(
+            extract_subscription_title("https://sub.example.com/abc", {"Profile-Title": f"base64:{b64_title}"}, ""),
+            "LiteVPN | Подписка",
+        )
+        self.assertEqual(
+            extract_subscription_title("https://sub.example.com/abc", {}, f"#profile-title: base64:{b64_title}\nvless://..."),
+            "LiteVPN | Подписка",
+        )
+        self.assertEqual(
+            extract_subscription_title(
+                "https://sub.example.com/abc",
+                {"Content-Disposition": "attachment; filename*=UTF-8''My%20VPN.txt"},
+                "",
+            ),
+            "My VPN",
+        )
+        self.assertEqual(
+            extract_subscription_title("https://sub.example.com/abc#My%20Sub", {}, ""),
+            "My Sub",
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            # Auto-named subscription gets updated by server profile-title
+            sub = store.add_subscription("", "https://sub.example.com/abc")
+            self.assertEqual(sub["name"], "sub.example.com")
+            store.update_subscription_meta(sub["id"], last_count=5, auto_name="LiteVPN | Подписка")
+            self.assertEqual(store.get_subscriptions()[0]["name"], "LiteVPN | Подписка")
+
+            # Custom user rename is preserved on subsequent syncs
+            store.rename_subscription(sub["id"], "Мой GCP")
+            store.update_subscription_meta(sub["id"], last_count=5, auto_name="Other Title")
+            self.assertEqual(store.get_subscriptions()[0]["name"], "Мой GCP")
+
 
 if __name__ == "__main__":
     unittest.main()
