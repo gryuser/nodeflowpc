@@ -994,6 +994,7 @@ class StateStore:
                         "profile_server_port": prof["server_port"] if prof else None,
                         "profile_match_key": prof.get("match_key", "") if prof else "",
                         "profile_source_type": prof.get("source_type", "manual") if prof else None,
+                        "profile_source_id": prof.get("source_id") if prof else None,
                         "profile_source_name": subs_map.get(prof.get("source_id"), "Вручную") if prof else None,
                         "profile_ping_ms": prof_chk.get("ping_ms") if isinstance(prof_chk, dict) else None,
                         "last_check": slot.get("last_check"),

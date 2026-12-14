@@ -1465,6 +1465,41 @@ createApp({
       return null;
     }
 
+    function subPaletteClass(sourceId, sourceType) {
+      if (sourceType === "manual" || !sourceId) return "sub-c-manual";
+      const idx = subscriptions.value.findIndex((s) => s.id === sourceId);
+      if (idx >= 0) return `sub-c-${idx % 6}`;
+      let h = 0;
+      const str = String(sourceId);
+      for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+      return `sub-c-${h % 6}`;
+    }
+
+    function _rawSubCode(name) {
+      const clean = stripEmoji(name || "").trim();
+      if (!clean) return "SB";
+      const words = clean.split(/[\s._\-/|:]+/).filter(Boolean);
+      const shortWord = words.find((w) => /^[A-Za-zА-Яа-яЁё0-9]{2,3}$/.test(w));
+      if (shortWord) return shortWord.toUpperCase();
+      if (words.length >= 2) {
+        return (words[0].slice(0, 1) + words[1].slice(0, 1)).toUpperCase();
+      }
+      return clean.slice(0, 2).toUpperCase();
+    }
+
+    function subBadgeCode(name, sourceType, sourceId) {
+      if (sourceType === "manual") return "URL";
+      const base = _rawSubCode(name);
+      if (sourceId && subscriptions.value.length > 1) {
+        const same = subscriptions.value.filter((s) => _rawSubCode(s.name) === base);
+        if (same.length > 1) {
+          const pos = same.findIndex((s) => s.id === sourceId);
+          if (pos >= 0) return `${base.slice(0, 1)}${pos + 1}`;
+        }
+      }
+      return base;
+    }
+
     // ------------------------------------------------------------------
     // DRAG & DROP (BOTH PORTS AND PROFILES)
     // ------------------------------------------------------------------
@@ -1677,6 +1712,7 @@ createApp({
       clearLogs, copyVisibleLogs, startDockResize,
       openSlotCtxMenu, openProfileCtxMenu, closeAllPopovers, ctxAction, copyText,
       stripEmoji, countryCode, flagSvg, displayName, slotCountryCode, slotFlagSvg, slotServerPing,
+      subPaletteClass, subBadgeCode,
       onRowMouseDown, onSlotDragStart, onSlotDragOver, onSlotDrop, onSlotDragEnd,
       onDragStart, onDragOver, onDrop, onDragEnd,
       displayPing, pingClass, pingTooltip,

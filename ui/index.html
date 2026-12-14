@@ -669,6 +669,33 @@
       max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       flex-shrink: 0; font-size: 10px; padding: 1px 6px;
     }
+    .sub-mini-badge {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+      padding: 1px 6px; border-radius: 5px; letter-spacing: 0.03em;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0; line-height: 1.35; border: 1px solid transparent;
+    }
+    .sub-mini-badge.sub-c-0 { background: rgba(0, 245, 255, 0.12); border-color: rgba(0, 245, 255, 0.40); color: #67e8f9; }
+    .sub-mini-badge.sub-c-1 { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.42); color: #86efac; }
+    .sub-mini-badge.sub-c-2 { background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.45); color: #d8b4fe; }
+    .sub-mini-badge.sub-c-3 { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.44); color: #fcd34d; }
+    .sub-mini-badge.sub-c-4 { background: rgba(244, 63, 94, 0.15); border-color: rgba(244, 63, 94, 0.44); color: #fda4af; }
+    .sub-mini-badge.sub-c-5 { background: rgba(20, 184, 166, 0.15); border-color: rgba(20, 184, 166, 0.44); color: #5eead4; }
+    .sub-mini-badge.sub-c-manual { background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.34); color: var(--muted); }
+    body[data-theme="light"] .sub-mini-badge.sub-c-0 { background: #e0f2fe; border-color: #7dd3fc; color: #0369a1; }
+    body[data-theme="light"] .sub-mini-badge.sub-c-1 { background: #dcfce7; border-color: #86efac; color: #15803d; }
+    body[data-theme="light"] .sub-mini-badge.sub-c-2 { background: #f3e8ff; border-color: #d8b4fe; color: #7e22ce; }
+    body[data-theme="light"] .sub-mini-badge.sub-c-3 { background: #fef3c7; border-color: #fcd34d; color: #b45309; }
+    body[data-theme="light"] .sub-mini-badge.sub-c-4 { background: #ffe4e6; border-color: #fda4af; color: #be123c; }
+    body[data-theme="light"] .sub-mini-badge.sub-c-5 { background: #ccfbf1; border-color: #5eead4; color: #0f766e; }
+    body[data-theme="light"] .sub-mini-badge.sub-c-manual { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+    .group-cell {
+      display: inline-flex; align-items: center; gap: 6px; max-width: 152px; min-width: 0;
+    }
+    .group-name {
+      font-size: 12px; color: var(--text);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
     .srv-caret { color: var(--accent); font-size: 10px; }
 
     /* Floating Dropdown Popover */
@@ -1236,10 +1263,11 @@
           <table>
             <thead>
               <tr>
-                <th style="width: 122px;">{{ t('th_toggle_flag') }}</th>
-                <th style="width: 196px;">{{ t('th_port_label') }}</th>
+                <th style="width: 116px;">{{ t('th_toggle_flag') }}</th>
+                <th style="width: 192px;">{{ t('th_port_label') }}</th>
                 <th>{{ t('th_server_pick') }}</th>
-                <th style="width: 222px;">{{ t('th_status_ping_ip') }}</th>
+                <th style="width: 148px;">{{ t('th_group') }}</th>
+                <th style="width: 218px;">{{ t('th_status_ping_ip') }}</th>
                 <th class="actions-cell" style="width: 112px;">{{ t('th_actions') }}</th>
               </tr>
             </thead>
@@ -1335,11 +1363,6 @@
                     </span>
                     <span class="srv-picker-right">
                       <span
-                        v-if="s.profile_id && s.profile_source_type === 'subscription' && s.profile_source_name"
-                        class="src-tag picker-src-tag"
-                        :title="s.profile_source_name"
-                      >{{ s.profile_source_name }}</span>
-                      <span
                         v-if="s.profile_id && slotServerPing(s) !== null"
                         class="ping-pill"
                         :class="pingClass(slotServerPing(s))"
@@ -1347,6 +1370,22 @@
                       <span class="srv-caret">▼</span>
                     </span>
                   </button>
+                </td>
+                <td>
+                  <div
+                    v-if="s.profile_id"
+                    class="group-cell"
+                    :title="s.profile_source_type === 'manual' ? t('source_manual') : (s.profile_source_name || '')"
+                  >
+                    <span
+                      class="sub-mini-badge"
+                      :class="subPaletteClass(s.profile_source_id, s.profile_source_type)"
+                    >{{ subBadgeCode(s.profile_source_name, s.profile_source_type, s.profile_source_id) }}</span>
+                    <span class="group-name">
+                      {{ s.profile_source_type === 'manual' ? t('source_manual') : s.profile_source_name }}
+                    </span>
+                  </div>
+                  <span v-else class="hint">—</span>
                 </td>
                 <td>
                   <div v-if="checkingSlotIds[s.id]" class="health">
@@ -1456,6 +1495,11 @@
                   <div class="prof-title">
                     <span>{{ displayName(p) }}</span>
                     <span class="proto-tag">{{ p.protocol }}</span>
+                    <span
+                      class="sub-mini-badge"
+                      :class="subPaletteClass(p.source_id, p.source_type)"
+                      :title="p.source_type === 'manual' ? t('source_manual') : p.source_name"
+                    >{{ subBadgeCode(p.source_name, p.source_type, p.source_id) }}</span>
                     <span class="src-tag">{{ p.source_type === 'manual' ? t('source_manual') : p.source_name }}</span>
                   </div>
                   <div class="prof-sub">
@@ -1583,6 +1627,11 @@
               <tr v-for="s in subscriptions" :key="s.id">
                 <td>
                   <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                    <span
+                      class="sub-mini-badge"
+                      :class="subPaletteClass(s.id, 'subscription')"
+                      :title="s.name"
+                    >{{ subBadgeCode(s.name, 'subscription', s.id) }}</span>
                     <span>{{ s.name }}</span>
                     <button type="button" class="icon-btn sm" :title="t('act_rename_sub_tip')" @click="openRenameSubModal(s)">✎</button>
                   </div>
@@ -1885,10 +1934,10 @@
           <span class="srv-dd-title">{{ displayName(prof) }}</span>
           <span class="proto-tag">{{ prof.protocol }}</span>
           <span
-            v-if="prof.source_type === 'subscription' && prof.source_name"
-            class="src-tag picker-src-tag"
-            :title="prof.source_name"
-          >{{ prof.source_name }}</span>
+            class="sub-mini-badge"
+            :class="subPaletteClass(prof.source_id, prof.source_type)"
+            :title="prof.source_type === 'manual' ? t('source_manual') : prof.source_name"
+          >{{ subBadgeCode(prof.source_name, prof.source_type, prof.source_id) }}</span>
         </span>
         <span class="srv-dd-right">
           <span
