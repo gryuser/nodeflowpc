@@ -1234,6 +1234,22 @@ class UpdaterAndVersionTests(unittest.TestCase):
             store.update_subscription_meta(sub["id"], last_count=5, auto_name="Other Title")
             self.assertEqual(store.get_subscriptions()[0]["name"], "Мой GCP")
 
+    def test_per_folder_windows_instance_ipc_names(self) -> None:
+        import main as app_main
+
+        with tempfile.TemporaryDirectory() as td:
+            dir_a = Path(td) / "copy_a"
+            dir_b = Path(td) / "copy_b"
+            dir_a.mkdir()
+            dir_b.mkdir()
+            m_a, ev_a = app_main.get_instance_ipc_names(dir_a)
+            m_a2, ev_a2 = app_main.get_instance_ipc_names(dir_a)
+            m_b, ev_b = app_main.get_instance_ipc_names(dir_b)
+            self.assertEqual(m_a, m_a2)
+            self.assertEqual(ev_a, ev_a2)
+            self.assertNotEqual(m_a, m_b)
+            self.assertNotEqual(ev_a, ev_b)
+
 
 if __name__ == "__main__":
     unittest.main()

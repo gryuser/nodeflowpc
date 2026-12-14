@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 import sys
@@ -10,19 +11,28 @@ import urllib.request
 from pathlib import Path
 
 from app.monitor import PortRouterController
-from app.paths import get_runtime_dir, get_singbox_bin, get_ui_dir
+from app.paths import get_app_home_dir, get_runtime_dir, get_singbox_bin, get_ui_dir
 from app.server import LocalAPIServer
 from app.singbox import SingBoxManager
 from app.state import StateStore
 from app.version import APP_NAME, APP_TITLE, APP_VERSION
 
-MUTEX_NAME = "Local\\NodeFlowPCSingleInstanceMutex"
-SHOW_EVENT_NAME = "Local\\NodeFlowPCShowWindowEvent"
+MUTEX_PREFIX = "Local\\NodeFlowPCSingleInstanceMutex"
+SHOW_EVENT_PREFIX = "Local\\NodeFlowPCShowWindowEvent"
 ERROR_ALREADY_EXISTS = 183
 
 
+def get_instance_ipc_names(app_home: Path | None = None) -> tuple[str, str]:
+    """Derive per-folder Windows mutex & show-event names so portable copies in different folders can run side by side."""
+    home = (app_home or get_app_home_dir()).resolve()
+    norm = os.path.normcase(str(home))
+    digest = hashlib.sha1(norm.encode("utf-8")).hexdigest()[:12]
+    return f"{MUTEX_PREFIX}_{digest}", f"{SHOW_EVENT_PREFIX}_{digest}"
+
+
 class SingleInstanceGuard:
-    def __init__(self) -> None:
+    def __init__(self, app_home: Path | None = None) -> None:
+        self._app_home = app_home
         self._mutex = None
         self._event = None
         self._lock_fp = None
@@ -51,17 +61,18 @@ class SingleInstanceGuard:
                     return False
             except Exception:
                 return True
+        mutex_name, show_event_name = get_instance_ipc_names(self._app_home)
         kernel32 = ctypes.windll.kernel32
-        self._mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+        self._mutex = kernel32.CreateMutexW(None, False, mutex_name)
         last_err = kernel32.GetLastError()
         if last_err == ERROR_ALREADY_EXISTS:
-            # Signal running instance to show its window
-            ev = kernel32.OpenEventW(0x0002, False, SHOW_EVENT_NAME)  # EVENT_MODIFY_STATE
+            # Signal running instance from the same folder to show its window
+            ev = kernel32.OpenEventW(0x0002, False, show_event_name)  # EVENT_MODIFY_STATE
             if ev:
                 kernel32.SetEvent(ev)
                 kernel32.CloseHandle(ev)
             return False
-        self._event = kernel32.CreateEventW(None, False, False, SHOW_EVENT_NAME)
+        self._event = kernel32.CreateEventW(None, False, False, show_event_name)
         return True
 
     def watch_show_event(self, on_show: callable, stop_event: threading.Event) -> None:  # type: ignore[valid-type]
@@ -171,6 +182,7 @@ def run_smoke_test(report_file: str | None = None) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=APP_TITLE)
     parser.add_argument("--minimized", action="store_true", help="Запустить свёрнутым в системный трей")
+    parser.add_argument("--allow-multiple", action="store_true", help="Разрешить запуск второго окна из той же папки")
     parser.add_argument("--smoke-test", action="store_true", help="Запустить быстрый smoke-test API и ресурсов")
     parser.add_argument("--smoke-report", type=str, default=None, help="Путь для сохранения JSON-отчёта smoke-test")
     args = parser.parse_args()
@@ -185,7 +197,7 @@ def main() -> int:
         pass
 
     guard = SingleInstanceGuard()
-    if not guard.acquire_or_signal_existing():
+    if not args.allow_multiple and not guard.acquire_or_signal_existing():
         return 0
 
     import webview
