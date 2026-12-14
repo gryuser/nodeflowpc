@@ -8,6 +8,7 @@ const THEME_OPTIONS = [
   { id: "neon", icon: "⚡", labelKey: "theme_neon" },
   { id: "light", icon: "☀️", labelKey: "theme_light" },
   { id: "dark", icon: "🌑", labelKey: "theme_dark" },
+  { id: "classic", icon: "▦", labelKey: "theme_classic" },
   { id: "system", icon: "🖥", labelKey: "theme_system" },
 ];
 
@@ -16,7 +17,7 @@ function colorForPort(portNum, resolvedTheme = "neon") {
   const pal =
     resolvedTheme === "light"
       ? PORT_LIGHT_PALETTE
-      : resolvedTheme === "dark"
+      : resolvedTheme === "dark" || resolvedTheme === "classic"
       ? PORT_DARK_PALETTE
       : PORT_NEON_PALETTE;
   return pal[Math.abs(n) % pal.length];
@@ -291,6 +292,7 @@ createApp({
     function resolveThemeMode(pref) {
       if (pref === "light") return "light";
       if (pref === "dark") return "dark";
+      if (pref === "classic") return "classic";
       if (pref === "system") {
         const prefersDark =
           typeof window.matchMedia === "function" &&

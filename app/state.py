@@ -896,7 +896,7 @@ class StateStore:
                 set_autostart(want)
                 detected = get_autostart()
                 s["autostart"] = detected if detected is not None else want
-            if "theme" in patch and patch["theme"] in ("neon", "light", "dark", "system"):
+            if "theme" in patch and patch["theme"] in ("neon", "light", "dark", "classic", "system"):
                 s["theme"] = patch["theme"]
             if "language" in patch and patch["language"] in ("en", "ru", "zh-CN", "zh-TW", "fa"):
                 s["language"] = patch["language"]

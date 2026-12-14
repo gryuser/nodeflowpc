@@ -34,6 +34,7 @@
       theme_neon: "⚡ Неон",
       theme_light: "☀️ Светлая",
       theme_dark: "🌑 Тёмная",
+      theme_classic: "▦ Классика (NekoBox)",
       theme_system: "🖥 Системная",
 
       // Tabs
@@ -332,6 +333,7 @@
       theme_neon: "⚡ Neon",
       theme_light: "☀️ Light",
       theme_dark: "🌑 Dark",
+      theme_classic: "▦ Classic (Compact)",
       theme_system: "🖥 System",
 
       tab_ports: "Ports",
@@ -620,6 +622,7 @@
       theme_neon: "⚡ 霓虹",
       theme_light: "☀️ 浅色",
       theme_dark: "🌑 深色",
+      theme_classic: "▦ 经典紧凑",
       theme_system: "🖥 跟随系统",
 
       tab_ports: "端口",
@@ -908,6 +911,7 @@
       theme_neon: "⚡ 霓虹",
       theme_light: "☀️ 淺色",
       theme_dark: "🌑 深色",
+      theme_classic: "▦ 經典緊湊",
       theme_system: "🖥 系統",
 
       tab_ports: "連接埠",
@@ -1196,6 +1200,7 @@
       theme_neon: "⚡ نئون",
       theme_light: "☀️ روشن",
       theme_dark: "🌑 تیره",
+      theme_classic: "▦ کلاسیک (فشرده)",
       theme_system: "🖥 سیستم",
 
       tab_ports: "پورت‌ها",

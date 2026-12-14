@@ -1142,6 +1142,201 @@
     }
 
     /* ============================================================
+       THEME 5: CLASSIC / NEKOBOX (STRICT FLAT COMPACT DESKTOP)
+       ============================================================ */
+    body[data-theme="classic"] {
+      --bg: #1c1c1c;
+      --bg-grad: #1c1c1c;
+      --bg-size: auto;
+      --bg-bar: #252525;
+      --bg-card: #1e1e1e;
+      --bg-elev: #262626;
+      --bg-input: #1a1a1a;
+      --bg-log: #161616;
+      --bg-pop: #252525;
+      --bg-hover: #363636;
+      --bg-row-hover: #363636;
+      --bg-thead: #2a2a2a;
+      --glass-blur: none;
+      --border: #3a3a3a;
+      --border-soft: #2e2e2e;
+      --card-shadow: none;
+      --text: #d8d8d8;
+      --muted: #929292;
+      --accent: #569cd6;
+      --magenta: #9a9a9a;
+      --violet: #569cd6;
+      --green: #4ec970;
+      --green-glow: none;
+      --amber: #d7ba7d;
+      --red: #f14c4c;
+      --danger-text: #f48771;
+      --dock-top-grad: #3a3a3a;
+      --btn-primary-bg: #2c5d99;
+      --btn-primary-border: #3c73b8;
+      --btn-success-bg: #296b3d;
+      --btn-success-border: #36874f;
+      --scroll-thumb: #4a4a4a;
+      --switch-off-bg: #3e3e3e;
+      --switch-knob-on: #e6e6e6;
+      --tok-time: #808080;
+      --tok-info: #569cd6;
+      --tok-warn: #d7ba7d;
+      --tok-err: #f48771;
+      --tok-host: #d8d8d8;
+      --tok-port: #9cdcfe;
+      --tok-ok: #4ec970;
+      --tok-muted: #808080;
+      font-family: "Segoe UI", Tahoma, system-ui, sans-serif;
+      font-size: 12.5px;
+      line-height: 1.3;
+    }
+    body[data-theme="classic"] .topbar {
+      padding: 5px 10px 6px;
+      gap: 5px;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    body[data-theme="classic"] .brand-logo { width: 22px; height: 22px; border-radius: 3px; filter: none; }
+    body[data-theme="classic"] .brand h1 { font-size: 13.5px; background: none; -webkit-text-fill-color: #e0e0e0; color: #e0e0e0; text-shadow: none; }
+    body[data-theme="classic"] .brand-sub { font-size: 9px; color: #858585; }
+    body[data-theme="classic"] .brand-dot { width: 7px; height: 7px; box-shadow: none; }
+    body[data-theme="classic"] .status-pill {
+      border-radius: 2px; padding: 1px 7px; font-size: 11px;
+      background: #2c2c2c; border-color: #424242; color: #cccccc; box-shadow: none;
+    }
+    body[data-theme="classic"] .status-pill.running {
+      background: #203828; border-color: #366b45; color: #7ee29a;
+    }
+    body[data-theme="classic"] .top-update-pill,
+    body[data-theme="classic"] .top-lang-select,
+    body[data-theme="classic"] .top-theme-btn,
+    body[data-theme="classic"] button,
+    body[data-theme="classic"] .btn-link {
+      border-radius: 2px !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      backdrop-filter: none !important;
+    }
+    body[data-theme="classic"] button,
+    body[data-theme="classic"] .btn-link {
+      padding: 4px 9px;
+      font-size: 12px;
+      background: #2d2d2d;
+      border-color: #424242;
+      color: #d8d8d8;
+    }
+    body[data-theme="classic"] button:hover:not(:disabled),
+    body[data-theme="classic"] .btn-link:hover {
+      background: #3a3a3a;
+      border-color: #555555;
+    }
+    body[data-theme="classic"] button.primary {
+      background: #2c5d99; border-color: #3c73b8; color: #ffffff;
+    }
+    body[data-theme="classic"] button.primary:hover:not(:disabled) {
+      background: #356db0; border-color: #4a84cc;
+    }
+    body[data-theme="classic"] button.success {
+      background: #296b3d; border-color: #36874f; color: #ffffff;
+    }
+    body[data-theme="classic"] button.sm { padding: 2px 7px; font-size: 11.5px; }
+    body[data-theme="classic"] .engine-seg { border-radius: 2px; border-color: #424242; background: #262626; box-shadow: none; }
+    body[data-theme="classic"] .engine-seg-btn { border-radius: 0 !important; padding: 4px 10px; font-size: 12px; }
+    body[data-theme="classic"] .engine-seg-btn.is-on.active { background: #296b3d; color: #ffffff; }
+    body[data-theme="classic"] .engine-seg-btn.is-off.active { background: #8c2f2f; color: #ffffff; }
+    body[data-theme="classic"] .tabs {
+      padding: 4px 10px 0; gap: 2px; background: #222222; border-bottom: 1px solid #3a3a3a;
+    }
+    body[data-theme="classic"] .tab {
+      border-radius: 2px 2px 0 0; padding: 5px 11px; font-size: 12px;
+      background: #282828; border: 1px solid #3a3a3a; border-bottom: none;
+      color: #a8a8a8; box-shadow: none;
+    }
+    body[data-theme="classic"] .tab.active {
+      background: #1c1c1c; color: #ffffff; border-color: #505050;
+      box-shadow: inset 0 2px 0 #569cd6;
+    }
+    body[data-theme="classic"] .tab .badge {
+      border-radius: 2px; padding: 0 5px; font-size: 10.5px;
+      background: #333333; color: #cccccc; border: none;
+    }
+    body[data-theme="classic"] .main { padding: 8px 10px; }
+    body[data-theme="classic"] .card {
+      border-radius: 2px; border: 1px solid #3a3a3a;
+      background: #1e1e1e; box-shadow: none; backdrop-filter: none;
+    }
+    body[data-theme="classic"] .card-pad { padding: 10px 12px; }
+    body[data-theme="classic"] th {
+      padding: 5px 8px; font-size: 11px; font-weight: 600;
+      letter-spacing: 0.02em; text-transform: none;
+      background: #2a2a2a; color: #b8b8b8;
+      border-bottom: 1px solid #404040; border-right: 1px solid #333333;
+    }
+    body[data-theme="classic"] th:last-child,
+    body[data-theme="classic"] td:last-child { border-right: none; }
+    body[data-theme="classic"] td {
+      padding: 4px 8px; font-size: 12.5px;
+      border-bottom: 1px solid #2b2b2b; border-right: 1px solid #282828;
+    }
+    body[data-theme="classic"] tbody tr:nth-child(odd) { background: #1e1e1e; }
+    body[data-theme="classic"] tbody tr:nth-child(even) { background: #242424; }
+    body[data-theme="classic"] tbody tr:hover { background: #383838 !important; }
+    body[data-theme="classic"] .switch { width: 30px; height: 16px; }
+    body[data-theme="classic"] .slider { border-radius: 2px; background: #3a3a3a; border: 1px solid #4d4d4d; box-shadow: none; }
+    body[data-theme="classic"] .slider::before { width: 12px; height: 12px; left: 1px; bottom: 1px; border-radius: 1px; box-shadow: none; }
+    body[data-theme="classic"] input:checked + .slider { background: #2c6e41; border-color: #3d9157; box-shadow: none; }
+    body[data-theme="classic"] input:checked + .slider::before { transform: translateX(14px); }
+    body[data-theme="classic"] .flag-box { width: 22px; height: 15px; border-radius: 1px; box-shadow: none; }
+    body[data-theme="classic"] .port-chip {
+      border-radius: 2px; padding: 1px 6px; font-size: 12px;
+      background: #2b2b2b; border-color: #464646; color: #dcdcdc; box-shadow: none;
+    }
+    body[data-theme="classic"] .port-chip:hover { background: #383838; border-color: #569cd6; }
+    body[data-theme="classic"] .slot-label { margin-top: 2px; font-size: 11px; color: #9a9a9a; }
+    body[data-theme="classic"] .srv-picker-btn {
+      border-radius: 2px; padding: 3px 8px; min-height: 26px; font-size: 12px;
+      background: #2a2a2a; border: 1px solid #444444; color: #dcdcdc; box-shadow: none;
+    }
+    body[data-theme="classic"] .srv-picker-btn:hover { background: #333333; border-color: #569cd6; }
+    body[data-theme="classic"] .srv-dropdown,
+    body[data-theme="classic"] .ctx-menu,
+    body[data-theme="classic"] .modal,
+    body[data-theme="classic"] .toast {
+      border-radius: 2px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      border-color: #464646; background: #252525;
+    }
+    body[data-theme="classic"] .srv-dd-item,
+    body[data-theme="classic"] .ctx-item { border-radius: 1px; padding: 4px 8px; font-size: 12px; }
+    body[data-theme="classic"] .srv-dd-item:hover,
+    body[data-theme="classic"] .ctx-item:hover { background: #383838; }
+    body[data-theme="classic"] .src-tag,
+    body[data-theme="classic"] .proto-tag,
+    body[data-theme="classic"] .lan-tag,
+    body[data-theme="classic"] .lan-copy-btn,
+    body[data-theme="classic"] .ping-pill,
+    body[data-theme="classic"] .sub-mini-badge {
+      border-radius: 2px; box-shadow: none;
+    }
+    body[data-theme="classic"] .proto-tag { background: #2d2d2d; border-color: #464646; color: #b5b5b5; }
+    body[data-theme="classic"] .src-tag { background: #2a2a2a; border-color: #424242; color: #cccccc; }
+    body[data-theme="classic"] .lan-copy-btn { background: #2c2c2c; border-color: #464646; color: #9cdcfe; }
+    body[data-theme="classic"] .lan-copy-btn:hover { background: #3a3a3a; border-color: #569cd6; }
+    body[data-theme="classic"] input[type="text"],
+    body[data-theme="classic"] input[type="number"],
+    body[data-theme="classic"] input[type="password"],
+    body[data-theme="classic"] select,
+    body[data-theme="classic"] textarea {
+      border-radius: 2px; padding: 4px 7px; font-size: 12px;
+      background: #1a1a1a; border-color: #444444; box-shadow: none;
+    }
+    body[data-theme="classic"] .log-dock { border-top: 1px solid #3a3a3a; background: #181818; }
+    body[data-theme="classic"] .log-dock-head { padding: 3px 10px; background: #242424; border-bottom: 1px solid #333333; }
+    body[data-theme="classic"] .statusbar { padding: 3px 10px; font-size: 11px; background: #242424; border-top: 1px solid #3a3a3a; }
+    body[data-theme="classic"] ::-webkit-scrollbar-thumb { border-radius: 0; }
+
+    /* ============================================================
        RTL POLISH (PERSIAN / FARSI)
        ============================================================ */
     [dir="rtl"] th { text-align: right; }
