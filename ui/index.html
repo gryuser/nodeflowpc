@@ -1641,7 +1641,16 @@
                   </div>
                 </td>
                 <td>
-                  <div class="mono" style="font-size: 11.5px; color: var(--muted); word-break: break-all;">{{ s.url }}</div>
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                    <div class="mono" style="font-size: 11.5px; color: var(--muted); word-break: break-all;">{{ s.url }}</div>
+                    <button
+                      type="button"
+                      class="sm"
+                      style="flex-shrink: 0;"
+                      :title="t('act_copy_sub_url_tip')"
+                      @click="copyText(s.url, t('toast_sub_url_copied'))"
+                    >📋 {{ t('btn_copy') }}</button>
+                  </div>
                   <div v-if="s.last_error" style="color: var(--danger-text); font-size: 11.5px; margin-top: 3px;">⚠️ {{ s.last_error }}</div>
                 </td>
                 <td>

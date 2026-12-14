@@ -1475,16 +1475,23 @@ createApp({
       return `sub-c-${h % 6}`;
     }
 
+    const _SUB_CODE_IGNORE = new Set([
+      "com", "net", "org", "ru", "io", "me", "cc", "gg", "xyz", "top", "dev",
+      "app", "pro", "world", "site", "info", "biz", "www", "api", "sub", "raw",
+    ]);
+
     function _rawSubCode(name) {
       const clean = stripEmoji(name || "").trim();
       if (!clean) return "SB";
-      const words = clean.split(/[\s._\-/|:]+/).filter(Boolean);
-      const shortWord = words.find((w) => /^[A-Za-zА-Яа-яЁё0-9]{2,3}$/.test(w));
+      const allWords = clean.split(/[\s._\-/|:]+/).filter(Boolean);
+      const words = allWords.filter((w) => !_SUB_CODE_IGNORE.has(w.toLowerCase()));
+      const pool = words.length ? words : allWords;
+      const shortWord = pool.find((w) => /^[A-Za-zА-Яа-яЁё0-9]{2,3}$/.test(w));
       if (shortWord) return shortWord.toUpperCase();
-      if (words.length >= 2) {
-        return (words[0].slice(0, 1) + words[1].slice(0, 1)).toUpperCase();
+      if (pool.length >= 2) {
+        return (pool[0].slice(0, 1) + pool[1].slice(0, 1)).toUpperCase();
       }
-      return clean.slice(0, 2).toUpperCase();
+      return pool[0].slice(0, 2).toUpperCase();
     }
 
     function subBadgeCode(name, sourceType, sourceId) {
