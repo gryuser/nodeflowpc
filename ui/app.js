@@ -303,7 +303,7 @@ createApp({
     }
 
     function applyTheme(pref) {
-      const validPref = ["neon", "light", "dark", "system"].includes(pref) ? pref : "neon";
+      const validPref = ["neon", "light", "dark", "classic", "system"].includes(pref) ? pref : "neon";
       themePref.value = validPref;
       settingsForm.theme = validPref;
       const actual = resolveThemeMode(validPref);
@@ -354,7 +354,7 @@ createApp({
     }
 
     async function cycleTheme() {
-      const order = ["neon", "light", "dark", "system"];
+      const order = ["neon", "light", "dark", "classic", "system"];
       const idx = order.indexOf(themePref.value);
       const next = order[(idx + 1) % order.length];
       await setTheme(next);
