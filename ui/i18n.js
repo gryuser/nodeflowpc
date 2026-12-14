@@ -34,7 +34,7 @@
       theme_neon: "⚡ Неон",
       theme_light: "☀️ Светлая",
       theme_dark: "🌑 Тёмная",
-      theme_classic: "▦ Классика (NekoBox)",
+      theme_classic: "▦ Классика",
       theme_system: "🖥 Системная",
 
       // Tabs
