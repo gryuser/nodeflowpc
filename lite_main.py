@@ -14,7 +14,7 @@ from typing import Any
 
 from app.firewall import open_lan_port_in_firewall
 from app.lite_i18n import LANGUAGES, tr
-from app.lite_icons import build_icons
+from app.lite_icons import build_qt_icons
 from app.monitor import PortRouterController
 from app.parsers import parse_subscription_content
 from app.paths import get_app_home_dir, get_data_dir, get_runtime_dir, get_singbox_bin, get_xray_bin
@@ -25,71 +25,6 @@ from app.version import APP_VERSION
 LITE_MUTEX_PREFIX = "Local\\NodeFlowPCLiteMutex"
 ERROR_ALREADY_EXISTS = 183
 
-PALETTES: dict[str, dict[str, str]] = {
-    "light": {
-        "bg": "#f0f0f0",
-        "toolbar": "#f5f6f7",
-        "panel": "#f5f6f7",
-        "surface": "#ffffff",
-        "row_odd": "#ffffff",
-        "row_even": "#f7f9fc",
-        "sel_bg": "#cce8ff",
-        "sel_fg": "#000000",
-        "head_bg": "#f3f4f6",
-        "fg": "#1e1e1e",
-        "muted": "#666666",
-        "border": "#c8cdd4",
-        "sep": "#d0d5dd",
-        "btn_bg": "#f0f0f0",
-        "btn_hover": "#e2eefb",
-        "btn_hover_bd": "#99c1f1",
-        "tab_active_bg": "#dceeff",
-        "tab_active_bd": "#5b9bd5",
-        "accent": "#0078d7",
-        "row_active_fg": "#1a5fb4",
-        "row_disabled_fg": "#7a7a7a",
-        "row_error_fg": "#c62828",
-        "green": "#15803d",
-        "red": "#c62828",
-        "input_bg": "#ffffff",
-        "log_bg": "#ffffff",
-        "log_fg": "#1e1e1e",
-        "tooltip_bg": "#ffffe1",
-        "tooltip_fg": "#111111",
-    },
-    "dark": {
-        "bg": "#1e1e1e",
-        "toolbar": "#252526",
-        "panel": "#252526",
-        "surface": "#1b1b1c",
-        "row_odd": "#1b1b1c",
-        "row_even": "#212123",
-        "sel_bg": "#264f78",
-        "sel_fg": "#ffffff",
-        "head_bg": "#2d2d30",
-        "fg": "#e2e2e2",
-        "muted": "#9a9a9a",
-        "border": "#3c3c3c",
-        "sep": "#3a3a3c",
-        "btn_bg": "#2d2d30",
-        "btn_hover": "#37373d",
-        "btn_hover_bd": "#52525b",
-        "tab_active_bg": "#264f78",
-        "tab_active_bd": "#4fc1ff",
-        "accent": "#3794ff",
-        "row_active_fg": "#6cb6ff",
-        "row_disabled_fg": "#7c7c7c",
-        "row_error_fg": "#f48771",
-        "green": "#4ade80",
-        "red": "#f87171",
-        "input_bg": "#141414",
-        "log_bg": "#141414",
-        "log_fg": "#dcdcdc",
-        "tooltip_bg": "#2d2d30",
-        "tooltip_fg": "#f0f0f0",
-    },
-}
-
 
 def run_lite_smoke_test(report_path: str | None = None) -> int:
     store = StateStore()
@@ -98,7 +33,7 @@ def run_lite_smoke_test(report_path: str | None = None) -> int:
     snap = store.get_public_snapshot(engine.status(), engine.get_logs())
     report = {
         "ok": True,
-        "edition": "lite",
+        "edition": "lite-qt",
         "version": APP_VERSION,
         "platform": sys.platform,
         "xray_exists": get_xray_bin().exists(),
@@ -165,9 +100,386 @@ def _open_folder_in_os(path: Path) -> None:
         pass
 
 
+LIGHT_QSS = """
+QMainWindow, QDialog {
+    background-color: #f3f4f6;
+    color: #1e1e1e;
+}
+QMenuBar {
+    background-color: #f5f6f7;
+    color: #1e1e1e;
+    border-bottom: 1px solid #d5d9e0;
+}
+QMenuBar::item {
+    padding: 4px 9px;
+    background: transparent;
+}
+QMenuBar::item:selected {
+    background: #e2eefb;
+}
+QToolBar {
+    background-color: #f5f6f7;
+    border: none;
+    border-bottom: 1px solid #d0d5dd;
+    spacing: 3px;
+    padding: 3px 6px;
+}
+QToolBar::separator {
+    background: #d0d5dd;
+    width: 1px;
+    margin: 4px 6px;
+}
+QToolButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px;
+}
+QToolButton:hover {
+    background: #e2eefb;
+    border: 1px solid #99c1f1;
+}
+QToolButton:pressed {
+    background: #cce4f7;
+    border: 1px solid #5b9bd5;
+}
+QLineEdit {
+    background-color: #ffffff;
+    color: #1e1e1e;
+    border: 1px solid #c8cdd4;
+    border-radius: 3px;
+    padding: 3px 6px;
+    selection-background-color: #0078d7;
+    selection-color: #ffffff;
+}
+QLineEdit:focus {
+    border: 1px solid #0078d7;
+}
+QTreeWidget {
+    background-color: #ffffff;
+    alternate-background-color: #f7f9fc;
+    color: #1e1e1e;
+    border: 1px solid #d0d5dd;
+    outline: 0;
+}
+QTreeWidget::item {
+    padding: 2px 4px;
+}
+QTreeWidget::item:selected {
+    background-color: #cce8ff;
+    color: #000000;
+}
+QTreeWidget::item:hover:!selected {
+    background-color: #eef5fc;
+}
+QTreeWidget#sidebarTree {
+    background-color: #f5f6f7;
+    border: none;
+    border-right: 1px solid #d0d5dd;
+}
+QTreeWidget#sidebarTree::item {
+    padding: 3px 4px;
+    border-radius: 3px;
+}
+QHeaderView::section {
+    background-color: #f3f4f6;
+    color: #333333;
+    border: none;
+    border-right: 1px solid #d8dde4;
+    border-bottom: 1px solid #d0d5dd;
+    padding: 4px 7px;
+    font-weight: 500;
+}
+QHeaderView::section:hover {
+    background-color: #e8edf4;
+}
+QSplitter::handle {
+    background-color: #e2e5ea;
+}
+QSplitter::handle:hover {
+    background-color: #99c1f1;
+}
+QTabWidget::pane {
+    border: 1px solid #d0d5dd;
+    background-color: #ffffff;
+}
+QTabBar::tab {
+    background: #f3f4f6;
+    color: #1e1e1e;
+    border: 1px solid #c8cdd4;
+    border-top: none;
+    padding: 4px 12px;
+    margin-right: 2px;
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+QTabBar::tab:selected {
+    background: #dceeff;
+    border: 1px solid #5b9bd5;
+    border-top: 2px solid #0078d7;
+    font-weight: 500;
+}
+QTabBar::tab:hover:!selected {
+    background: #e8eef6;
+}
+QPushButton {
+    background-color: #f4f5f7;
+    color: #1e1e1e;
+    border: 1px solid #c5cbd3;
+    border-radius: 4px;
+    padding: 4px 10px;
+}
+QPushButton:hover {
+    background-color: #e2eefb;
+    border: 1px solid #7ab3ef;
+}
+QPushButton:pressed {
+    background-color: #cce4f7;
+}
+QPlainTextEdit {
+    background-color: #ffffff;
+    color: #1e1e1e;
+    border: 1px solid #d0d5dd;
+}
+QStatusBar {
+    background-color: #f3f4f6;
+    color: #555555;
+    border-top: 1px solid #d0d5dd;
+}
+QStatusBar::item {
+    border: none;
+}
+QComboBox {
+    background-color: #ffffff;
+    color: #1e1e1e;
+    border: 1px solid #c8cdd4;
+    border-radius: 3px;
+    padding: 3px 8px;
+}
+"""
+
+DARK_QSS = """
+QMainWindow, QDialog {
+    background-color: #1e1e1e;
+    color: #e4e4e4;
+}
+QMenuBar {
+    background-color: #252526;
+    color: #e4e4e4;
+    border-bottom: 1px solid #3a3a3d;
+}
+QMenuBar::item {
+    padding: 4px 9px;
+    background: transparent;
+}
+QMenuBar::item:selected {
+    background: #37373d;
+}
+QMenu {
+    background-color: #252526;
+    color: #e4e4e4;
+    border: 1px solid #3f3f46;
+}
+QMenu::item:selected {
+    background-color: #264f78;
+}
+QToolBar {
+    background-color: #252526;
+    border: none;
+    border-bottom: 1px solid #3a3a3d;
+    spacing: 3px;
+    padding: 3px 6px;
+}
+QToolBar::separator {
+    background: #3f3f46;
+    width: 1px;
+    margin: 4px 6px;
+}
+QToolButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px;
+}
+QToolButton:hover {
+    background: #37373d;
+    border: 1px solid #52525b;
+}
+QToolButton:pressed {
+    background: #264f78;
+    border: 1px solid #3794ff;
+}
+QLineEdit {
+    background-color: #141414;
+    color: #e4e4e4;
+    border: 1px solid #3f3f46;
+    border-radius: 3px;
+    padding: 3px 6px;
+    selection-background-color: #264f78;
+    selection-color: #ffffff;
+}
+QLineEdit:focus {
+    border: 1px solid #3794ff;
+}
+QTreeWidget {
+    background-color: #1b1b1c;
+    alternate-background-color: #212124;
+    color: #e4e4e4;
+    border: 1px solid #3a3a3d;
+    outline: 0;
+}
+QTreeWidget::item {
+    padding: 2px 4px;
+}
+QTreeWidget::item:selected {
+    background-color: #264f78;
+    color: #ffffff;
+}
+QTreeWidget::item:hover:!selected {
+    background-color: #2a2d2e;
+}
+QTreeWidget#sidebarTree {
+    background-color: #252526;
+    border: none;
+    border-right: 1px solid #3a3a3d;
+}
+QTreeWidget#sidebarTree::item {
+    padding: 3px 4px;
+    border-radius: 3px;
+}
+QHeaderView::section {
+    background-color: #2d2d30;
+    color: #d4d4d4;
+    border: none;
+    border-right: 1px solid #3f3f46;
+    border-bottom: 1px solid #3a3a3d;
+    padding: 4px 7px;
+    font-weight: 500;
+}
+QHeaderView::section:hover {
+    background-color: #37373d;
+}
+QSplitter::handle {
+    background-color: #2d2d30;
+}
+QSplitter::handle:hover {
+    background-color: #3794ff;
+}
+QTabWidget::pane {
+    border: 1px solid #3a3a3d;
+    background-color: #1b1b1c;
+}
+QTabBar::tab {
+    background: #252526;
+    color: #cccccc;
+    border: 1px solid #3f3f46;
+    border-top: none;
+    padding: 4px 12px;
+    margin-right: 2px;
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+QTabBar::tab:selected {
+    background: #264f78;
+    color: #ffffff;
+    border: 1px solid #3794ff;
+    border-top: 2px solid #4fc1ff;
+    font-weight: 500;
+}
+QTabBar::tab:hover:!selected {
+    background: #333337;
+}
+QPushButton {
+    background-color: #2d2d30;
+    color: #e4e4e4;
+    border: 1px solid #46464a;
+    border-radius: 4px;
+    padding: 4px 10px;
+}
+QPushButton:hover {
+    background-color: #37373d;
+    border: 1px solid #606068;
+}
+QPushButton:pressed {
+    background-color: #264f78;
+}
+QPlainTextEdit {
+    background-color: #141414;
+    color: #dcdcdc;
+    border: 1px solid #3a3a3d;
+}
+QStatusBar {
+    background-color: #252526;
+    color: #a0a0a0;
+    border-top: 1px solid #3a3a3d;
+}
+QStatusBar::item {
+    border: none;
+}
+QComboBox {
+    background-color: #141414;
+    color: #e4e4e4;
+    border: 1px solid #3f3f46;
+    border-radius: 3px;
+    padding: 3px 8px;
+}
+QLabel {
+    color: #e4e4e4;
+}
+QCheckBox {
+    color: #e4e4e4;
+}
+"""
+
+
 def run_gui() -> int:
-    import tkinter as tk
-    from tkinter import messagebox, scrolledtext, simpledialog, ttk
+    from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+    from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon
+    from PySide6.QtWidgets import (
+        QApplication,
+        QCheckBox,
+        QComboBox,
+        QDialog,
+        QDialogButtonBox,
+        QFormLayout,
+        QFrame,
+        QGridLayout,
+        QHBoxLayout,
+        QHeaderView,
+        QInputDialog,
+        QLabel,
+        QLineEdit,
+        QMainWindow,
+        QMenu,
+        QMessageBox,
+        QPlainTextEdit,
+        QPushButton,
+        QSizePolicy,
+        QSplitter,
+        QStatusBar,
+        QTabWidget,
+        QToolBar,
+        QTreeWidget,
+        QTreeWidgetItem,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("NodeFlowPC Lite")
+    app.setApplicationVersion(APP_VERSION)
+    app.setStyle("Fusion")
+
+    # App icon
+    for icon_cand in (
+        Path(__file__).resolve().parent / "ui" / "nodeflow.png",
+        Path(__file__).resolve().parent / "ui" / "nodeflow.ico",
+        Path(getattr(sys, "_MEIPASS", "")) / "ui" / "nodeflow.png",
+        Path(getattr(sys, "_MEIPASS", "")) / "ui" / "nodeflow.ico",
+    ):
+        if icon_cand.is_file():
+            app.setWindowIcon(QIcon(str(icon_cand)))
+            break
 
     store = StateStore()
     engine = SingBoxManager()
@@ -175,1726 +487,1509 @@ def run_gui() -> int:
     ctrl.auto_start_if_enabled()
     ctrl.start_background_tasks()
 
-    root = tk.Tk()
-    root.geometry("1120x680")
-    root.minsize(820, 520)
+    class BgDispatcher(QObject):
+        done = Signal(object, object, object)  # callback, result, error
 
-    # Set window icon if bundled
-    for ico_cand in (
-        Path(__file__).resolve().parent / "ui" / "nodeflow.ico",
-        Path(getattr(sys, "_MEIPASS", "")) / "ui" / "nodeflow.ico",
-    ):
-        if sys.platform == "win32" and ico_cand.is_file():
-            try:
-                root.iconbitmap(str(ico_cand))
-            except Exception:
-                pass
-            break
+    class NumericTreeItem(QTreeWidgetItem):
+        """Tree item supporting numeric sorting via Qt.UserRole."""
 
-    icons = build_icons(root)
+        def __lt__(self, other: QTreeWidgetItem) -> bool:
+            col = self.treeWidget().sortColumn() if self.treeWidget() else 0
+            a = self.data(col, Qt.ItemDataRole.UserRole)
+            b = other.data(col, Qt.ItemDataRole.UserRole)
+            if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+                return a < b
+            return self.text(col).lower() < other.text(col).lower()
 
-    settings = store.get_settings()
-    lang_code = str(settings.get("language") or "ru")
-    if lang_code not in {c for c, _ in LANGUAGES}:
-        lang_code = "ru"
-    raw_theme = str(settings.get("theme") or "light")
-    theme_mode = "dark" if raw_theme == "dark" else "light"
+    class NodeFlowLiteWindow(QMainWindow):
+        def __init__(self) -> None:
+            super().__init__()
+            self.resize(1120, 690)
+            self.setMinimumSize(820, 520)
 
-    def t(key: str, **kw: object) -> str:
-        return tr(lang_code, key, **kw)
+            self.icons = build_qt_icons()
+            self.dispatcher = BgDispatcher()
+            self.dispatcher.done.connect(self._on_bg_done)
 
-    # --- UI State ---
-    log_paused = False
-    last_log_seq = 0
-    snapshot: dict[str, Any] = {}
-    selected_port_id: str | None = None
-    active_bottom_tab = "general"  # general | servers | subs | logs
-    filter_status = "all"          # all | active | disabled | empty | lan | error
-    filter_group = "__all__"       # __all__ | __manual__ | <source_name>
-    filter_proto = "__all__"       # __all__ | vless | vmess | trojan | ss | socks | http
-    sort_col = "port"
-    sort_rev = False
+            cur_settings = store.get_settings()
+            self.lang_code = str(cur_settings.get("language") or "ru")
+            if self.lang_code not in {c for c, _ in LANGUAGES}:
+                self.lang_code = "ru"
+            raw_theme = str(cur_settings.get("theme") or "light")
+            self.theme_mode = "dark" if raw_theme == "dark" else "light"
 
-    show_sidebar_var = tk.BooleanVar(value=True)
-    show_dock_var = tk.BooleanVar(value=True)
-    status_msg = tk.StringVar(value=t("ready"))
-    search_var = tk.StringVar()
-    srv_search_var = tk.StringVar()
-    sub_url_var = tk.StringVar()
-    sub_name_var = tk.StringVar()
-    lang_menu_var = tk.StringVar(value=lang_code)
+            self.snapshot: dict[str, Any] = {}
+            self.selected_port_id: str | None = None
+            self.filter_status = "all"
+            self.filter_group = "__all__"
+            self.filter_proto = "__all__"
+            self.log_paused = False
+            self.last_log_seq = 0
+            self._updating_sidebar = False
 
-    # Tooltip helper
-    class Tooltip:
-        def __init__(self, widget: Any, text_fn: Any) -> None:
-            self.widget = widget
-            self.text_fn = text_fn
-            self.tw: tk.Toplevel | None = None
-            self.after_id: str | None = None
-            widget.bind("<Enter>", self._schedule, add="+")
-            widget.bind("<Leave>", self._hide, add="+")
-            widget.bind("<ButtonPress>", self._hide, add="+")
+            self._build_menus()
+            self._build_toolbar()
+            self._build_workspace()
+            self._build_statusbar()
 
-        def _schedule(self, _ev: Any = None) -> None:
-            self._cancel()
-            self.after_id = self.widget.after(420, self._show)
+            self._apply_theme()
+            self._apply_texts()
+            self.refresh_ui()
 
-        def _cancel(self) -> None:
-            if self.after_id:
+            self.poll_timer = QTimer(self)
+            self.poll_timer.timeout.connect(self.refresh_ui)
+            self.poll_timer.start(2200)
+
+        def t(self, key: str, **kw: object) -> str:
+            return tr(self.lang_code, key, **kw)
+
+        # ------------------------------------------------------------------
+        # BACKGROUND WORKER DISPATCH
+        # ------------------------------------------------------------------
+        def run_bg(self, fn: Any, on_done: Any = None) -> None:
+            def _worker() -> None:
                 try:
-                    self.widget.after_cancel(self.after_id)
-                except Exception:
-                    pass
-                self.after_id = None
+                    res = fn()
+                    self.dispatcher.done.emit(on_done, res, None)
+                except Exception as exc:
+                    self.dispatcher.done.emit(on_done, None, str(exc))
 
-        def _show(self) -> None:
-            self._hide()
-            txt = self.text_fn() if callable(self.text_fn) else str(self.text_fn)
-            if not txt:
-                return
-            p = PALETTES[theme_mode]
-            x = self.widget.winfo_rootx() + 12
-            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
-            tw = tk.Toplevel(self.widget)
-            tw.wm_overrideredirect(True)
-            tw.wm_geometry(f"+{x}+{y}")
-            lbl = tk.Label(
-                tw,
-                text=txt,
-                bg=p["tooltip_bg"],
-                fg=p["tooltip_fg"],
-                relief="solid",
-                bd=1,
-                padx=6,
-                pady=2,
-                font=("Segoe UI", 8),
-            )
-            lbl.pack()
-            self.tw = tw
+            threading.Thread(target=_worker, daemon=True).start()
 
-        def _hide(self, _ev: Any = None) -> None:
-            self._cancel()
-            if self.tw is not None:
-                try:
-                    self.tw.destroy()
-                except Exception:
-                    pass
-                self.tw = None
-
-    style = ttk.Style(root)
-    try:
-        style.theme_use("clam")
-    except Exception:
-        pass
-
-    # ------------------------------------------------------------------
-    # 1. MENU BAR (Classic Desktop Client)
-    # ------------------------------------------------------------------
-    menubar = tk.Menu(root)
-    root.configure(menu=menubar)
-
-    menu_ports = tk.Menu(menubar, tearoff=0)
-    menu_engine = tk.Menu(menubar, tearoff=0)
-    menu_view = tk.Menu(menubar, tearoff=0)
-    menu_lang = tk.Menu(menu_view, tearoff=0)
-    menu_tools = tk.Menu(menubar, tearoff=0)
-    menu_help = tk.Menu(menubar, tearoff=0)
-
-    def rebuild_menus() -> None:
-        menubar.delete(0, "end")
-        for m in (menu_ports, menu_engine, menu_view, menu_lang, menu_tools, menu_help):
-            m.delete(0, "end")
-
-        menu_ports.add_command(label=t("menu_add_port"), command=lambda: open_port_dialog(None))
-        menu_ports.add_command(label=t("menu_add_links"), command=open_links_dialog)
-        menu_ports.add_command(label=t("menu_sync_subs"), command=lambda: run_bg(ctrl.sync_subscriptions))
-        menu_ports.add_separator()
-        menu_ports.add_command(label=t("menu_exit"), command=on_close)
-
-        menu_engine.add_command(label=t("menu_start"), command=lambda: run_bg(ctrl.start_engine))
-        menu_engine.add_command(label=t("menu_stop"), command=lambda: run_bg(ctrl.stop_engine))
-        menu_engine.add_command(label=t("menu_restart"), command=lambda: run_bg(ctrl.restart_engine_if_running))
-        menu_engine.add_separator()
-        menu_engine.add_command(label=t("menu_check_ports"), command=lambda: run_bg(ctrl.check_ports))
-        menu_engine.add_command(label=t("menu_ping_profs"), command=lambda: run_bg(ctrl.ping_profiles))
-        menu_engine.add_separator()
-        menu_engine.add_command(label=t("menu_clear_logs"), command=clear_logs)
-
-        for code, lbl in LANGUAGES:
-            menu_lang.add_radiobutton(
-                label=f"{lbl} ({code})",
-                variable=lang_menu_var,
-                value=code,
-                command=lambda c=code: set_language(c),
-            )
-        menu_view.add_command(label=t("menu_toggle_theme"), command=toggle_theme)
-        menu_view.add_cascade(label=t("menu_language"), menu=menu_lang)
-        menu_view.add_separator()
-        menu_view.add_checkbutton(label=t("menu_show_sidebar"), variable=show_sidebar_var, command=apply_layout_visibility)
-        menu_view.add_checkbutton(label=t("menu_show_dock"), variable=show_dock_var, command=apply_layout_visibility)
-
-        menu_tools.add_command(label=t("menu_settings"), command=open_settings_dialog)
-        menu_tools.add_separator()
-        menu_tools.add_command(label=t("menu_open_data"), command=lambda: _open_folder_in_os(get_data_dir()))
-        menu_tools.add_command(label=t("menu_copy_lan_ip"), command=lambda: copy_to_clipboard(get_local_lan_ip() or "127.0.0.1"))
-
-        menu_help.add_command(
-            label=t("menu_about"),
-            command=lambda: messagebox.showinfo(t("app_title"), t("about_text", ver=APP_VERSION), parent=root),
-        )
-
-        menubar.add_cascade(label=t("menu_ports"), menu=menu_ports)
-        menubar.add_cascade(label=t("menu_engine"), menu=menu_engine)
-        menubar.add_cascade(label=t("menu_view"), menu=menu_view)
-        menubar.add_cascade(label=t("menu_tools"), menu=menu_tools)
-        menubar.add_cascade(label=t("menu_help"), menu=menu_help)
-
-    # ------------------------------------------------------------------
-    # 2. ICON TOOLBAR (Qt / Classic Desktop style + right Search)
-    # ------------------------------------------------------------------
-    toolbar = tk.Frame(root, height=34)
-    toolbar.pack(fill="x", side="top")
-    toolbar_sep = tk.Frame(root, height=1)
-    toolbar_sep.pack(fill="x", side="top")
-
-    toolbar_buttons: list[tk.Button] = []
-
-    def make_tb_btn(parent: Any, icon_key: str, cmd: Any, tip_key: str) -> tk.Button:
-        btn = tk.Button(
-            parent,
-            image=icons[icon_key],
-            command=cmd,
-            relief="flat",
-            bd=1,
-            padx=5,
-            pady=4,
-            cursor="hand2",
-            takefocus=False,
-        )
-        btn.pack(side="left", padx=2, pady=3)
-        Tooltip(btn, lambda k=tip_key: t(k))
-
-        def _enter(_e: Any) -> None:
-            p = PALETTES[theme_mode]
-            btn.configure(bg=p["btn_hover"], highlightbackground=p["btn_hover_bd"], relief="solid")
-
-        def _leave(_e: Any) -> None:
-            p = PALETTES[theme_mode]
-            btn.configure(bg=p["toolbar"], relief="flat")
-
-        btn.bind("<Enter>", _enter)
-        btn.bind("<Leave>", _leave)
-        toolbar_buttons.append(btn)
-        return btn
-
-    def make_tb_sep(parent: Any) -> tk.Frame:
-        s = tk.Frame(parent, width=1, height=20)
-        s.pack(side="left", padx=5, pady=5)
-        return s
-
-    tb_seps: list[tk.Frame] = []
-
-    # Order adapted for NodeFlowPC (Core controls -> Port/Link -> Sync/Ping -> Delete/Settings)
-    tb_start = make_tb_btn(toolbar, "play", lambda: run_bg(ctrl.start_engine), "btn_start")
-    tb_stop = make_tb_btn(toolbar, "stop", lambda: run_bg(ctrl.stop_engine), "btn_stop")
-    tb_seps.append(make_tb_sep(toolbar))
-    tb_add_port = make_tb_btn(toolbar, "add_port", lambda: open_port_dialog(None), "btn_add_port")
-    tb_add_link = make_tb_btn(toolbar, "add_link", lambda: open_links_dialog(), "btn_add_link")
-    tb_sync = make_tb_btn(toolbar, "sync", lambda: run_bg(ctrl.sync_subscriptions), "btn_sync_subs")
-    tb_ping = make_tb_btn(toolbar, "ping", lambda: smart_ping(), "btn_ping")
-    tb_seps.append(make_tb_sep(toolbar))
-    tb_del = make_tb_btn(toolbar, "delete", lambda: delete_selected_item(), "btn_delete")
-    tb_settings = make_tb_btn(toolbar, "settings", lambda: open_settings_dialog(), "btn_settings")
-
-    # Right side of toolbar: LAN indicator, Theme icon, Filter input
-    tb_lan_btn = tk.Button(
-        toolbar,
-        image=icons["lock_local"],
-        command=lambda: open_settings_dialog(),
-        relief="flat",
-        bd=1,
-        padx=4,
-        pady=4,
-        cursor="hand2",
-        takefocus=False,
-    )
-    tb_lan_btn.pack(side="right", padx=(2, 6), pady=3)
-    Tooltip(tb_lan_btn, lambda: t("set_global_lan"))
-    toolbar_buttons.append(tb_lan_btn)
-
-    tb_theme_btn = tk.Button(
-        toolbar,
-        image=icons["theme_moon"],
-        command=lambda: toggle_theme(),
-        relief="flat",
-        bd=1,
-        padx=4,
-        pady=4,
-        cursor="hand2",
-        takefocus=False,
-    )
-    tb_theme_btn.pack(side="right", padx=2, pady=3)
-    Tooltip(tb_theme_btn, lambda: t("theme_dark") if theme_mode == "light" else t("theme_light"))
-    toolbar_buttons.append(tb_theme_btn)
-
-    search_wrap = tk.Frame(toolbar, bd=1, relief="solid")
-    search_wrap.pack(side="right", padx=(6, 6), pady=4)
-    search_icon_lbl = tk.Label(search_wrap, image=icons["search"], padx=3)
-    search_icon_lbl.pack(side="left")
-    search_entry = tk.Entry(search_wrap, textvariable=search_var, width=24, bd=0, font=("Segoe UI", 9))
-    search_entry.pack(side="left", padx=(2, 2), pady=2)
-    search_clear_btn = tk.Button(
-        search_wrap,
-        text="×",
-        bd=0,
-        relief="flat",
-        padx=4,
-        cursor="hand2",
-        font=("Segoe UI", 9, "bold"),
-        command=lambda: search_var.set(""),
-    )
-    search_clear_btn.pack(side="right")
-
-    # ------------------------------------------------------------------
-    # 3. MAIN 3-PANE WORKSPACE (Sidebar | Top Ports Table / Bottom Dock)
-    # ------------------------------------------------------------------
-    main_pane = tk.PanedWindow(root, orient="horizontal", sashwidth=4, sashrelief="flat", bd=0)
-    main_pane.pack(fill="both", expand=True)
-
-    # --- LEFT SIDEBAR (Filters with counters) ---
-    sidebar_frame = tk.Frame(main_pane, width=205)
-    sidebar_tree = ttk.Treeview(sidebar_frame, show="tree", selectmode="browse", style="Sidebar.Treeview")
-    sidebar_vsb = ttk.Scrollbar(sidebar_frame, orient="vertical", command=sidebar_tree.yview)
-    sidebar_tree.configure(yscrollcommand=sidebar_vsb.set)
-    sidebar_tree.pack(side="left", fill="both", expand=True)
-    sidebar_vsb.pack(side="right", fill="y")
-
-    # --- RIGHT VERTICAL PANED WINDOW (Ports Table + Bottom Inspector Dock) ---
-    right_pane = tk.PanedWindow(main_pane, orient="vertical", sashwidth=5, sashrelief="flat", bd=0)
-
-    main_pane.add(sidebar_frame, minsize=150, width=205)
-    main_pane.add(right_pane, minsize=520)
-
-    # --- TOP: PORTS TABLE ---
-    ports_panel = tk.Frame(right_pane, bd=1, relief="solid")
-    ports_cols = ("on", "port", "label", "server", "group", "ping", "status")
-    ports_tree = ttk.Treeview(ports_panel, columns=ports_cols, show="headings", selectmode="browse")
-    ports_vsb = ttk.Scrollbar(ports_panel, orient="vertical", command=ports_tree.yview)
-    ports_hsb = ttk.Scrollbar(ports_panel, orient="horizontal", command=ports_tree.xview)
-    ports_tree.configure(yscrollcommand=ports_vsb.set, xscrollcommand=ports_hsb.set)
-    ports_vsb.pack(side="right", fill="y")
-    ports_hsb.pack(side="bottom", fill="x")
-    ports_tree.pack(side="left", fill="both", expand=True)
-
-    ports_tree.column("on", width=86, anchor="w", stretch=False)
-    ports_tree.column("port", width=155, anchor="w", stretch=False)
-    ports_tree.column("label", width=130, anchor="w")
-    ports_tree.column("server", width=215, anchor="w")
-    ports_tree.column("group", width=135, anchor="w")
-    ports_tree.column("ping", width=75, anchor="e", stretch=False)
-    ports_tree.column("status", width=180, anchor="w")
-
-    # --- BOTTOM: INSPECTOR DOCK (with tabs along bottom edge like qBittorrent) ---
-    dock_panel = tk.Frame(right_pane, bd=1, relief="solid")
-    dock_body = tk.Frame(dock_panel)
-    dock_body.pack(fill="both", expand=True)
-
-    dock_tab_sep = tk.Frame(dock_panel, height=1)
-    dock_tab_sep.pack(fill="x", side="top")
-
-    dock_tabbar = tk.Frame(dock_panel, height=30)
-    dock_tabbar.pack(fill="x", side="bottom")
-
-    right_pane.add(ports_panel, minsize=180, height=310)
-    right_pane.add(dock_panel, minsize=150, height=230)
-
-    # --- Dock Tab 1: General (Selected Port Details + Quick Actions) ---
-    page_general = tk.Frame(dock_body)
-    gen_empty_lbl = tk.Label(page_general, font=("Segoe UI", 9), anchor="w", padx=12, pady=12)
-    gen_content = tk.Frame(page_general)
-
-    gen_grid = tk.Frame(gen_content)
-    gen_grid.pack(fill="both", expand=True, padx=10, pady=(8, 4))
-
-    gen_labels_k: dict[str, tk.Label] = {}
-    gen_labels_v: dict[str, tk.Label] = {}
-    gen_fields = [
-        ("port_addr", "gen_port_addr", 0, 0),
-        ("lan_addr", "gen_lan_addr", 0, 2),
-        ("server", "gen_server", 1, 0),
-        ("group", "gen_group", 1, 2),
-        ("proto", "gen_proto", 2, 0),
-        ("auth", "gen_auth", 2, 2),
-        ("exit_ip", "gen_exit_ip", 3, 0),
-        ("ping", "gen_ping", 3, 2),
-    ]
-    for fid, tkey, r, c in gen_fields:
-        lk = tk.Label(gen_grid, font=("Segoe UI", 9, "bold"), anchor="w")
-        lk.grid(row=r, column=c, sticky="w", padx=(0, 8), pady=3)
-        lv = tk.Label(gen_grid, font=("Segoe UI", 9), anchor="w")
-        lv.grid(row=r, column=c + 1, sticky="w", padx=(0, 24), pady=3)
-        gen_labels_k[fid] = lk
-        gen_labels_v[fid] = lv
-    gen_grid.columnconfigure(1, weight=1)
-    gen_grid.columnconfigure(3, weight=1)
-
-    gen_actions = tk.Frame(gen_content)
-    gen_actions.pack(fill="x", padx=10, pady=(4, 8))
-    btn_gen_pick = ttk.Button(gen_actions, style="Qt.TButton")
-    btn_gen_toggle = ttk.Button(gen_actions, style="Qt.TButton")
-    btn_gen_check = ttk.Button(gen_actions, style="Qt.TButton")
-    btn_gen_edit = ttk.Button(gen_actions, style="Qt.TButton")
-    btn_gen_copy = ttk.Button(gen_actions, style="Qt.TButton")
-    btn_gen_lan = ttk.Button(gen_actions, style="Qt.TButton")
-    btn_gen_fw = ttk.Button(gen_actions, style="Qt.TButton")
-    for b in (btn_gen_pick, btn_gen_toggle, btn_gen_check, btn_gen_edit, btn_gen_copy, btn_gen_lan, btn_gen_fw):
-        b.pack(side="left", padx=(0, 5))
-
-    # --- Dock Tab 2: Servers (Profiles list with quick assign to selected port) ---
-    page_servers = tk.Frame(dock_body)
-    srv_bar = tk.Frame(page_servers)
-    srv_bar.pack(fill="x", padx=6, pady=4)
-    btn_srv_assign = ttk.Button(srv_bar, style="Qt.TButton")
-    btn_srv_assign.pack(side="left", padx=(0, 5))
-    btn_srv_ping = ttk.Button(srv_bar, style="Qt.TButton")
-    btn_srv_ping.pack(side="left", padx=(0, 5))
-
-    srv_search_wrap = tk.Frame(srv_bar, bd=1, relief="solid")
-    srv_search_wrap.pack(side="right")
-    srv_search_icon = tk.Label(srv_search_wrap, image=icons["search"], padx=2)
-    srv_search_icon.pack(side="left")
-    srv_search_entry = tk.Entry(srv_search_wrap, textvariable=srv_search_var, width=22, bd=0, font=("Segoe UI", 9))
-    srv_search_entry.pack(side="left", padx=2, pady=1)
-
-    profs_wrap = tk.Frame(page_servers)
-    profs_wrap.pack(fill="both", expand=True)
-    profs_cols = ("name", "proto", "group", "bound", "ping")
-    profs_tree = ttk.Treeview(profs_wrap, columns=profs_cols, show="headings", selectmode="browse")
-    profs_vsb = ttk.Scrollbar(profs_wrap, orient="vertical", command=profs_tree.yview)
-    profs_tree.configure(yscrollcommand=profs_vsb.set)
-    profs_vsb.pack(side="right", fill="y")
-    profs_tree.pack(side="left", fill="both", expand=True)
-
-    profs_tree.column("name", width=270, anchor="w")
-    profs_tree.column("proto", width=75, anchor="center", stretch=False)
-    profs_tree.column("group", width=165, anchor="w")
-    profs_tree.column("bound", width=110, anchor="w")
-    profs_tree.column("ping", width=90, anchor="e", stretch=False)
-
-    # --- Dock Tab 3: Subscriptions ---
-    page_subs = tk.Frame(dock_body)
-    sub_form = tk.Frame(page_subs)
-    sub_form.pack(fill="x", padx=6, pady=4)
-    lbl_sub_url = tk.Label(sub_form, font=("Segoe UI", 9))
-    lbl_sub_url.pack(side="left")
-    ent_sub_url = tk.Entry(sub_form, textvariable=sub_url_var, width=34, font=("Segoe UI", 9))
-    ent_sub_url.pack(side="left", padx=(4, 8), fill="x", expand=True)
-    lbl_sub_name = tk.Label(sub_form, font=("Segoe UI", 9))
-    lbl_sub_name.pack(side="left")
-    ent_sub_name = tk.Entry(sub_form, textvariable=sub_name_var, width=14, font=("Segoe UI", 9))
-    ent_sub_name.pack(side="left", padx=(4, 6))
-    btn_sub_add = ttk.Button(sub_form, style="Qt.TButton")
-    btn_sub_add.pack(side="left", padx=(0, 4))
-    btn_sub_links = ttk.Button(sub_form, style="Qt.TButton")
-    btn_sub_links.pack(side="left", padx=(0, 4))
-    btn_sub_sync = ttk.Button(sub_form, style="Qt.TButton")
-    btn_sub_sync.pack(side="left", padx=(0, 4))
-    btn_sub_rename = ttk.Button(sub_form, style="Qt.TButton")
-    btn_sub_rename.pack(side="left", padx=(0, 4))
-    btn_sub_copy = ttk.Button(sub_form, style="Qt.TButton")
-    btn_sub_copy.pack(side="left", padx=(0, 4))
-    btn_sub_del = ttk.Button(sub_form, style="Qt.TButton")
-    btn_sub_del.pack(side="left")
-
-    subs_wrap = tk.Frame(page_subs)
-    subs_wrap.pack(fill="both", expand=True)
-    subs_cols = ("name", "url", "count", "sync")
-    subs_tree = ttk.Treeview(subs_wrap, columns=subs_cols, show="headings", selectmode="browse")
-    subs_vsb = ttk.Scrollbar(subs_wrap, orient="vertical", command=subs_tree.yview)
-    subs_tree.configure(yscrollcommand=subs_vsb.set)
-    subs_vsb.pack(side="right", fill="y")
-    subs_tree.pack(side="left", fill="both", expand=True)
-    subs_tree.column("name", width=180, anchor="w")
-    subs_tree.column("url", width=390, anchor="w")
-    subs_tree.column("count", width=75, anchor="center", stretch=False)
-    subs_tree.column("sync", width=130, anchor="w", stretch=False)
-
-    # --- Dock Tab 4: Core Logs ---
-    page_logs = tk.Frame(dock_body)
-    log_bar = tk.Frame(page_logs)
-    log_bar.pack(fill="x", padx=6, pady=3)
-    btn_log_pause = ttk.Button(log_bar, style="Qt.TButton")
-    btn_log_copy = ttk.Button(log_bar, style="Qt.TButton")
-    btn_log_clear = ttk.Button(log_bar, style="Qt.TButton")
-    for b in (btn_log_pause, btn_log_copy, btn_log_clear):
-        b.pack(side="left", padx=(0, 5))
-    log_box = scrolledtext.ScrolledText(page_logs, wrap="none", font=("Consolas", 9), state="disabled", bd=0)
-    log_box.pack(fill="both", expand=True)
-
-    dock_pages: dict[str, tk.Frame] = {
-        "general": page_general,
-        "servers": page_servers,
-        "subs": page_subs,
-        "logs": page_logs,
-    }
-
-    # Bottom tab buttons (qBittorrent bottom bar style)
-    dock_tab_btns: dict[str, tk.Button] = {}
-    tab_defs = [
-        ("general", "info", "btab_general"),
-        ("servers", "servers", "btab_servers"),
-        ("subs", "subs", "btab_subs"),
-        ("logs", "logs", "btab_logs"),
-    ]
-
-    def switch_bottom_tab(tab_key: str) -> None:
-        nonlocal active_bottom_tab
-        active_bottom_tab = tab_key
-        for k, fr in dock_pages.items():
-            fr.pack_forget()
-        dock_pages[tab_key].pack(fill="both", expand=True)
-        style_dock_tabs()
-
-    for tkey, ikey, lkey in tab_defs:
-        b = tk.Button(
-            dock_tabbar,
-            image=icons[ikey],
-            compound="left",
-            padx=8,
-            pady=3,
-            bd=1,
-            relief="flat",
-            font=("Segoe UI", 9),
-            cursor="hand2",
-            takefocus=False,
-            command=lambda k=tkey: switch_bottom_tab(k),
-        )
-        b.pack(side="left", padx=(4, 2), pady=3)
-        dock_tab_btns[tkey] = b
-
-    # ------------------------------------------------------------------
-    # 4. SEGMENTED STATUS BAR (Bottom Edge)
-    # ------------------------------------------------------------------
-    status_sep = tk.Frame(root, height=1)
-    status_sep.pack(fill="x", side="bottom")
-    statusbar = tk.Frame(root, height=24)
-    statusbar.pack(fill="x", side="bottom")
-
-    sb_msg_lbl = tk.Label(statusbar, textvariable=status_msg, anchor="w", font=("Segoe UI", 8), padx=8)
-    sb_msg_lbl.pack(side="left", fill="x", expand=True)
-
-    sb_divs: list[tk.Frame] = []
-
-    def add_sb_segment(text: str = "", icon_key: str | None = None, width: int | None = None, cmd: Any = None) -> tk.Label:
-        div = tk.Frame(statusbar, width=1, height=14)
-        div.pack(side="right", padx=2, pady=4)
-        sb_divs.append(div)
-        kw: dict[str, Any] = {"text": text, "font": ("Segoe UI", 8), "padx": 8}
-        if icon_key:
-            kw["image"] = icons[icon_key]
-            kw["compound"] = "left"
-        if width:
-            kw["width"] = width
-        lbl = tk.Label(statusbar, **kw)
-        if cmd:
-            lbl.configure(cursor="hand2")
-            lbl.bind("<Button-1>", lambda _e: cmd())
-        lbl.pack(side="right")
-        return lbl
-
-    # Added right-to-left
-    sb_lan_lbl = add_sb_segment("Local", "lock_local", cmd=lambda: open_settings_dialog())
-    sb_engine_lbl = add_sb_segment(t("status_stopped"), "dot_gray", cmd=lambda: run_bg(ctrl.stop_engine if engine.is_running() else ctrl.start_engine))
-    sb_profs_lbl = add_sb_segment("0")
-    sb_ports_lbl = add_sb_segment("0/0")
-    sb_core_lbl = add_sb_segment("Xray", cmd=lambda: open_settings_dialog())
-
-    # ------------------------------------------------------------------
-    # HELPERS, THEME & LOCALIZATION
-    # ------------------------------------------------------------------
-    def copy_to_clipboard(text: str) -> None:
-        root.clipboard_clear()
-        root.clipboard_append(text)
-        root.update_idletasks()
-        status_msg.set(t("msg_copied", val=text))
-
-    def run_bg(fn: Any, on_done: Any = None) -> None:
-        def _worker() -> None:
-            try:
-                res = fn()
-                root.after(0, lambda: (on_done(res, None) if on_done else refresh_ui()))
-            except Exception as exc:
-                err_s = str(exc)
-                root.after(0, lambda: (on_done(None, err_s) if on_done else status_msg.set(f"{t('msg_error')}: {err_s}")))
-
-        threading.Thread(target=_worker, daemon=True).start()
-
-    def style_dock_tabs() -> None:
-        p = PALETTES[theme_mode]
-        for k, b in dock_tab_btns.items():
-            if k == active_bottom_tab:
-                b.configure(
-                    bg=p["tab_active_bg"],
-                    fg=p["fg"],
-                    activebackground=p["tab_active_bg"],
-                    activeforeground=p["fg"],
-                    relief="solid",
-                    highlightbackground=p["tab_active_bd"],
-                )
+        def _on_bg_done(self, cb: Any, res: Any, err: Any) -> None:
+            if cb is not None:
+                cb(res, err)
+            elif err:
+                self.set_status(f"{self.t('msg_error')}: {err}")
             else:
-                b.configure(
-                    bg=p["toolbar"],
-                    fg=p["fg"],
-                    activebackground=p["btn_hover"],
-                    activeforeground=p["fg"],
-                    relief="flat",
-                )
+                self.refresh_ui()
 
-    def apply_layout_visibility() -> None:
-        panes_h = main_pane.panes()
-        sb_str = str(sidebar_frame)
-        if show_sidebar_var.get():
-            if sb_str not in panes_h:
-                main_pane.add(sidebar_frame, before=right_pane, minsize=150, width=205)
-        else:
-            if sb_str in panes_h:
-                main_pane.forget(sidebar_frame)
+        def set_status(self, msg: str) -> None:
+            self.status_msg_lbl.setText(msg)
 
-        panes_v = right_pane.panes()
-        dk_str = str(dock_panel)
-        if show_dock_var.get():
-            if dk_str not in panes_v:
-                right_pane.add(dock_panel, minsize=150, height=230)
-        else:
-            if dk_str in panes_v:
-                right_pane.forget(dock_panel)
+        def copy_to_clipboard(self, text: str) -> None:
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(text)
+            self.set_status(self.t("msg_copied", val=text))
 
-    def apply_theme() -> None:
-        p = PALETTES[theme_mode]
-        root.configure(bg=p["bg"])
-        main_pane.configure(bg=p["sep"])
-        right_pane.configure(bg=p["sep"])
+        # ------------------------------------------------------------------
+        # 1. MENU BAR
+        # ------------------------------------------------------------------
+        def _build_menus(self) -> None:
+            mb = self.menuBar()
+            self.m_ports = mb.addMenu("")
+            self.m_engine = mb.addMenu("")
+            self.m_view = mb.addMenu("")
+            self.m_tools = mb.addMenu("")
+            self.m_help = mb.addMenu("")
 
-        style.configure(".", background=p["bg"], foreground=p["fg"], fieldbackground=p["input_bg"], bordercolor=p["border"])
-        style.configure(
-            "Treeview",
-            background=p["row_odd"],
-            fieldbackground=p["row_odd"],
-            foreground=p["fg"],
-            rowheight=23,
-            borderwidth=0,
-            font=("Segoe UI", 9),
-        )
-        style.configure(
-            "Treeview.Heading",
-            background=p["head_bg"],
-            foreground=p["fg"],
-            relief="flat",
-            borderwidth=1,
-            font=("Segoe UI", 9),
-            padding=(4, 3),
-        )
-        style.map("Treeview.Heading", background=[("active", p["btn_hover"])])
-        style.map("Treeview", background=[("selected", p["sel_bg"])], foreground=[("selected", p["sel_fg"])])
+            self.act_m_add_port = QAction(self.icons["add_port"], "", self)
+            self.act_m_add_port.triggered.connect(lambda: self.open_port_dialog(None))
+            self.act_m_add_links = QAction(self.icons["add_link"], "", self)
+            self.act_m_add_links.triggered.connect(self.open_links_dialog)
+            self.act_m_sync = QAction(self.icons["sync"], "", self)
+            self.act_m_sync.triggered.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
+            self.act_m_exit = QAction("", self)
+            self.act_m_exit.triggered.connect(self.close)
 
-        style.configure(
-            "Sidebar.Treeview",
-            background=p["panel"],
-            fieldbackground=p["panel"],
-            foreground=p["fg"],
-            rowheight=22,
-            borderwidth=0,
-            font=("Segoe UI", 9),
-        )
-        style.map("Sidebar.Treeview", background=[("selected", p["sel_bg"])], foreground=[("selected", p["sel_fg"])])
+            self.m_ports.addAction(self.act_m_add_port)
+            self.m_ports.addAction(self.act_m_add_links)
+            self.m_ports.addAction(self.act_m_sync)
+            self.m_ports.addSeparator()
+            self.m_ports.addAction(self.act_m_exit)
 
-        style.configure(
-            "Qt.TButton",
-            background=p["btn_bg"],
-            foreground=p["fg"],
-            bordercolor=p["border"],
-            focuscolor=p["border"],
-            padding=(8, 3),
-            relief="raised",
-            font=("Segoe UI", 9),
-        )
-        style.map(
-            "Qt.TButton",
-            background=[("active", p["btn_hover"]), ("pressed", p["tab_active_bg"])],
-            bordercolor=[("active", p["btn_hover_bd"])],
-            foreground=[("active", p["fg"])],
-        )
-        style.configure("Lite.TCheckbutton", background=p["bg"], foreground=p["fg"], focuscolor=p["bg"])
-        style.map("Lite.TCheckbutton", background=[("active", p["bg"])], foreground=[("active", p["fg"])])
-        style.configure(
-            "TCombobox",
-            fieldbackground=p["input_bg"],
-            background=p["btn_bg"],
-            foreground=p["fg"],
-            arrowcolor=p["fg"],
-            bordercolor=p["border"],
-        )
-        style.map(
-            "TCombobox",
-            fieldbackground=[("readonly", p["input_bg"])],
-            foreground=[("readonly", p["fg"])],
-            selectbackground=[("readonly", p["input_bg"])],
-            selectforeground=[("readonly", p["fg"])],
-        )
+            self.act_m_start = QAction(self.icons["play"], "", self)
+            self.act_m_start.triggered.connect(lambda: self.run_bg(ctrl.start_engine))
+            self.act_m_stop = QAction(self.icons["stop"], "", self)
+            self.act_m_stop.triggered.connect(lambda: self.run_bg(ctrl.stop_engine))
+            self.act_m_restart = QAction(self.icons["sync"], "", self)
+            self.act_m_restart.triggered.connect(lambda: self.run_bg(ctrl.restart_engine_if_running))
+            self.act_m_chk_ports = QAction(self.icons["ping"], "", self)
+            self.act_m_chk_ports.triggered.connect(lambda: self.run_bg(ctrl.check_ports))
+            self.act_m_ping_profs = QAction(self.icons["ping"], "", self)
+            self.act_m_ping_profs.triggered.connect(lambda: self.run_bg(ctrl.ping_profiles))
+            self.act_m_clear_logs = QAction("", self)
+            self.act_m_clear_logs.triggered.connect(self.clear_logs)
 
-        # Chrome frames
-        toolbar.configure(bg=p["toolbar"])
-        toolbar_sep.configure(bg=p["sep"])
-        status_sep.configure(bg=p["sep"])
-        statusbar.configure(bg=p["toolbar"])
-        sidebar_frame.configure(bg=p["panel"])
-        ports_panel.configure(bg=p["border"])
-        dock_panel.configure(bg=p["border"])
-        dock_body.configure(bg=p["surface"])
-        dock_tab_sep.configure(bg=p["sep"])
-        dock_tabbar.configure(bg=p["toolbar"])
+            self.m_engine.addAction(self.act_m_start)
+            self.m_engine.addAction(self.act_m_stop)
+            self.m_engine.addAction(self.act_m_restart)
+            self.m_engine.addSeparator()
+            self.m_engine.addAction(self.act_m_chk_ports)
+            self.m_engine.addAction(self.act_m_ping_profs)
+            self.m_engine.addSeparator()
+            self.m_engine.addAction(self.act_m_clear_logs)
 
-        for s in tb_seps:
-            s.configure(bg=p["sep"])
-        for d in sb_divs:
-            d.configure(bg=p["sep"])
+            self.act_m_theme = QAction("", self)
+            self.act_m_theme.triggered.connect(self.toggle_theme)
+            self.m_view.addAction(self.act_m_theme)
 
-        for btn in toolbar_buttons:
-            btn.configure(bg=p["toolbar"], activebackground=p["btn_hover"])
-        tb_theme_btn.configure(image=icons["theme_sun"] if theme_mode == "dark" else icons["theme_moon"])
+            self.m_lang = self.m_view.addMenu("")
+            self.lang_group = QActionGroup(self)
+            self.lang_group.setExclusive(True)
+            self.lang_actions: dict[str, QAction] = {}
+            for code, lbl in LANGUAGES:
+                a = QAction(f"{lbl} ({code})", self, checkable=True)
+                a.setChecked(code == self.lang_code)
+                a.triggered.connect(lambda checked, c=code: self.set_language(c) if checked else None)
+                self.lang_group.addAction(a)
+                self.m_lang.addAction(a)
+                self.lang_actions[code] = a
 
-        for wrap, icon_l, ent in (
-            (search_wrap, search_icon_lbl, search_entry),
-            (srv_search_wrap, srv_search_icon, srv_search_entry),
-        ):
-            wrap.configure(bg=p["input_bg"], highlightbackground=p["border"])
-            icon_l.configure(bg=p["input_bg"])
-            ent.configure(bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"])
-        search_clear_btn.configure(bg=p["input_bg"], fg=p["muted"], activebackground=p["input_bg"], activeforeground=p["fg"])
+            self.m_view.addSeparator()
+            self.act_m_show_sb = QAction("", self, checkable=True, checked=True)
+            self.act_m_show_sb.triggered.connect(lambda ch: self.sidebar_tree.setVisible(ch))
+            self.act_m_show_dock = QAction("", self, checkable=True, checked=True)
+            self.act_m_show_dock.triggered.connect(lambda ch: self.dock_tabs.setVisible(ch))
+            self.m_view.addAction(self.act_m_show_sb)
+            self.m_view.addAction(self.act_m_show_dock)
 
-        for fr in (page_general, gen_content, gen_grid, gen_actions, page_servers, srv_bar, profs_wrap, page_subs, sub_form, subs_wrap, page_logs, log_bar):
-            fr.configure(bg=p["surface"])
-        gen_empty_lbl.configure(bg=p["surface"], fg=p["muted"])
-        for lk in gen_labels_k.values():
-            lk.configure(bg=p["surface"], fg=p["muted"])
-        for lv in gen_labels_v.values():
-            lv.configure(bg=p["surface"], fg=p["fg"])
-        for lbl in (lbl_sub_url, lbl_sub_name):
-            lbl.configure(bg=p["surface"], fg=p["fg"])
-        for ent in (ent_sub_url, ent_sub_name):
-            ent.configure(bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"], relief="solid", bd=1, highlightbackground=p["border"])
+            self.act_m_settings = QAction(self.icons["settings"], "", self)
+            self.act_m_settings.triggered.connect(self.open_settings_dialog)
+            self.act_m_open_data = QAction("", self)
+            self.act_m_open_data.triggered.connect(lambda: _open_folder_in_os(get_data_dir()))
+            self.act_m_copy_lan = QAction("", self)
+            self.act_m_copy_lan.triggered.connect(lambda: self.copy_to_clipboard(get_local_lan_ip() or "127.0.0.1"))
 
-        log_box.configure(bg=p["log_bg"], fg=p["log_fg"], insertbackground=p["fg"])
+            self.m_tools.addAction(self.act_m_settings)
+            self.m_tools.addSeparator()
+            self.m_tools.addAction(self.act_m_open_data)
+            self.m_tools.addAction(self.act_m_copy_lan)
 
-        for lbl in (sb_msg_lbl, sb_core_lbl, sb_ports_lbl, sb_profs_lbl, sb_engine_lbl, sb_lan_lbl):
-            lbl.configure(bg=p["toolbar"], fg=p["fg"])
-        sb_msg_lbl.configure(fg=p["muted"])
+            self.act_m_about = QAction(self.icons["info"], "", self)
+            self.act_m_about.triggered.connect(
+                lambda: QMessageBox.information(self, self.t("app_title"), self.t("about_text", ver=APP_VERSION))
+            )
+            self.m_help.addAction(self.act_m_about)
 
-        # Tree row tags
-        for tree in (ports_tree, profs_tree, subs_tree):
-            tree.tag_configure("odd", background=p["row_odd"])
-            tree.tag_configure("even", background=p["row_even"])
-        ports_tree.tag_configure("st_active", foreground=p["row_active_fg"])
-        ports_tree.tag_configure("st_disabled", foreground=p["row_disabled_fg"])
-        ports_tree.tag_configure("st_empty", foreground=p["muted"])
-        ports_tree.tag_configure("st_error", foreground=p["row_error_fg"])
+        # ------------------------------------------------------------------
+        # 2. ICON TOOLBAR
+        # ------------------------------------------------------------------
+        def _build_toolbar(self) -> None:
+            tb = QToolBar("MainToolbar", self)
+            tb.setMovable(False)
+            tb.setFloatable(False)
+            tb.setIconSize(QSize(20, 20))
+            self.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb)
+            self.toolbar = tb
 
-        sidebar_tree.tag_configure("section", font=("Segoe UI", 8, "bold"), foreground=p["muted"])
-        style_dock_tabs()
+            self.tb_start = tb.addAction(self.icons["play"], "")
+            self.tb_start.triggered.connect(lambda: self.run_bg(ctrl.start_engine))
+            self.tb_stop = tb.addAction(self.icons["stop"], "")
+            self.tb_stop.triggered.connect(lambda: self.run_bg(ctrl.stop_engine))
+            tb.addSeparator()
 
-    def apply_texts() -> None:
-        root.title(f"{t('app_title')} v{APP_VERSION}")
-        rebuild_menus()
+            self.tb_add_port = tb.addAction(self.icons["add_port"], "")
+            self.tb_add_port.triggered.connect(lambda: self.open_port_dialog(None))
+            self.tb_add_link = tb.addAction(self.icons["add_link"], "")
+            self.tb_add_link.triggered.connect(self.open_links_dialog)
+            self.tb_sync = tb.addAction(self.icons["sync"], "")
+            self.tb_sync.triggered.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
+            self.tb_ping = tb.addAction(self.icons["ping"], "")
+            self.tb_ping.triggered.connect(self.smart_ping)
+            tb.addSeparator()
 
-        for col, key in (
-            ("on", "col_on"),
-            ("port", "col_port"),
-            ("label", "col_label"),
-            ("server", "col_server"),
-            ("group", "col_group"),
-            ("ping", "col_ping"),
-            ("status", "col_status"),
-        ):
-            arrow = ""
-            if col == sort_col:
-                arrow = " ▾" if sort_rev else " ▴"
-            ports_tree.heading(col, text=t(key) + arrow, command=lambda c=col: on_sort_ports(c))
+            self.tb_del = tb.addAction(self.icons["delete"], "")
+            self.tb_del.triggered.connect(self.delete_selected_port)
+            self.tb_settings = tb.addAction(self.icons["settings"], "")
+            self.tb_settings.triggered.connect(self.open_settings_dialog)
 
-        for col, key in (
-            ("name", "col_server"),
-            ("proto", "col_proto"),
-            ("group", "col_group"),
-            ("bound", "col_bound"),
-            ("ping", "col_ping"),
-        ):
-            profs_tree.heading(col, text=t(key))
+            spacer = QWidget(self)
+            spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            tb.addWidget(spacer)
 
-        for col, key in (
-            ("name", "col_sub_name"),
-            ("url", "col_sub_url"),
-            ("count", "col_sub_count"),
-            ("sync", "col_sub_sync"),
-        ):
-            subs_tree.heading(col, text=t(key))
+            self.search_input = QLineEdit(self)
+            self.search_input.setFixedWidth(235)
+            self.search_input.setClearButtonEnabled(True)
+            self.search_input.addAction(self.icons["search"], QLineEdit.ActionPosition.LeadingPosition)
+            self.search_input.textChanged.connect(self._on_filter_text_changed)
+            tb.addWidget(self.search_input)
 
-        for tkey, _ikey, lkey in tab_defs:
-            dock_tab_btns[tkey].configure(text=" " + t(lkey))
+            self.tb_theme = tb.addAction(self.icons["theme_moon"], "")
+            self.tb_theme.triggered.connect(self.toggle_theme)
+            self.tb_lan = tb.addAction(self.icons["lock_local"], "")
+            self.tb_lan.triggered.connect(self.open_settings_dialog)
 
-        gen_empty_lbl.configure(text=t("gen_no_selection"))
-        for fid, tkey, _r, _c in gen_fields:
-            gen_labels_k[fid].configure(text=t(tkey))
+        # ------------------------------------------------------------------
+        # 3. 3-PANE WORKSPACE (Sidebar | Top Ports Table / Bottom Inspector)
+        # ------------------------------------------------------------------
+        def _build_workspace(self) -> None:
+            self.h_splitter = QSplitter(Qt.Orientation.Horizontal, self)
+            self.h_splitter.setHandleWidth(4)
+            self.setCentralWidget(self.h_splitter)
 
-        btn_gen_pick.configure(text=t("gen_btn_pick"))
-        btn_gen_toggle.configure(text=t("gen_btn_toggle"))
-        btn_gen_check.configure(text=t("gen_btn_check"))
-        btn_gen_edit.configure(text=t("gen_btn_edit"))
-        btn_gen_copy.configure(text=t("gen_btn_copy"))
-        btn_gen_lan.configure(text=t("gen_btn_lan"))
-        btn_gen_fw.configure(text=t("gen_btn_fw"))
+            # Left Sidebar
+            self.sidebar_tree = QTreeWidget(self)
+            self.sidebar_tree.setObjectName("sidebarTree")
+            self.sidebar_tree.setHeaderHidden(True)
+            self.sidebar_tree.setIndentation(14)
+            self.sidebar_tree.setIconSize(QSize(15, 15))
+            self.sidebar_tree.setMinimumWidth(160)
+            self.sidebar_tree.itemSelectionChanged.connect(self._on_sidebar_selected)
+            self.h_splitter.addWidget(self.sidebar_tree)
 
-        btn_srv_assign.configure(text=t("srv_assign_btn"))
-        btn_srv_ping.configure(text=t("srv_ping_btn"))
+            # Right Vertical Splitter
+            self.v_splitter = QSplitter(Qt.Orientation.Vertical, self)
+            self.v_splitter.setHandleWidth(5)
+            self.h_splitter.addWidget(self.v_splitter)
+            self.h_splitter.setSizes([210, 910])
 
-        lbl_sub_url.configure(text=t("sub_add_url"))
-        lbl_sub_name.configure(text=t("sub_add_name"))
-        btn_sub_add.configure(text=t("sub_btn_add"))
-        btn_sub_links.configure(text=t("sub_btn_add_links"))
-        btn_sub_sync.configure(text=t("sub_btn_sync"))
-        btn_sub_rename.configure(text=t("sub_btn_rename"))
-        btn_sub_copy.configure(text=t("sub_btn_copy"))
-        btn_sub_del.configure(text=t("sub_btn_del"))
+            # Top: Ports Table
+            self.ports_tree = QTreeWidget(self)
+            self.ports_tree.setColumnCount(7)
+            self.ports_tree.setRootIsDecorated(False)
+            self.ports_tree.setAlternatingRowColors(True)
+            self.ports_tree.setUniformRowHeights(True)
+            self.ports_tree.setSortingEnabled(True)
+            self.ports_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.ports_tree.customContextMenuRequested.connect(self._on_ports_context_menu)
+            self.ports_tree.itemSelectionChanged.connect(self._on_ports_selected)
+            self.ports_tree.itemDoubleClicked.connect(self._on_ports_double_click)
 
-        btn_log_pause.configure(text=t("log_resume") if log_paused else t("log_pause"))
-        btn_log_copy.configure(text=t("log_copy"))
-        btn_log_clear.configure(text=t("log_clear"))
+            hdr = self.ports_tree.header()
+            hdr.setStretchLastSection(True)
+            hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+            self.ports_tree.setColumnWidth(0, 92)
+            self.ports_tree.setColumnWidth(1, 160)
+            self.ports_tree.setColumnWidth(2, 130)
+            self.ports_tree.setColumnWidth(3, 220)
+            self.ports_tree.setColumnWidth(4, 130)
+            self.ports_tree.setColumnWidth(5, 76)
+            self.ports_tree.sortByColumn(1, Qt.SortOrder.AscendingOrder)
 
-    def toggle_theme() -> None:
-        nonlocal theme_mode
-        theme_mode = "light" if theme_mode == "dark" else "dark"
-        store.update_settings({"theme": theme_mode})
-        apply_theme()
-        apply_texts()
-        refresh_ui()
+            self.v_splitter.addWidget(self.ports_tree)
 
-    def set_language(code: str) -> None:
-        nonlocal lang_code
-        lang_code = code
-        lang_menu_var.set(code)
-        store.update_settings({"language": lang_code})
-        apply_texts()
-        refresh_ui()
+            # Bottom: Inspector Tabs (Tabs positioned on South edge like qBittorrent)
+            self.dock_tabs = QTabWidget(self)
+            self.dock_tabs.setTabPosition(QTabWidget.TabPosition.South)
+            self.dock_tabs.setIconSize(QSize(15, 15))
+            self.dock_tabs.setDocumentMode(False)
 
-    def on_sort_ports(col: str) -> None:
-        nonlocal sort_col, sort_rev
-        if sort_col == col:
-            sort_rev = not sort_rev
-        else:
-            sort_col = col
-            sort_rev = False
-        apply_texts()
-        render_ports_table()
+            self._build_tab_general()
+            self._build_tab_servers()
+            self._build_tab_subs()
+            self._build_tab_logs()
 
-    # ------------------------------------------------------------------
-    # SIDEBAR & FILTERING
-    # ------------------------------------------------------------------
-    def _port_group_key(slot: dict[str, Any]) -> str:
-        if not slot.get("profile_id"):
-            return ""
-        if slot.get("profile_source_type") == "manual":
-            return "__manual__"
-        return str(slot.get("profile_source_name") or "")
+            self.dock_tabs.addTab(self.page_general, self.icons["info"], "")
+            self.dock_tabs.addTab(self.page_servers, self.icons["servers"], "")
+            self.dock_tabs.addTab(self.page_subs, self.icons["subs"], "")
+            self.dock_tabs.addTab(self.page_logs, self.icons["logs"], "")
 
-    def _profile_by_id(pid: str | None) -> dict[str, Any] | None:
-        if not pid:
+            self.v_splitter.addWidget(self.dock_tabs)
+            self.v_splitter.setSizes([360, 250])
+
+        def _build_tab_general(self) -> None:
+            self.page_general = QWidget(self)
+            lay = QVBoxLayout(self.page_general)
+            lay.setContentsMargins(12, 10, 12, 8)
+            lay.setSpacing(8)
+
+            self.gen_empty_lbl = QLabel(self.page_general)
+            self.gen_empty_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            lay.addWidget(self.gen_empty_lbl)
+
+            self.gen_content = QWidget(self.page_general)
+            gl = QVBoxLayout(self.gen_content)
+            gl.setContentsMargins(0, 0, 0, 0)
+            gl.setSpacing(10)
+
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(14)
+            grid.setVerticalSpacing(6)
+
+            self.gen_k: dict[str, QLabel] = {}
+            self.gen_v: dict[str, QLabel] = {}
+            self.gen_spec = [
+                ("port_addr", "gen_port_addr", 0, 0),
+                ("lan_addr", "gen_lan_addr", 0, 2),
+                ("server", "gen_server", 1, 0),
+                ("group", "gen_group", 1, 2),
+                ("proto", "gen_proto", 2, 0),
+                ("auth", "gen_auth", 2, 2),
+                ("exit_ip", "gen_exit_ip", 3, 0),
+                ("ping", "gen_ping", 3, 2),
+            ]
+            bold_font = QFont()
+            bold_font.setBold(True)
+            for fid, _tkey, r, c in self.gen_spec:
+                lk = QLabel(self.gen_content)
+                lk.setFont(bold_font)
+                lv = QLabel("—", self.gen_content)
+                lv.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                grid.addWidget(lk, r, c)
+                grid.addWidget(lv, r, c + 1)
+                self.gen_k[fid] = lk
+                self.gen_v[fid] = lv
+            grid.setColumnStretch(1, 1)
+            grid.setColumnStretch(3, 1)
+            gl.addLayout(grid)
+
+            act_row = QHBoxLayout()
+            act_row.setSpacing(6)
+            self.btn_gen_pick = QPushButton(self.gen_content)
+            self.btn_gen_toggle = QPushButton(self.gen_content)
+            self.btn_gen_check = QPushButton(self.gen_content)
+            self.btn_gen_edit = QPushButton(self.gen_content)
+            self.btn_gen_copy = QPushButton(self.gen_content)
+            self.btn_gen_lan = QPushButton(self.gen_content)
+            self.btn_gen_fw = QPushButton(self.gen_content)
+
+            self.btn_gen_pick.clicked.connect(self._gen_pick_server)
+            self.btn_gen_toggle.clicked.connect(self._gen_toggle_port)
+            self.btn_gen_check.clicked.connect(self._gen_check_port)
+            self.btn_gen_edit.clicked.connect(self._gen_edit_port)
+            self.btn_gen_copy.clicked.connect(self._gen_copy_addr)
+            self.btn_gen_lan.clicked.connect(self._gen_copy_lan)
+            self.btn_gen_fw.clicked.connect(self._gen_open_fw)
+
+            for b in (
+                self.btn_gen_pick,
+                self.btn_gen_toggle,
+                self.btn_gen_check,
+                self.btn_gen_edit,
+                self.btn_gen_copy,
+                self.btn_gen_lan,
+                self.btn_gen_fw,
+            ):
+                act_row.addWidget(b)
+            act_row.addStretch(1)
+            gl.addLayout(act_row)
+            gl.addStretch(1)
+            lay.addWidget(self.gen_content)
+
+        def _build_tab_servers(self) -> None:
+            self.page_servers = QWidget(self)
+            lay = QVBoxLayout(self.page_servers)
+            lay.setContentsMargins(6, 6, 6, 6)
+            lay.setSpacing(5)
+
+            bar = QHBoxLayout()
+            bar.setSpacing(6)
+            self.btn_srv_assign = QPushButton(self.page_servers)
+            self.btn_srv_assign.clicked.connect(self.assign_selected_profile_to_selected_port)
+            self.btn_srv_ping = QPushButton(self.page_servers)
+            self.btn_srv_ping.clicked.connect(lambda: self.run_bg(ctrl.ping_profiles))
+            bar.addWidget(self.btn_srv_assign)
+            bar.addWidget(self.btn_srv_ping)
+            bar.addStretch(1)
+
+            self.srv_search = QLineEdit(self.page_servers)
+            self.srv_search.setFixedWidth(220)
+            self.srv_search.setClearButtonEnabled(True)
+            self.srv_search.addAction(self.icons["search"], QLineEdit.ActionPosition.LeadingPosition)
+            self.srv_search.textChanged.connect(lambda _: self.render_profiles_table())
+            bar.addWidget(self.srv_search)
+            lay.addLayout(bar)
+
+            self.profs_tree = QTreeWidget(self.page_servers)
+            self.profs_tree.setColumnCount(5)
+            self.profs_tree.setRootIsDecorated(False)
+            self.profs_tree.setAlternatingRowColors(True)
+            self.profs_tree.setUniformRowHeights(True)
+            self.profs_tree.setSortingEnabled(True)
+            self.profs_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.profs_tree.customContextMenuRequested.connect(self._on_profs_context_menu)
+            self.profs_tree.itemDoubleClicked.connect(lambda *_: self.assign_selected_profile_to_selected_port())
+            self.profs_tree.header().setStretchLastSection(True)
+            self.profs_tree.setColumnWidth(0, 290)
+            self.profs_tree.setColumnWidth(1, 80)
+            self.profs_tree.setColumnWidth(2, 165)
+            self.profs_tree.setColumnWidth(3, 110)
+            lay.addWidget(self.profs_tree)
+
+        def _build_tab_subs(self) -> None:
+            self.page_subs = QWidget(self)
+            lay = QVBoxLayout(self.page_subs)
+            lay.setContentsMargins(6, 6, 6, 6)
+            lay.setSpacing(5)
+
+            bar = QHBoxLayout()
+            bar.setSpacing(5)
+            self.lbl_sub_url = QLabel(self.page_subs)
+            self.ent_sub_url = QLineEdit(self.page_subs)
+            self.lbl_sub_name = QLabel(self.page_subs)
+            self.ent_sub_name = QLineEdit(self.page_subs)
+            self.ent_sub_name.setFixedWidth(130)
+            self.btn_sub_add = QPushButton(self.page_subs)
+            self.btn_sub_links = QPushButton(self.page_subs)
+            self.btn_sub_sync = QPushButton(self.page_subs)
+            self.btn_sub_rename = QPushButton(self.page_subs)
+            self.btn_sub_copy = QPushButton(self.page_subs)
+            self.btn_sub_del = QPushButton(self.page_subs)
+
+            self.btn_sub_add.clicked.connect(self.add_sub_action)
+            self.btn_sub_links.clicked.connect(self.open_links_dialog)
+            self.btn_sub_sync.clicked.connect(self.sync_selected_sub)
+            self.btn_sub_rename.clicked.connect(self.rename_selected_sub)
+            self.btn_sub_copy.clicked.connect(self.copy_selected_sub)
+            self.btn_sub_del.clicked.connect(self.delete_selected_sub)
+
+            bar.addWidget(self.lbl_sub_url)
+            bar.addWidget(self.ent_sub_url, 1)
+            bar.addWidget(self.lbl_sub_name)
+            bar.addWidget(self.ent_sub_name)
+            for b in (
+                self.btn_sub_add,
+                self.btn_sub_links,
+                self.btn_sub_sync,
+                self.btn_sub_rename,
+                self.btn_sub_copy,
+                self.btn_sub_del,
+            ):
+                bar.addWidget(b)
+            lay.addLayout(bar)
+
+            self.subs_tree = QTreeWidget(self.page_subs)
+            self.subs_tree.setColumnCount(4)
+            self.subs_tree.setRootIsDecorated(False)
+            self.subs_tree.setAlternatingRowColors(True)
+            self.subs_tree.setUniformRowHeights(True)
+            self.subs_tree.header().setStretchLastSection(True)
+            self.subs_tree.setColumnWidth(0, 180)
+            self.subs_tree.setColumnWidth(1, 410)
+            self.subs_tree.setColumnWidth(2, 80)
+            lay.addWidget(self.subs_tree)
+
+        def _build_tab_logs(self) -> None:
+            self.page_logs = QWidget(self)
+            lay = QVBoxLayout(self.page_logs)
+            lay.setContentsMargins(6, 6, 6, 6)
+            lay.setSpacing(5)
+
+            bar = QHBoxLayout()
+            bar.setSpacing(6)
+            self.btn_log_pause = QPushButton(self.page_logs)
+            self.btn_log_copy = QPushButton(self.page_logs)
+            self.btn_log_clear = QPushButton(self.page_logs)
+            self.btn_log_pause.clicked.connect(self.toggle_log_pause)
+            self.btn_log_copy.clicked.connect(lambda: self.copy_to_clipboard(self.log_box.toPlainText().strip()))
+            self.btn_log_clear.clicked.connect(self.clear_logs)
+            bar.addWidget(self.btn_log_pause)
+            bar.addWidget(self.btn_log_copy)
+            bar.addWidget(self.btn_log_clear)
+            bar.addStretch(1)
+            lay.addLayout(bar)
+
+            self.log_box = QPlainTextEdit(self.page_logs)
+            self.log_box.setReadOnly(True)
+            self.log_box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+            mono = QFont("Consolas" if sys.platform == "win32" else "Menlo", 9)
+            mono.setStyleHint(QFont.StyleHint.Monospace)
+            self.log_box.setFont(mono)
+            lay.addWidget(self.log_box)
+
+        # ------------------------------------------------------------------
+        # 4. SEGMENTED STATUS BAR
+        # ------------------------------------------------------------------
+        def _build_statusbar(self) -> None:
+            sb = QStatusBar(self)
+            self.setStatusBar(sb)
+
+            self.status_msg_lbl = QLabel(self.t("ready"), self)
+            sb.addWidget(self.status_msg_lbl, 1)
+
+            def add_sep() -> None:
+                line = QFrame(self)
+                line.setFrameShape(QFrame.Shape.VLine)
+                line.setFrameShadow(QFrame.Shadow.Sunken)
+                sb.addPermanentWidget(line)
+
+            add_sep()
+            self.sb_core_lbl = QLabel("Xray", self)
+            self.sb_core_lbl.setContentsMargins(6, 0, 6, 0)
+            sb.addPermanentWidget(self.sb_core_lbl)
+
+            add_sep()
+            self.sb_ports_lbl = QLabel("0/0", self)
+            self.sb_ports_lbl.setContentsMargins(6, 0, 6, 0)
+            sb.addPermanentWidget(self.sb_ports_lbl)
+
+            add_sep()
+            self.sb_profs_lbl = QLabel("0", self)
+            self.sb_profs_lbl.setContentsMargins(6, 0, 6, 0)
+            sb.addPermanentWidget(self.sb_profs_lbl)
+
+            add_sep()
+            self.sb_engine_icon = QLabel(self)
+            self.sb_engine_lbl = QLabel("", self)
+            self.sb_engine_lbl.setContentsMargins(2, 0, 6, 0)
+            sb.addPermanentWidget(self.sb_engine_icon)
+            sb.addPermanentWidget(self.sb_engine_lbl)
+
+            add_sep()
+            self.sb_lan_icon = QLabel(self)
+            self.sb_lan_lbl = QLabel("", self)
+            self.sb_lan_lbl.setContentsMargins(2, 0, 8, 0)
+            sb.addPermanentWidget(self.sb_lan_icon)
+            sb.addPermanentWidget(self.sb_lan_lbl)
+
+        # ------------------------------------------------------------------
+        # THEME & LOCALIZATION
+        # ------------------------------------------------------------------
+        def _apply_theme(self) -> None:
+            app.setStyleSheet(DARK_QSS if self.theme_mode == "dark" else LIGHT_QSS)
+            self.tb_theme.setIcon(self.icons["theme_sun"] if self.theme_mode == "dark" else self.icons["theme_moon"])
+
+        def _apply_texts(self) -> None:
+            self.setWindowTitle(f"{self.t('app_title')} v{APP_VERSION}")
+
+            self.m_ports.setTitle(self.t("menu_ports"))
+            self.m_engine.setTitle(self.t("menu_engine"))
+            self.m_view.setTitle(self.t("menu_view"))
+            self.m_tools.setTitle(self.t("menu_tools"))
+            self.m_help.setTitle(self.t("menu_help"))
+
+            self.act_m_add_port.setText(self.t("menu_add_port"))
+            self.act_m_add_links.setText(self.t("menu_add_links"))
+            self.act_m_sync.setText(self.t("menu_sync_subs"))
+            self.act_m_exit.setText(self.t("menu_exit"))
+            self.act_m_start.setText(self.t("menu_start"))
+            self.act_m_stop.setText(self.t("menu_stop"))
+            self.act_m_restart.setText(self.t("menu_restart"))
+            self.act_m_chk_ports.setText(self.t("menu_check_ports"))
+            self.act_m_ping_profs.setText(self.t("menu_ping_profs"))
+            self.act_m_clear_logs.setText(self.t("menu_clear_logs"))
+            self.act_m_theme.setText(self.t("menu_toggle_theme"))
+            self.m_lang.setTitle(self.t("menu_language"))
+            self.act_m_show_sb.setText(self.t("menu_show_sidebar"))
+            self.act_m_show_dock.setText(self.t("menu_show_dock"))
+            self.act_m_settings.setText(self.t("menu_settings"))
+            self.act_m_open_data.setText(self.t("menu_open_data"))
+            self.act_m_copy_lan.setText(self.t("menu_copy_lan_ip"))
+            self.act_m_about.setText(self.t("menu_about"))
+
+            self.tb_start.setToolTip(self.t("btn_start"))
+            self.tb_stop.setToolTip(self.t("btn_stop"))
+            self.tb_add_port.setToolTip(self.t("btn_add_port"))
+            self.tb_add_link.setToolTip(self.t("btn_add_link"))
+            self.tb_sync.setToolTip(self.t("btn_sync_subs"))
+            self.tb_ping.setToolTip(self.t("btn_ping"))
+            self.tb_del.setToolTip(self.t("btn_delete"))
+            self.tb_settings.setToolTip(self.t("btn_settings"))
+            self.tb_theme.setToolTip(self.t("theme_dark") if self.theme_mode == "light" else self.t("theme_light"))
+            self.tb_lan.setToolTip(self.t("set_global_lan"))
+
+            self.search_input.setPlaceholderText(self.t("filter_placeholder"))
+            self.srv_search.setPlaceholderText(self.t("srv_filter_ph"))
+
+            self.ports_tree.setHeaderLabels([
+                self.t("col_on"),
+                self.t("col_port"),
+                self.t("col_label"),
+                self.t("col_server"),
+                self.t("col_group"),
+                self.t("col_ping"),
+                self.t("col_status"),
+            ])
+            self.profs_tree.setHeaderLabels([
+                self.t("col_server"),
+                self.t("col_proto"),
+                self.t("col_group"),
+                self.t("col_bound"),
+                self.t("col_ping"),
+            ])
+            self.subs_tree.setHeaderLabels([
+                self.t("col_sub_name"),
+                self.t("col_sub_url"),
+                self.t("col_sub_count"),
+                self.t("col_sub_sync"),
+            ])
+
+            self.dock_tabs.setTabText(0, self.t("btab_general"))
+            self.dock_tabs.setTabText(1, self.t("btab_servers"))
+            self.dock_tabs.setTabText(2, self.t("btab_subs"))
+            self.dock_tabs.setTabText(3, self.t("btab_logs"))
+
+            self.gen_empty_lbl.setText(self.t("gen_no_selection"))
+            for fid, tkey, _r, _c in self.gen_spec:
+                self.gen_k[fid].setText(self.t(tkey))
+
+            self.btn_gen_pick.setText(self.t("gen_btn_pick"))
+            self.btn_gen_toggle.setText(self.t("gen_btn_toggle"))
+            self.btn_gen_check.setText(self.t("gen_btn_check"))
+            self.btn_gen_edit.setText(self.t("gen_btn_edit"))
+            self.btn_gen_copy.setText(self.t("gen_btn_copy"))
+            self.btn_gen_lan.setText(self.t("gen_btn_lan"))
+            self.btn_gen_fw.setText(self.t("gen_btn_fw"))
+
+            self.btn_srv_assign.setText(self.t("srv_assign_btn"))
+            self.btn_srv_ping.setText(self.t("srv_ping_btn"))
+
+            self.lbl_sub_url.setText(self.t("sub_add_url"))
+            self.lbl_sub_name.setText(self.t("sub_add_name"))
+            self.btn_sub_add.setText(self.t("sub_btn_add"))
+            self.btn_sub_links.setText(self.t("sub_btn_add_links"))
+            self.btn_sub_sync.setText(self.t("sub_btn_sync"))
+            self.btn_sub_rename.setText(self.t("sub_btn_rename"))
+            self.btn_sub_copy.setText(self.t("sub_btn_copy"))
+            self.btn_sub_del.setText(self.t("sub_btn_del"))
+
+            self.btn_log_pause.setText(self.t("log_resume") if self.log_paused else self.t("log_pause"))
+            self.btn_log_copy.setText(self.t("log_copy"))
+            self.btn_log_clear.setText(self.t("log_clear"))
+
+        def toggle_theme(self) -> None:
+            self.theme_mode = "light" if self.theme_mode == "dark" else "dark"
+            store.update_settings({"theme": self.theme_mode})
+            self._apply_theme()
+            self._apply_texts()
+            self.refresh_ui()
+
+        def set_language(self, code: str) -> None:
+            self.lang_code = code
+            store.update_settings({"language": self.lang_code})
+            self._apply_texts()
+            self.refresh_ui()
+
+        # ------------------------------------------------------------------
+        # DATA HELPERS & RENDERING
+        # ------------------------------------------------------------------
+        def _profile_by_id(self, pid: str | None) -> dict[str, Any] | None:
+            if not pid:
+                return None
+            for pr in self.snapshot.get("profiles") or []:
+                if pr["id"] == pid:
+                    return pr
             return None
-        for pr in snapshot.get("profiles") or []:
-            if pr["id"] == pid:
-                return pr
-        return None
 
-    def _slot_status_kind(slot: dict[str, Any]) -> str:
-        chk = slot.get("last_check") or {}
-        if not slot.get("enabled"):
-            return "disabled"
-        if not slot.get("profile_id"):
-            return "empty"
-        if chk.get("error"):
-            return "error"
-        return "active"
+        def _port_group_key(self, slot: dict[str, Any]) -> str:
+            if not slot.get("profile_id"):
+                return ""
+            if slot.get("profile_source_type") == "manual":
+                return "__manual__"
+            return str(slot.get("profile_source_name") or "")
 
-    def render_sidebar() -> None:
-        ports = snapshot.get("ports") or []
-        profs = snapshot.get("profiles") or []
-        global_lan = bool((snapshot.get("settings") or {}).get("allow_lan", False))
+        def _slot_status_kind(self, slot: dict[str, Any]) -> str:
+            chk = slot.get("last_check") or {}
+            if not slot.get("enabled"):
+                return "disabled"
+            if not slot.get("profile_id"):
+                return "empty"
+            if chk.get("error"):
+                return "error"
+            return "active"
 
-        cnt_all = len(ports)
-        cnt_active = sum(1 for s in ports if _slot_status_kind(s) == "active")
-        cnt_disabled = sum(1 for s in ports if _slot_status_kind(s) == "disabled")
-        cnt_empty = sum(1 for s in ports if _slot_status_kind(s) == "empty")
-        cnt_lan = sum(1 for s in ports if global_lan or bool(s.get("allow_lan")))
-        cnt_err = sum(1 for s in ports if _slot_status_kind(s) == "error")
+        def _get_selected_slot(self) -> dict[str, Any] | None:
+            items = self.ports_tree.selectedItems()
+            sid = items[0].data(0, Qt.ItemDataRole.UserRole + 1) if items else self.selected_port_id
+            if not sid:
+                return None
+            return next((s for s in (self.snapshot.get("ports") or []) if s["id"] == sid), None)
 
-        # Count profiles per group
-        group_counts: dict[str, int] = {}
-        manual_cnt = 0
-        proto_counts: dict[str, int] = {}
-        for pr in profs:
-            if pr.get("source_type") == "manual":
-                manual_cnt += 1
+        def _build_lan_link(self, slot: dict[str, Any]) -> str:
+            host = get_local_lan_ip() or "127.0.0.1"
+            remark = urllib.parse.quote(str(slot.get("label") or f"Port {slot['port']}"), safe="")
+            if slot.get("lan_auth_enabled") and slot.get("lan_user") and slot.get("lan_pass"):
+                u = urllib.parse.quote(str(slot["lan_user"]).strip(), safe="")
+                pw = urllib.parse.quote(str(slot["lan_pass"]).strip(), safe="")
+                return f"socks5://{u}:{pw}@{host}:{slot['port']}#{remark}"
+            return f"socks5://{host}:{slot['port']}#{remark}"
+
+        def render_sidebar(self) -> None:
+            ports = self.snapshot.get("ports") or []
+            profs = self.snapshot.get("profiles") or []
+            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
+
+            cnt_all = len(ports)
+            cnt_active = sum(1 for s in ports if self._slot_status_kind(s) == "active")
+            cnt_disabled = sum(1 for s in ports if self._slot_status_kind(s) == "disabled")
+            cnt_empty = sum(1 for s in ports if self._slot_status_kind(s) == "empty")
+            cnt_lan = sum(1 for s in ports if global_lan or bool(s.get("allow_lan")))
+            cnt_err = sum(1 for s in ports if self._slot_status_kind(s) == "error")
+
+            group_counts: dict[str, int] = {}
+            manual_cnt = 0
+            proto_counts: dict[str, int] = {}
+            for pr in profs:
+                if pr.get("source_type") == "manual":
+                    manual_cnt += 1
+                else:
+                    gn = str(pr.get("source_name") or "")
+                    if gn:
+                        group_counts[gn] = group_counts.get(gn, 0) + 1
+                proto = str(pr.get("protocol") or "").lower()
+                if proto:
+                    proto_counts[proto] = proto_counts.get(proto, 0) + 1
+
+            # Remember active sidebar key & expanded sections
+            cur_key = f"st:{self.filter_status}"
+            if self.filter_group != "__all__":
+                cur_key = f"grp:{self.filter_group}"
+            elif self.filter_proto != "__all__":
+                cur_key = f"pro:{self.filter_proto}"
+
+            expanded = {"sec:status": True, "sec:groups": True, "sec:protos": True}
+            for i in range(self.sidebar_tree.topLevelItemCount()):
+                top = self.sidebar_tree.topLevelItem(i)
+                if top is not None:
+                    k = top.data(0, Qt.ItemDataRole.UserRole)
+                    if k in expanded:
+                        expanded[k] = top.isExpanded()
+
+            self._updating_sidebar = True
+            self.sidebar_tree.clear()
+
+            sec_font = QFont()
+            sec_font.setBold(True)
+            sec_font.setPointSize(max(8, sec_font.pointSize() - 1))
+            sec_fg = QColor("#666666" if self.theme_mode == "light" else "#9a9a9a")
+
+            def add_section(sec_key: str, title: str) -> QTreeWidgetItem:
+                it = QTreeWidgetItem([title])
+                it.setData(0, Qt.ItemDataRole.UserRole, sec_key)
+                it.setFont(0, sec_font)
+                it.setForeground(0, sec_fg)
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                self.sidebar_tree.addTopLevelItem(it)
+                it.setExpanded(expanded.get(sec_key, True))
+                return it
+
+            def add_child(parent: QTreeWidgetItem, key: str, label: str, icon_key: str) -> None:
+                ch = QTreeWidgetItem([label])
+                ch.setData(0, Qt.ItemDataRole.UserRole, key)
+                ch.setIcon(0, self.icons[icon_key])
+                parent.addChild(ch)
+                if key == cur_key:
+                    ch.setSelected(True)
+
+            s_st = add_section("sec:status", self.t("sb_status"))
+            for key, label, ik in (
+                ("st:all", self.t("sb_all", n=cnt_all), "dot_blue"),
+                ("st:active", self.t("sb_active", n=cnt_active), "dot_green"),
+                ("st:disabled", self.t("sb_disabled", n=cnt_disabled), "dot_gray"),
+                ("st:empty", self.t("sb_empty", n=cnt_empty), "dot_orange"),
+                ("st:lan", self.t("sb_lan", n=cnt_lan), "lock_lan"),
+                ("st:error", self.t("sb_error", n=cnt_err), "dot_red"),
+            ):
+                add_child(s_st, key, label, ik)
+
+            s_grp = add_section("sec:groups", self.t("sb_groups"))
+            add_child(s_grp, "grp:__all__", self.t("sb_all_groups", n=len(profs)), "subs")
+            if manual_cnt > 0:
+                add_child(s_grp, "grp:__manual__", f"{self.t('source_manual')} ({manual_cnt})", "tag")
+            for gn in sorted(group_counts.keys(), key=str.lower):
+                add_child(s_grp, f"grp:{gn}", f"{gn} ({group_counts[gn]})", "tag")
+
+            s_pro = add_section("sec:protos", self.t("sb_protocols"))
+            add_child(s_pro, "pro:__all__", self.t("sb_all_protos", n=len(profs)), "servers")
+            for pk in sorted(proto_counts.keys()):
+                add_child(s_pro, f"pro:{pk}", f"{pk.upper()} ({proto_counts[pk]})", "dot_blue")
+
+            self._updating_sidebar = False
+
+        def _on_sidebar_selected(self) -> None:
+            if self._updating_sidebar:
+                return
+            items = self.sidebar_tree.selectedItems()
+            if not items:
+                return
+            key = str(items[0].data(0, Qt.ItemDataRole.UserRole) or "")
+            if key.startswith("st:"):
+                self.filter_status = key[3:]
+                self.filter_group = "__all__"
+                self.filter_proto = "__all__"
+            elif key.startswith("grp:"):
+                self.filter_group = key[4:]
+                self.filter_status = "all"
+                self.filter_proto = "__all__"
+            elif key.startswith("pro:"):
+                self.filter_proto = key[4:]
+                self.filter_status = "all"
+                self.filter_group = "__all__"
             else:
-                gn = str(pr.get("source_name") or "")
-                if gn:
-                    group_counts[gn] = group_counts.get(gn, 0) + 1
-            proto = str(pr.get("protocol") or "").lower()
-            if proto:
-                proto_counts[proto] = proto_counts.get(proto, 0) + 1
+                return
+            self.render_ports_table()
+            self.render_profiles_table()
 
-        # Preserve open/closed state of sections
-        sec_open = {
-            "sec:status": True,
-            "sec:groups": True,
-            "sec:protos": True,
-        }
-        for sid in list(sec_open):
-            if sidebar_tree.exists(sid):
-                sec_open[sid] = bool(sidebar_tree.item(sid, "open"))
+        def _on_filter_text_changed(self, _txt: str) -> None:
+            self.render_ports_table()
+            self.render_profiles_table()
 
-        cur_sel = sidebar_tree.selection()
-        cur_iid = cur_sel[0] if cur_sel else f"st:{filter_status}"
+        def render_ports_table(self) -> None:
+            ports = list(self.snapshot.get("ports") or [])
+            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
+            q = self.search_input.text().strip().lower()
 
-        sidebar_tree.delete(*sidebar_tree.get_children())
+            prev_sel = self.ports_tree.selectedItems()
+            keep_id = prev_sel[0].data(0, Qt.ItemDataRole.UserRole + 1) if prev_sel else self.selected_port_id
 
-        # Section: STATUS
-        sidebar_tree.insert("", "end", iid="sec:status", text=t("sb_status"), open=sec_open["sec:status"], tags=("section",))
-        for key, label, icon_k in (
-            ("all", t("sb_all", n=cnt_all), "dot_blue"),
-            ("active", t("sb_active", n=cnt_active), "dot_green"),
-            ("disabled", t("sb_disabled", n=cnt_disabled), "dot_gray"),
-            ("empty", t("sb_empty", n=cnt_empty), "dot_orange"),
-            ("lan", t("sb_lan", n=cnt_lan), "lock_lan"),
-            ("error", t("sb_error", n=cnt_err), "dot_red"),
-        ):
-            sidebar_tree.insert("sec:status", "end", iid=f"st:{key}", text=" " + label, image=icons[icon_k])
+            was_sorting = self.ports_tree.isSortingEnabled()
+            self.ports_tree.setSortingEnabled(False)
+            self.ports_tree.blockSignals(True)
+            self.ports_tree.clear()
 
-        # Section: GROUPS / SUBSCRIPTIONS
-        sidebar_tree.insert("", "end", iid="sec:groups", text=t("sb_groups"), open=sec_open["sec:groups"], tags=("section",))
-        sidebar_tree.insert("sec:groups", "end", iid="grp:__all__", text=" " + t("sb_all_groups", n=len(profs)), image=icons["subs"])
-        if manual_cnt > 0:
-            sidebar_tree.insert("sec:groups", "end", iid="grp:__manual__", text=f" {t('source_manual')} ({manual_cnt})", image=icons["tag"])
-        for gn in sorted(group_counts.keys(), key=str.lower):
-            sidebar_tree.insert("sec:groups", "end", iid=f"grp:{gn}", text=f" {gn} ({group_counts[gn]})", image=icons["tag"])
+            c_active = QColor("#1a5fb4" if self.theme_mode == "light" else "#6cb6ff")
+            c_disabled = QColor("#7a7a7a")
+            c_empty = QColor("#666666" if self.theme_mode == "light" else "#9a9a9a")
+            c_error = QColor("#c62828" if self.theme_mode == "light" else "#f48771")
 
-        # Section: PROTOCOLS
-        sidebar_tree.insert("", "end", iid="sec:protos", text=t("sb_protocols"), open=sec_open["sec:protos"], tags=("section",))
-        sidebar_tree.insert("sec:protos", "end", iid="pro:__all__", text=" " + t("sb_all_protos", n=len(profs)), image=icons["servers"])
-        for pk in sorted(proto_counts.keys()):
-            sidebar_tree.insert("sec:protos", "end", iid=f"pro:{pk}", text=f" {pk.upper()} ({proto_counts[pk]})", image=icons["dot_blue"])
+            selected_item: QTreeWidgetItem | None = None
+            first_item: QTreeWidgetItem | None = None
 
-        if cur_iid and sidebar_tree.exists(cur_iid):
-            sidebar_tree.selection_set(cur_iid)
-
-    def on_sidebar_select(_ev: Any = None) -> None:
-        nonlocal filter_status, filter_group, filter_proto
-        sel = sidebar_tree.selection()
-        if not sel:
-            return
-        iid = sel[0]
-        if iid.startswith("st:"):
-            filter_status = iid[3:]
-            filter_group = "__all__"
-            filter_proto = "__all__"
-        elif iid.startswith("grp:"):
-            filter_group = iid[4:]
-            filter_status = "all"
-            filter_proto = "__all__"
-        elif iid.startswith("pro:"):
-            filter_proto = iid[4:]
-            filter_status = "all"
-            filter_group = "__all__"
-        else:
-            return
-        render_ports_table()
-        render_profiles_table()
-
-    # ------------------------------------------------------------------
-    # RENDER TABLES & GENERAL INSPECTOR
-    # ------------------------------------------------------------------
-    def render_ports_table() -> None:
-        nonlocal selected_port_id
-        ports = list(snapshot.get("ports") or [])
-        global_lan = bool((snapshot.get("settings") or {}).get("allow_lan", False))
-        q = search_var.get().strip().lower()
-
-        filtered: list[dict[str, Any]] = []
-        for s in ports:
-            sk = _slot_status_kind(s)
-            is_lan = global_lan or bool(s.get("allow_lan"))
-            if filter_status == "active" and sk != "active":
-                continue
-            elif filter_status == "disabled" and sk != "disabled":
-                continue
-            elif filter_status == "empty" and sk != "empty":
-                continue
-            elif filter_status == "lan" and not is_lan:
-                continue
-            elif filter_status == "error" and sk != "error":
-                continue
-
-            if filter_group != "__all__":
-                if _port_group_key(s) != filter_group:
+            for s in ports:
+                sk = self._slot_status_kind(s)
+                is_lan = global_lan or bool(s.get("allow_lan"))
+                if self.filter_status == "active" and sk != "active":
+                    continue
+                elif self.filter_status == "disabled" and sk != "disabled":
+                    continue
+                elif self.filter_status == "empty" and sk != "empty":
+                    continue
+                elif self.filter_status == "lan" and not is_lan:
+                    continue
+                elif self.filter_status == "error" and sk != "error":
                     continue
 
-            if filter_proto != "__all__":
-                pr = _profile_by_id(s.get("profile_id"))
-                if not pr or str(pr.get("protocol") or "").lower() != filter_proto:
+                if self.filter_group != "__all__" and self._port_group_key(s) != self.filter_group:
                     continue
 
-            if q:
-                hay = " ".join(
-                    [
+                if self.filter_proto != "__all__":
+                    pr = self._profile_by_id(s.get("profile_id"))
+                    if not pr or str(pr.get("protocol") or "").lower() != self.filter_proto:
+                        continue
+
+                if q:
+                    hay = " ".join([
                         str(s.get("port", "")),
                         str(s.get("label") or ""),
                         str(s.get("profile_name") or ""),
                         str(s.get("profile_source_name") or ""),
                         str((s.get("last_check") or {}).get("ip") or ""),
-                    ]
-                ).lower()
-                if q not in hay:
-                    continue
-            filtered.append(s)
+                    ]).lower()
+                    if q not in hay:
+                        continue
 
-        def _sort_key(s: dict[str, Any]) -> Any:
-            if sort_col == "port":
-                return int(s.get("port") or 0)
-            if sort_col == "on":
-                return _slot_status_kind(s)
-            if sort_col == "label":
-                return str(s.get("label") or "").lower()
-            if sort_col == "server":
-                return str(s.get("profile_name") or "").lower()
-            if sort_col == "group":
-                return str(s.get("profile_source_name") or "").lower()
-            if sort_col == "ping":
-                ms = (s.get("last_check") or {}).get("ping_ms")
-                return int(ms) if ms is not None else 999999
-            return str((s.get("last_check") or {}).get("ip") or "")
+                host = "0.0.0.0" if is_lan else "127.0.0.1"
+                port_txt = f"{host}:{s['port']}" + (" [LAN]" if is_lan else "")
+                srv_txt = s.get("profile_name") or self.t("empty_slot")
+                grp_txt = "—"
+                if s.get("profile_id"):
+                    grp_txt = (
+                        self.t("source_manual")
+                        if s.get("profile_source_type") == "manual"
+                        else (s.get("profile_source_name") or "—")
+                    )
 
-        filtered.sort(key=_sort_key, reverse=sort_rev)
+                chk = s.get("last_check") or {}
+                if sk == "active":
+                    st_txt, st_icon, fg = self.t("st_active"), "dot_green", c_active
+                elif sk == "disabled":
+                    st_txt, st_icon, fg = self.t("st_disabled"), "dot_gray", c_disabled
+                elif sk == "error":
+                    st_txt, st_icon, fg = self.t("st_error"), "dot_red", c_error
+                else:
+                    st_txt, st_icon, fg = self.t("st_empty"), "dot_orange", c_empty
 
-        prev_sel = ports_tree.selection()
-        keep_id = prev_sel[0] if prev_sel else selected_port_id
+                ms_val = chk.get("ping_ms")
+                ping_txt = f"{ms_val} ms" if ms_val is not None else "—"
+                if chk.get("ok"):
+                    cc = f" [{chk['country_code']}]" if chk.get("country_code") else ""
+                    info_txt = f"{chk.get('ip', 'OK')}{cc}"
+                elif chk.get("error"):
+                    info_txt = str(chk["error"])[:56]
+                else:
+                    info_txt = "—"
 
-        ports_tree.delete(*ports_tree.get_children())
-        for idx, s in enumerate(filtered):
-            is_lan = global_lan or bool(s.get("allow_lan"))
-            host = "0.0.0.0" if is_lan else "127.0.0.1"
-            port_txt = f"{host}:{s['port']}" + (" [LAN]" if is_lan else "")
-            srv_txt = s.get("profile_name") or t("empty_slot")
-            grp_txt = "—"
-            if s.get("profile_id"):
-                grp_txt = t("source_manual") if s.get("profile_source_type") == "manual" else (s.get("profile_source_name") or "—")
+                item = NumericTreeItem([st_txt, port_txt, s.get("label") or "", srv_txt, grp_txt, ping_txt, info_txt])
+                item.setIcon(0, self.icons[st_icon])
+                item.setData(0, Qt.ItemDataRole.UserRole + 1, s["id"])
+                item.setData(1, Qt.ItemDataRole.UserRole, int(s.get("port") or 0))
+                item.setData(5, Qt.ItemDataRole.UserRole, int(ms_val) if ms_val is not None else 999999)
+                item.setTextAlignment(5, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                for col in range(7):
+                    item.setForeground(col, fg)
 
-            sk = _slot_status_kind(s)
-            chk = s.get("last_check") or {}
-            if sk == "active":
-                on_txt = f"▲ {t('st_active')}"
-                st_tag = "st_active"
-            elif sk == "disabled":
-                on_txt = f"⏸ {t('st_disabled')}"
-                st_tag = "st_disabled"
-            elif sk == "error":
-                on_txt = f"✕ {t('st_error')}"
-                st_tag = "st_error"
+                self.ports_tree.addTopLevelItem(item)
+                if first_item is None:
+                    first_item = item
+                if s["id"] == keep_id:
+                    selected_item = item
+
+            self.ports_tree.setSortingEnabled(was_sorting)
+            target = selected_item or first_item
+            if target is not None:
+                target.setSelected(True)
+                self.selected_port_id = target.data(0, Qt.ItemDataRole.UserRole + 1)
             else:
-                on_txt = f"○ {t('st_empty')}"
-                st_tag = "st_empty"
+                self.selected_port_id = None
+            self.ports_tree.blockSignals(False)
+            self.render_general_inspector()
 
-            ping_txt = f"{chk['ping_ms']} ms" if chk.get("ping_ms") is not None else "—"
+        def render_general_inspector(self) -> None:
+            slot = next((s for s in (self.snapshot.get("ports") or []) if s["id"] == self.selected_port_id), None)
+            if not slot:
+                self.gen_content.hide()
+                self.gen_empty_lbl.show()
+                return
+
+            self.gen_empty_lbl.hide()
+            self.gen_content.show()
+
+            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
+            is_lan = global_lan or bool(slot.get("allow_lan"))
+            lan_ip = get_local_lan_ip() or "127.0.0.1"
+            pr = self._profile_by_id(slot.get("profile_id"))
+            chk = slot.get("last_check") or {}
+
+            self.gen_v["port_addr"].setText(f"127.0.0.1:{slot['port']}  (HTTP + SOCKS5)")
+            self.gen_v["lan_addr"].setText(f"{lan_ip}:{slot['port']}" if is_lan else "— (127.0.0.1 only)")
+            self.gen_v["server"].setText(slot.get("profile_name") or self.t("empty_slot"))
+            if slot.get("profile_id"):
+                grp_txt = (
+                    self.t("source_manual")
+                    if slot.get("profile_source_type") == "manual"
+                    else (slot.get("profile_source_name") or "—")
+                )
+            else:
+                grp_txt = "—"
+            self.gen_v["group"].setText(grp_txt)
+            self.gen_v["proto"].setText(str(pr.get("protocol")).upper() if pr else "—")
+            if is_lan and slot.get("lan_auth_enabled") and slot.get("lan_user"):
+                self.gen_v["auth"].setText(self.t("gen_auth_yes", user=slot["lan_user"]))
+            else:
+                self.gen_v["auth"].setText(self.t("gen_auth_no"))
+
             if chk.get("ok"):
                 cc = f" [{chk['country_code']}]" if chk.get("country_code") else ""
-                info_txt = f"{chk.get('ip', 'OK')}{cc}"
+                self.gen_v["exit_ip"].setText(f"{chk.get('ip', 'OK')}{cc}")
             elif chk.get("error"):
-                info_txt = str(chk["error"])[:48]
+                self.gen_v["exit_ip"].setText(f"✕ {chk['error'][:64]}")
             else:
-                info_txt = "—"
+                self.gen_v["exit_ip"].setText("—")
+            self.gen_v["ping"].setText(f"{chk['ping_ms']} ms" if chk.get("ping_ms") is not None else "—")
 
-            zebra = "odd" if idx % 2 == 0 else "even"
-            ports_tree.insert(
-                "",
-                "end",
-                iid=s["id"],
-                values=(on_txt, port_txt, s.get("label") or "", srv_txt, grp_txt, ping_txt, info_txt),
-                tags=(zebra, st_tag),
-            )
+        def render_profiles_table(self) -> None:
+            profs = list(self.snapshot.get("profiles") or [])
+            q = (self.srv_search.text() or self.search_input.text()).strip().lower()
 
-        if keep_id and ports_tree.exists(keep_id):
-            ports_tree.selection_set(keep_id)
-            selected_port_id = keep_id
-        elif filtered:
-            first_id = filtered[0]["id"]
-            ports_tree.selection_set(first_id)
-            selected_port_id = first_id
-        else:
-            selected_port_id = None
+            prev_sel = self.profs_tree.selectedItems()
+            keep_id = prev_sel[0].data(0, Qt.ItemDataRole.UserRole + 1) if prev_sel else None
 
-        render_general_inspector()
+            was_sorting = self.profs_tree.isSortingEnabled()
+            self.profs_tree.setSortingEnabled(False)
+            self.profs_tree.clear()
 
-    def render_general_inspector() -> None:
-        slot = next((s for s in (snapshot.get("ports") or []) if s["id"] == selected_port_id), None)
-        if not slot:
-            gen_content.pack_forget()
-            gen_empty_lbl.pack(fill="both", expand=True)
-            return
-
-        gen_empty_lbl.pack_forget()
-        gen_content.pack(fill="both", expand=True)
-
-        global_lan = bool((snapshot.get("settings") or {}).get("allow_lan", False))
-        is_lan = global_lan or bool(slot.get("allow_lan"))
-        lan_ip = get_local_lan_ip() or "127.0.0.1"
-        pr = _profile_by_id(slot.get("profile_id"))
-        chk = slot.get("last_check") or {}
-
-        gen_labels_v["port_addr"].configure(text=f"127.0.0.1:{slot['port']}  (HTTP + SOCKS5)")
-        gen_labels_v["lan_addr"].configure(text=f"{lan_ip}:{slot['port']}" if is_lan else "— (127.0.0.1 only)")
-        gen_labels_v["server"].configure(text=slot.get("profile_name") or t("empty_slot"))
-        if slot.get("profile_id"):
-            grp_txt = t("source_manual") if slot.get("profile_source_type") == "manual" else (slot.get("profile_source_name") or "—")
-        else:
-            grp_txt = "—"
-        gen_labels_v["group"].configure(text=grp_txt)
-        gen_labels_v["proto"].configure(text=str(pr.get("protocol")).upper() if pr else "—")
-        if is_lan and slot.get("lan_auth_enabled") and slot.get("lan_user"):
-            gen_labels_v["auth"].configure(text=t("gen_auth_yes", user=slot["lan_user"]))
-        else:
-            gen_labels_v["auth"].configure(text=t("gen_auth_no"))
-
-        if chk.get("ok"):
-            cc = f" [{chk['country_code']}]" if chk.get("country_code") else ""
-            gen_labels_v["exit_ip"].configure(text=f"{chk.get('ip', 'OK')}{cc}")
-        elif chk.get("error"):
-            gen_labels_v["exit_ip"].configure(text=f"✕ {chk['error'][:60]}")
-        else:
-            gen_labels_v["exit_ip"].configure(text="—")
-        gen_labels_v["ping"].configure(text=f"{chk['ping_ms']} ms" if chk.get("ping_ms") is not None else "—")
-
-    def render_profiles_table() -> None:
-        profs = list(snapshot.get("profiles") or [])
-        q = (srv_search_var.get() or search_var.get()).strip().lower()
-
-        sel_prof = profs_tree.selection()
-        profs_tree.delete(*profs_tree.get_children())
-        idx = 0
-        for pr in profs:
-            if filter_group == "__manual__" and pr.get("source_type") != "manual":
-                continue
-            elif filter_group not in ("__all__", "__manual__") and str(pr.get("source_name") or "") != filter_group:
-                continue
-            if filter_proto != "__all__" and str(pr.get("protocol") or "").lower() != filter_proto:
-                continue
-
-            grp = t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "—")
-            if q:
-                hay = f"{pr.get('name', '')} {pr.get('protocol', '')} {grp}".lower()
-                if q not in hay:
+            for pr in profs:
+                if self.filter_group == "__manual__" and pr.get("source_type") != "manual":
                     continue
-            bound = ", ".join(f":{b['port']}" for b in (pr.get("bound_ports") or [])) or "—"
-            pchk = pr.get("last_check") or {}
-            ping_txt = f"{pchk['ping_ms']} ms" if pchk.get("ping_ms") is not None else "—"
-            tag = "odd" if idx % 2 == 0 else "even"
-            profs_tree.insert(
-                "",
-                "end",
-                iid=pr["id"],
-                values=(pr["name"], str(pr["protocol"]).upper(), grp, bound, ping_txt),
-                tags=(tag,),
+                elif self.filter_group not in ("__all__", "__manual__") and str(pr.get("source_name") or "") != self.filter_group:
+                    continue
+                if self.filter_proto != "__all__" and str(pr.get("protocol") or "").lower() != self.filter_proto:
+                    continue
+
+                grp = self.t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "—")
+                if q:
+                    hay = f"{pr.get('name', '')} {pr.get('protocol', '')} {grp}".lower()
+                    if q not in hay:
+                        continue
+
+                bound = ", ".join(f":{b['port']}" for b in (pr.get("bound_ports") or [])) or "—"
+                pchk = pr.get("last_check") or {}
+                ms = pchk.get("ping_ms")
+                ping_txt = f"{ms} ms" if ms is not None else "—"
+
+                it = NumericTreeItem([pr["name"], str(pr["protocol"]).upper(), grp, bound, ping_txt])
+                it.setData(0, Qt.ItemDataRole.UserRole + 1, pr["id"])
+                it.setData(4, Qt.ItemDataRole.UserRole, int(ms) if ms is not None else 999999)
+                it.setTextAlignment(4, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.profs_tree.addTopLevelItem(it)
+                if pr["id"] == keep_id:
+                    it.setSelected(True)
+
+            self.profs_tree.setSortingEnabled(was_sorting)
+
+        def render_subs_table(self) -> None:
+            prev_sel = self.subs_tree.selectedItems()
+            keep_id = prev_sel[0].data(0, Qt.ItemDataRole.UserRole + 1) if prev_sel else None
+            self.subs_tree.clear()
+            for sub in self.snapshot.get("subscriptions") or []:
+                it = QTreeWidgetItem([sub["name"], sub["url"], str(sub.get("last_count", 0)), sub.get("last_sync") or "—"])
+                it.setData(0, Qt.ItemDataRole.UserRole + 1, sub["id"])
+                self.subs_tree.addTopLevelItem(it)
+                if sub["id"] == keep_id:
+                    it.setSelected(True)
+
+        def refresh_ui(self) -> None:
+            st = engine.status()
+            logs = engine.get_logs()
+            self.snapshot = store.get_public_snapshot(st, logs)
+
+            eng_name = st.get("engine_version") or st.get("engine_kind") or str((self.snapshot.get("settings") or {}).get("core_engine") or "xray")
+            self.sb_core_lbl.setText(self.t("sb_bar_core", core=eng_name))
+
+            ports_list = self.snapshot.get("ports") or []
+            active_cnt = sum(1 for s in ports_list if s.get("enabled") and s.get("profile_id"))
+            self.sb_ports_lbl.setText(self.t("sb_bar_ports", active=active_cnt, total=len(ports_list)))
+            self.sb_profs_lbl.setText(self.t("sb_bar_profs", count=len(self.snapshot.get("profiles") or [])))
+
+            if st.get("running"):
+                self.sb_engine_icon.setPixmap(self.icons["dot_green"].pixmap(14, 14))
+                self.sb_engine_lbl.setText(self.t("status_running", engine=st.get("engine_kind") or "core"))
+            else:
+                self.sb_engine_icon.setPixmap(self.icons["dot_gray"].pixmap(14, 14))
+                self.sb_engine_lbl.setText(self.t("status_stopped"))
+
+            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
+            any_lan = global_lan or any(bool(s.get("allow_lan")) for s in ports_list)
+            if any_lan:
+                lan_ip = get_local_lan_ip() or "0.0.0.0"
+                self.sb_lan_icon.setPixmap(self.icons["lock_lan"].pixmap(14, 14))
+                self.sb_lan_lbl.setText(f"{self.t('lan_badge_on')}: {lan_ip}")
+                self.tb_lan.setIcon(self.icons["lock_lan"])
+            else:
+                self.sb_lan_icon.setPixmap(self.icons["lock_local"].pixmap(14, 14))
+                self.sb_lan_lbl.setText(self.t("lan_badge_local"))
+                self.tb_lan.setIcon(self.icons["lock_local"])
+
+            self.render_sidebar()
+            self.render_ports_table()
+            self.render_profiles_table()
+            self.render_subs_table()
+
+            if not self.log_paused:
+                log_payload = engine.get_logs_since(self.last_log_seq)
+                new_entries = log_payload.get("items") or []
+                if new_entries:
+                    lines = [str(e.get("text", "") if isinstance(e, dict) else e) for e in new_entries]
+                    self.log_box.appendPlainText("\n".join(lines))
+                    self.last_log_seq = int(log_payload.get("seq", self.last_log_seq))
+                    sb = self.log_box.verticalScrollBar()
+                    if sb is not None:
+                        sb.setValue(sb.maximum())
+
+        # ------------------------------------------------------------------
+        # INTERACTIONS & CONTEXT MENUS
+        # ------------------------------------------------------------------
+        def _on_ports_selected(self) -> None:
+            items = self.ports_tree.selectedItems()
+            self.selected_port_id = items[0].data(0, Qt.ItemDataRole.UserRole + 1) if items else None
+            self.render_general_inspector()
+
+        def _on_ports_double_click(self, item: QTreeWidgetItem, _col: int) -> None:
+            sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
+            slot = next((s for s in (self.snapshot.get("ports") or []) if s["id"] == sid), None)
+            if slot:
+                self.open_port_dialog(slot)
+
+        def _populate_pick_server_menu(self, menu: QMenu, slot: dict[str, Any]) -> None:
+            act_empty = menu.addAction(self.t("empty_slot"))
+            act_empty.triggered.connect(
+                lambda: (store.update_port(slot["id"], profile_id=None), self.run_bg(ctrl.restart_engine_if_running), self.refresh_ui())
             )
-            idx += 1
-        if sel_prof and profs_tree.exists(sel_prof[0]):
-            profs_tree.selection_set(sel_prof[0])
+            menu.addSeparator()
+            for pr in self.snapshot.get("profiles") or []:
+                grp = self.t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "")
+                lbl = f"{pr['name']}  [{grp}]" if grp else pr["name"]
+                act = menu.addAction(lbl)
+                act.triggered.connect(
+                    lambda _ch=False, pid=pr["id"], pn=pr["name"]: (
+                        store.update_port(slot["id"], profile_id=pid, enabled=True),
+                        self.run_bg(ctrl.restart_engine_if_running),
+                        self.refresh_ui(),
+                        self.set_status(self.t("msg_assigned", srv=pn, port=slot["port"])),
+                    )
+                )
 
-    def render_subs_table() -> None:
-        sel_sub = subs_tree.selection()
-        subs_tree.delete(*subs_tree.get_children())
-        for idx, sub in enumerate(snapshot.get("subscriptions") or []):
-            tag = "odd" if idx % 2 == 0 else "even"
-            subs_tree.insert(
-                "",
-                "end",
-                iid=sub["id"],
-                values=(sub["name"], sub["url"], sub.get("last_count", 0), sub.get("last_sync") or "—"),
-                tags=(tag,),
+        def _on_ports_context_menu(self, pos: Any) -> None:
+            item = self.ports_tree.itemAt(pos)
+            if item is None:
+                return
+            sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
+            slot = next((s for s in (self.snapshot.get("ports") or []) if s["id"] == sid), None)
+            if not slot:
+                return
+
+            menu = QMenu(self)
+            pick_menu = menu.addMenu(self.t("ctx_pick_server"))
+            self._populate_pick_server_menu(pick_menu, slot)
+
+            a_toggle = menu.addAction(self.t("ctx_toggle"))
+            a_toggle.triggered.connect(
+                lambda: (store.update_port(slot["id"], enabled=not bool(slot.get("enabled"))), self.run_bg(ctrl.restart_engine_if_running), self.refresh_ui())
             )
-        if sel_sub and subs_tree.exists(sel_sub[0]):
-            subs_tree.selection_set(sel_sub[0])
+            a_check = menu.addAction(self.t("ctx_check"))
+            a_check.triggered.connect(lambda: self.run_bg(lambda: ctrl.check_ports(slot_id=slot["id"])))
+            a_edit = menu.addAction(self.t("ctx_edit"))
+            a_edit.triggered.connect(lambda: self.open_port_dialog(slot))
 
-    def refresh_ui() -> None:
-        nonlocal snapshot, last_log_seq
-        st = engine.status()
-        logs = engine.get_logs()
-        snapshot = store.get_public_snapshot(st, logs)
-        p = PALETTES[theme_mode]
+            menu.addSeparator()
+            a_copy = menu.addAction(self.t("ctx_copy_local", port=slot["port"]))
+            a_copy.triggered.connect(lambda: self.copy_to_clipboard(f"127.0.0.1:{slot['port']}"))
+            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
+            if global_lan or slot.get("allow_lan"):
+                a_lan = menu.addAction(self.t("ctx_copy_lan_link"))
+                a_lan.triggered.connect(lambda: self.copy_to_clipboard(self._build_lan_link(slot)))
 
-        # Status bar & toolbar indicators
-        eng_name = st.get("engine_version") or st.get("engine_kind") or str((snapshot.get("settings") or {}).get("core_engine") or "xray")
-        sb_core_lbl.configure(text=t("sb_bar_core", core=eng_name))
+            menu.addSeparator()
+            a_del = menu.addAction(self.icons["delete"], self.t("ctx_delete"))
+            a_del.triggered.connect(lambda: self._confirm_delete_port(slot))
+            menu.exec(self.ports_tree.viewport().mapToGlobal(pos))
 
-        ports_list = snapshot.get("ports") or []
-        active_cnt = sum(1 for s in ports_list if s.get("enabled") and s.get("profile_id"))
-        sb_ports_lbl.configure(text=t("sb_bar_ports", active=active_cnt, total=len(ports_list)))
-        sb_profs_lbl.configure(text=t("sb_bar_profs", count=len(snapshot.get("profiles") or [])))
+        def _on_profs_context_menu(self, pos: Any) -> None:
+            item = self.profs_tree.itemAt(pos)
+            if item is None:
+                return
+            pid = item.data(0, Qt.ItemDataRole.UserRole + 1)
+            prof = self._profile_by_id(pid)
+            if not prof:
+                return
 
-        if st.get("running"):
-            sb_engine_lbl.configure(text=" " + t("status_running", engine=st.get("engine_kind") or "core"), image=icons["dot_green"], fg=p["green"])
-        else:
-            sb_engine_lbl.configure(text=" " + t("status_stopped"), image=icons["dot_gray"], fg=p["muted"])
+            menu = QMenu(self)
+            assign_menu = menu.addMenu(self.t("ctx_assign_port"))
+            for s in self.snapshot.get("ports") or []:
+                act = assign_menu.addAction(f":{s['port']} ({s.get('label') or ''})")
+                act.triggered.connect(
+                    lambda _ch=False, sid=s["id"], sp=s["port"]: (
+                        store.update_port(sid, profile_id=prof["id"], enabled=True),
+                        self.run_bg(ctrl.restart_engine_if_running),
+                        self.refresh_ui(),
+                        self.set_status(self.t("msg_assigned", srv=prof["name"], port=sp)),
+                    )
+                )
 
-        global_lan = bool((snapshot.get("settings") or {}).get("allow_lan", False))
-        any_lan = global_lan or any(bool(s.get("allow_lan")) for s in ports_list)
-        if any_lan:
-            lan_ip = get_local_lan_ip() or "0.0.0.0"
-            sb_lan_lbl.configure(text=f" {t('lan_badge_on')}: {lan_ip}", image=icons["lock_lan"], fg=p["green"])
-            tb_lan_btn.configure(image=icons["lock_lan"])
-        else:
-            sb_lan_lbl.configure(text=f" {t('lan_badge_local')}", image=icons["lock_local"], fg=p["muted"])
-            tb_lan_btn.configure(image=icons["lock_local"])
+            a_ping = menu.addAction(self.t("ctx_ping_prof"))
+            a_ping.triggered.connect(lambda: self.run_bg(lambda: ctrl.ping_profiles(profile_id=prof["id"])))
+            a_ren = menu.addAction(self.t("ctx_rename"))
+            a_ren.triggered.connect(lambda: self._rename_profile(prof))
+            menu.addSeparator()
+            a_del = menu.addAction(self.icons["delete"], self.t("ctx_delete"))
+            a_del.triggered.connect(lambda: self._delete_profile(prof))
+            menu.exec(self.profs_tree.viewport().mapToGlobal(pos))
 
-        render_sidebar()
-        render_ports_table()
-        render_profiles_table()
-        render_subs_table()
+        def _rename_profile(self, prof: dict[str, Any]) -> None:
+            new_n, ok = QInputDialog.getText(self, self.t("ctx_rename"), self.t("dlg_port_label"), text=prof["name"])
+            if ok and new_n.strip():
+                store.rename_profile(prof["id"], new_n.strip())
+                self.refresh_ui()
 
-        if not log_paused:
-            log_payload = engine.get_logs_since(last_log_seq)
-            new_entries = log_payload.get("items") or []
-            if new_entries:
-                log_box.configure(state="normal")
-                for e in new_entries:
-                    txt_line = e.get("text", "") if isinstance(e, dict) else str(e)
-                    log_box.insert("end", str(txt_line) + "\n")
-                last_log_seq = int(log_payload.get("seq", last_log_seq))
-                log_box.see("end")
-                log_box.configure(state="disabled")
+        def _delete_profile(self, prof: dict[str, Any]) -> None:
+            if QMessageBox.question(self, self.t("ctx_delete"), self.t("msg_confirm_del", name=prof["name"])) == QMessageBox.StandardButton.Yes:
+                store.delete_profile(prof["id"])
+                self.run_bg(ctrl.restart_engine_if_running)
+                self.refresh_ui()
 
-    def poll_loop() -> None:
-        try:
-            refresh_ui()
-        except Exception:
-            pass
-        root.after(2200, poll_loop)
+        def assign_selected_profile_to_selected_port(self) -> None:
+            slot = self._get_selected_slot()
+            if not slot:
+                self.set_status(self.t("srv_no_port_sel"))
+                return
+            items = self.profs_tree.selectedItems()
+            if not items:
+                return
+            prof = self._profile_by_id(items[0].data(0, Qt.ItemDataRole.UserRole + 1))
+            if not prof:
+                return
+            store.update_port(slot["id"], profile_id=prof["id"], enabled=True)
+            self.run_bg(ctrl.restart_engine_if_running)
+            self.refresh_ui()
+            self.set_status(self.t("msg_assigned", srv=prof["name"], port=slot["port"]))
 
-    # ------------------------------------------------------------------
-    # DIALOGS & ACTIONS
-    # ------------------------------------------------------------------
-    def get_selected_slot() -> dict[str, Any] | None:
-        sel = ports_tree.selection()
-        sid = sel[0] if sel else selected_port_id
-        if not sid:
-            return None
-        return next((s for s in (snapshot.get("ports") or []) if s["id"] == sid), None)
+        def _confirm_delete_port(self, slot: dict[str, Any]) -> None:
+            if QMessageBox.question(self, self.t("ctx_delete"), self.t("msg_confirm_del", name=f":{slot['port']}")) == QMessageBox.StandardButton.Yes:
+                store.delete_port(slot["id"])
+                self.run_bg(ctrl.restart_engine_if_running)
+                self.refresh_ui()
 
-    def build_lan_link(slot: dict[str, Any]) -> str:
-        host = get_local_lan_ip() or "127.0.0.1"
-        remark = urllib.parse.quote(str(slot.get("label") or f"Port {slot['port']}"), safe="")
-        if slot.get("lan_auth_enabled") and slot.get("lan_user") and slot.get("lan_pass"):
-            u = urllib.parse.quote(str(slot["lan_user"]).strip(), safe="")
-            pw = urllib.parse.quote(str(slot["lan_pass"]).strip(), safe="")
-            return f"socks5://{u}:{pw}@{host}:{slot['port']}#{remark}"
-        return f"socks5://{host}:{slot['port']}#{remark}"
+        def delete_selected_port(self) -> None:
+            slot = self._get_selected_slot()
+            if slot:
+                self._confirm_delete_port(slot)
 
-    def open_port_dialog(slot: dict[str, Any] | None = None) -> None:
-        p = PALETTES[theme_mode]
-        dlg = tk.Toplevel(root)
-        dlg.title(t("dlg_port_edit") if slot else t("dlg_port_add"))
-        dlg.configure(bg=p["bg"])
-        dlg.resizable(False, False)
-        dlg.transient(root)
-        dlg.grab_set()
+        def smart_ping(self) -> None:
+            if self.dock_tabs.currentIndex() == 1:
+                self.run_bg(ctrl.ping_profiles)
+            else:
+                self.run_bg(ctrl.check_ports)
 
-        port_var = tk.StringVar(value=str(slot["port"]) if slot else str(snapshot.get("next_free_port") or 10801))
-        label_var = tk.StringVar(value=str(slot.get("label") or "") if slot else "")
-        lan_var = tk.BooleanVar(value=bool(slot.get("allow_lan", False)) if slot else False)
-        auth_var = tk.BooleanVar(value=bool(slot.get("lan_auth_enabled", False)) if slot else False)
-        user_var = tk.StringVar(value=str(slot.get("lan_user") or "nodeflow") if slot else "nodeflow")
-        pass_var = tk.StringVar(value=str(slot.get("lan_pass") or "") if slot else "")
+        # --- General Inspector buttons ---
+        def _gen_pick_server(self) -> None:
+            slot = self._get_selected_slot()
+            if not slot:
+                return
+            menu = QMenu(self)
+            self._populate_pick_server_menu(menu, slot)
+            menu.exec(self.btn_gen_pick.mapToGlobal(self.btn_gen_pick.rect().bottomLeft()))
 
-        pad = {"padx": 10, "pady": 4}
-        tk.Label(dlg, text=t("dlg_port_num"), bg=p["bg"], fg=p["fg"]).grid(row=0, column=0, sticky="w", **pad)
-        tk.Entry(dlg, textvariable=port_var, bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"]).grid(row=0, column=1, sticky="ew", **pad)
-        tk.Label(dlg, text=t("dlg_port_label"), bg=p["bg"], fg=p["fg"]).grid(row=1, column=0, sticky="w", **pad)
-        tk.Entry(dlg, textvariable=label_var, bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"]).grid(row=1, column=1, sticky="ew", **pad)
+        def _gen_toggle_port(self) -> None:
+            slot = self._get_selected_slot()
+            if not slot:
+                return
+            store.update_port(slot["id"], enabled=not bool(slot.get("enabled")))
+            self.run_bg(ctrl.restart_engine_if_running)
+            self.refresh_ui()
 
-        ttk.Checkbutton(dlg, text=t("dlg_allow_lan"), variable=lan_var, style="Lite.TCheckbutton").grid(row=2, column=0, columnspan=2, sticky="w", **pad)
-        ttk.Checkbutton(dlg, text=t("dlg_lan_auth"), variable=auth_var, style="Lite.TCheckbutton").grid(row=3, column=0, columnspan=2, sticky="w", **pad)
+        def _gen_check_port(self) -> None:
+            slot = self._get_selected_slot()
+            if slot:
+                self.run_bg(lambda: ctrl.check_ports(slot_id=slot["id"]))
 
-        tk.Label(dlg, text=t("dlg_lan_user"), bg=p["bg"], fg=p["fg"]).grid(row=4, column=0, sticky="w", **pad)
-        tk.Entry(dlg, textvariable=user_var, bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"]).grid(row=4, column=1, sticky="ew", **pad)
-        tk.Label(dlg, text=t("dlg_lan_pass"), bg=p["bg"], fg=p["fg"]).grid(row=5, column=0, sticky="w", **pad)
-        tk.Entry(dlg, textvariable=pass_var, show="*", bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"]).grid(row=5, column=1, sticky="ew", **pad)
+        def _gen_edit_port(self) -> None:
+            slot = self._get_selected_slot()
+            if slot:
+                self.open_port_dialog(slot)
 
-        def do_fw() -> None:
-            def _work() -> dict[str, Any]:
-                return open_lan_port_in_firewall(int(port_var.get()))
+        def _gen_copy_addr(self) -> None:
+            slot = self._get_selected_slot()
+            if slot:
+                self.copy_to_clipboard(f"127.0.0.1:{slot['port']}")
+
+        def _gen_copy_lan(self) -> None:
+            slot = self._get_selected_slot()
+            if slot:
+                self.copy_to_clipboard(self._build_lan_link(slot))
+
+        def _gen_open_fw(self) -> None:
+            slot = self._get_selected_slot()
+            if not slot:
+                return
+            pnum = int(slot["port"])
 
             def _done(res: Any, err: Any) -> None:
                 if err or not (res and res.get("ok")):
-                    messagebox.showerror(t("msg_error"), err or (res or {}).get("error", "Error"), parent=dlg)
+                    QMessageBox.critical(self, self.t("msg_error"), err or (res or {}).get("error", "Error"))
                 else:
-                    messagebox.showinfo(t("msg_done"), f"Firewall OK (port {port_var.get()})", parent=dlg)
+                    QMessageBox.information(self, self.t("msg_done"), f"Firewall OK (port {pnum})")
 
-            run_bg(_work, _done)
+            self.run_bg(lambda: open_lan_port_in_firewall(pnum), _done)
 
-        ttk.Button(dlg, text=t("dlg_firewall_btn"), command=do_fw, style="Qt.TButton").grid(row=6, column=0, columnspan=2, sticky="w", **pad)
-
-        def on_save() -> None:
+        # --- Subscription actions ---
+        def add_sub_action(self) -> None:
+            url = self.ent_sub_url.text().strip()
+            name = self.ent_sub_name.text().strip()
+            if not url:
+                return
+            if url.lower().startswith(("vless://", "vmess://", "trojan://", "ss://", "socks://", "socks5://")):
+                parsed, errs = parse_subscription_content(url)
+                if not parsed:
+                    QMessageBox.critical(self, self.t("msg_error"), errs[0] if errs else "Invalid link")
+                    return
+                store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
+                self.ent_sub_url.clear()
+                self.refresh_ui()
+                return
             try:
-                pnum = int(port_var.get().strip())
-                if slot:
-                    store.update_port(
-                        slot["id"],
-                        port=pnum,
-                        label=label_var.get(),
-                        allow_lan=lan_var.get(),
-                        lan_auth_enabled=auth_var.get(),
-                        lan_user=user_var.get().strip(),
-                        lan_pass=pass_var.get().strip(),
-                    )
-                else:
-                    store.add_port(
-                        pnum,
-                        label=label_var.get(),
-                        allow_lan=lan_var.get(),
-                        lan_auth_enabled=auth_var.get(),
-                        lan_user=user_var.get().strip(),
-                        lan_pass=pass_var.get().strip(),
-                    )
-                if engine.is_running():
-                    run_bg(ctrl.restart_engine_if_running)
-                dlg.destroy()
-                refresh_ui()
+                sub = store.add_subscription(name, url)
+                self.ent_sub_url.clear()
+                self.ent_sub_name.clear()
+                self.refresh_ui()
+                self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"]))
             except Exception as exc:
-                messagebox.showerror(t("msg_error"), str(exc), parent=dlg)
+                QMessageBox.critical(self, self.t("msg_error"), str(exc))
 
-        bf = tk.Frame(dlg, bg=p["bg"])
-        bf.grid(row=7, column=0, columnspan=2, sticky="e", padx=10, pady=10)
-        ttk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, style="Qt.TButton").pack(side="left", padx=(0, 6))
-        ttk.Button(bf, text=t("dlg_save"), command=on_save, style="Qt.TButton").pack(side="left")
+        def _get_selected_sub(self) -> dict[str, Any] | None:
+            items = self.subs_tree.selectedItems()
+            if not items:
+                return None
+            sid = items[0].data(0, Qt.ItemDataRole.UserRole + 1)
+            return next((s for s in (self.snapshot.get("subscriptions") or []) if s["id"] == sid), None)
 
-    def open_links_dialog() -> None:
-        p = PALETTES[theme_mode]
-        dlg = tk.Toplevel(root)
-        dlg.title(t("dlg_links_title"))
-        dlg.geometry("540x280")
-        dlg.configure(bg=p["bg"])
-        dlg.transient(root)
-        dlg.grab_set()
-        txt = scrolledtext.ScrolledText(dlg, bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"], font=("Consolas", 9))
-        txt.pack(fill="both", expand=True, padx=10, pady=10)
+        def sync_selected_sub(self) -> None:
+            sub = self._get_selected_sub()
+            self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"] if sub else None))
 
-        def on_add() -> None:
-            raw = txt.get("1.0", "end").strip()
-            if not raw:
+        def rename_selected_sub(self) -> None:
+            sub = self._get_selected_sub()
+            if not sub:
                 return
-            if raw.lower().startswith(("http://", "https://")) and "\n" not in raw:
+            new_n, ok = QInputDialog.getText(self, self.t("sub_btn_rename"), self.t("col_sub_name"), text=sub["name"])
+            if ok and new_n.strip():
+                store.rename_subscription(sub["id"], new_n.strip())
+                self.refresh_ui()
+
+        def copy_selected_sub(self) -> None:
+            sub = self._get_selected_sub()
+            if sub:
+                self.copy_to_clipboard(sub["url"])
+
+        def delete_selected_sub(self) -> None:
+            sub = self._get_selected_sub()
+            if sub and QMessageBox.question(self, self.t("sub_btn_del"), self.t("msg_confirm_del", name=sub["name"])) == QMessageBox.StandardButton.Yes:
+                store.delete_subscription(sub["id"], remove_profiles=True)
+                self.run_bg(ctrl.restart_engine_if_running)
+                self.refresh_ui()
+
+        # --- Logs ---
+        def toggle_log_pause(self) -> None:
+            self.log_paused = not self.log_paused
+            self._apply_texts()
+
+        def clear_logs(self) -> None:
+            self.last_log_seq = engine.clear_logs()
+            self.log_box.clear()
+
+        # ------------------------------------------------------------------
+        # DIALOGS
+        # ------------------------------------------------------------------
+        def open_port_dialog(self, slot: dict[str, Any] | None = None) -> None:
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self.t("dlg_port_edit") if slot else self.t("dlg_port_add"))
+            dlg.setMinimumWidth(360)
+
+            form = QFormLayout(dlg)
+            port_ed = QLineEdit(str(slot["port"]) if slot else str(self.snapshot.get("next_free_port") or 10801), dlg)
+            label_ed = QLineEdit(str(slot.get("label") or "") if slot else "", dlg)
+            lan_cb = QCheckBox(self.t("dlg_allow_lan"), dlg)
+            lan_cb.setChecked(bool(slot.get("allow_lan", False)) if slot else False)
+            auth_cb = QCheckBox(self.t("dlg_lan_auth"), dlg)
+            auth_cb.setChecked(bool(slot.get("lan_auth_enabled", False)) if slot else False)
+            user_ed = QLineEdit(str(slot.get("lan_user") or "nodeflow") if slot else "nodeflow", dlg)
+            pass_ed = QLineEdit(str(slot.get("lan_pass") or "") if slot else "", dlg)
+            pass_ed.setEchoMode(QLineEdit.EchoMode.Password)
+
+            fw_btn = QPushButton(self.t("dlg_firewall_btn"), dlg)
+
+            def do_fw() -> None:
                 try:
-                    sub = store.add_subscription("", raw)
-                    dlg.destroy()
-                    refresh_ui()
-                    run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"]))
+                    pnum = int(port_ed.text().strip())
+                except Exception:
                     return
+
+                def _done(res: Any, err: Any) -> None:
+                    if err or not (res and res.get("ok")):
+                        QMessageBox.critical(dlg, self.t("msg_error"), err or (res or {}).get("error", "Error"))
+                    else:
+                        QMessageBox.information(dlg, self.t("msg_done"), f"Firewall OK (port {pnum})")
+
+                self.run_bg(lambda: open_lan_port_in_firewall(pnum), _done)
+
+            fw_btn.clicked.connect(do_fw)
+
+            form.addRow(self.t("dlg_port_num"), port_ed)
+            form.addRow(self.t("dlg_port_label"), label_ed)
+            form.addRow(lan_cb)
+            form.addRow(auth_cb)
+            form.addRow(self.t("dlg_lan_user"), user_ed)
+            form.addRow(self.t("dlg_lan_pass"), pass_ed)
+            form.addRow(fw_btn)
+
+            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, dlg)
+            btns.accepted.connect(dlg.accept)
+            btns.rejected.connect(dlg.reject)
+            form.addRow(btns)
+
+            if dlg.exec() == QDialog.DialogCode.Accepted:
+                try:
+                    pnum = int(port_ed.text().strip())
+                    if slot:
+                        store.update_port(
+                            slot["id"],
+                            port=pnum,
+                            label=label_ed.text(),
+                            allow_lan=lan_cb.isChecked(),
+                            lan_auth_enabled=auth_cb.isChecked(),
+                            lan_user=user_ed.text().strip(),
+                            lan_pass=pass_ed.text().strip(),
+                        )
+                    else:
+                        store.add_port(
+                            pnum,
+                            label=label_ed.text(),
+                            allow_lan=lan_cb.isChecked(),
+                            lan_auth_enabled=auth_cb.isChecked(),
+                            lan_user=user_ed.text().strip(),
+                            lan_pass=pass_ed.text().strip(),
+                        )
+                    if engine.is_running():
+                        self.run_bg(ctrl.restart_engine_if_running)
+                    self.refresh_ui()
                 except Exception as exc:
-                    messagebox.showerror(t("msg_error"), str(exc), parent=dlg)
+                    QMessageBox.critical(self, self.t("msg_error"), str(exc))
+
+        def open_links_dialog(self) -> None:
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self.t("dlg_links_title"))
+            dlg.resize(560, 300)
+            lay = QVBoxLayout(dlg)
+
+            txt = QPlainTextEdit(dlg)
+            mono = QFont("Consolas" if sys.platform == "win32" else "Menlo", 9)
+            txt.setFont(mono)
+            lay.addWidget(txt)
+
+            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
+            btns.button(QDialogButtonBox.StandardButton.Ok).setText(self.t("dlg_links_btn"))
+            btns.accepted.connect(dlg.accept)
+            btns.rejected.connect(dlg.reject)
+            lay.addWidget(btns)
+
+            if dlg.exec() == QDialog.DialogCode.Accepted:
+                raw = txt.toPlainText().strip()
+                if not raw:
                     return
-            parsed, errs = parse_subscription_content(raw)
-            if not parsed:
-                messagebox.showerror(t("msg_error"), errs[0] if errs else "No valid links found", parent=dlg)
-                return
-            store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
-            dlg.destroy()
-            refresh_ui()
-            status_msg.set(f"+{len(parsed)}")
+                if raw.lower().startswith(("http://", "https://")) and "\n" not in raw:
+                    try:
+                        sub = store.add_subscription("", raw)
+                        self.refresh_ui()
+                        self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"]))
+                        return
+                    except Exception as exc:
+                        QMessageBox.critical(self, self.t("msg_error"), str(exc))
+                        return
+                parsed, errs = parse_subscription_content(raw)
+                if not parsed:
+                    QMessageBox.critical(self, self.t("msg_error"), errs[0] if errs else "No valid links found")
+                    return
+                store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
+                self.refresh_ui()
+                self.set_status(f"+{len(parsed)}")
 
-        bf = tk.Frame(dlg, bg=p["bg"])
-        bf.pack(fill="x", padx=10, pady=(0, 10))
-        ttk.Button(bf, text=t("dlg_links_btn"), command=on_add, style="Qt.TButton").pack(side="right")
-        ttk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, style="Qt.TButton").pack(side="right", padx=(0, 6))
+        def open_settings_dialog(self) -> None:
+            cur = store.get_settings()
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self.t("dlg_settings_title"))
+            dlg.setMinimumWidth(360)
 
-    def open_settings_dialog() -> None:
-        p = PALETTES[theme_mode]
-        cur = store.get_settings()
-        dlg = tk.Toplevel(root)
-        dlg.title(t("dlg_settings_title"))
-        dlg.configure(bg=p["bg"])
-        dlg.resizable(False, False)
-        dlg.transient(root)
-        dlg.grab_set()
+            form = QFormLayout(dlg)
+            core_cb = QComboBox(dlg)
+            core_cb.addItems(["xray", "sing-box"])
+            core_cb.setCurrentText(str(cur.get("core_engine") or "xray"))
 
-        core_var = tk.StringVar(value=str(cur.get("core_engine") or "xray"))
-        fp_var = tk.StringVar(value=str(cur.get("utls_fingerprint") or "ios"))
-        glan_var = tk.BooleanVar(value=bool(cur.get("allow_lan", False)))
-        sync_var = tk.BooleanVar(value=bool(cur.get("sync_enabled", True)))
+            fp_cb = QComboBox(dlg)
+            fp_cb.addItems(["ios", "chrome", "firefox", "safari", "edge", "random", "keep"])
+            fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
 
-        pad = {"padx": 10, "pady": 5}
-        tk.Label(dlg, text=t("set_core"), bg=p["bg"], fg=p["fg"]).grid(row=0, column=0, sticky="w", **pad)
-        ttk.Combobox(dlg, textvariable=core_var, values=["xray", "sing-box"], state="readonly", width=16).grid(row=0, column=1, sticky="ew", **pad)
-        tk.Label(dlg, text=t("set_fp"), bg=p["bg"], fg=p["fg"]).grid(row=1, column=0, sticky="w", **pad)
-        ttk.Combobox(dlg, textvariable=fp_var, values=["ios", "chrome", "firefox", "safari", "edge", "random", "keep"], state="readonly", width=16).grid(row=1, column=1, sticky="ew", **pad)
-        ttk.Checkbutton(dlg, text=t("set_global_lan"), variable=glan_var, style="Lite.TCheckbutton").grid(row=2, column=0, columnspan=2, sticky="w", **pad)
-        ttk.Checkbutton(dlg, text=t("set_sync"), variable=sync_var, style="Lite.TCheckbutton").grid(row=3, column=0, columnspan=2, sticky="w", **pad)
+            glan_cb = QCheckBox(self.t("set_global_lan"), dlg)
+            glan_cb.setChecked(bool(cur.get("allow_lan", False)))
 
-        def on_save() -> None:
-            store.update_settings(
-                {
-                    "core_engine": core_var.get(),
-                    "utls_fingerprint": fp_var.get(),
-                    "allow_lan": glan_var.get(),
-                    "sync_enabled": sync_var.get(),
-                }
-            )
-            if engine.is_running():
-                run_bg(ctrl.restart_engine_if_running)
-            dlg.destroy()
-            refresh_ui()
-            status_msg.set(t("msg_done"))
+            sync_cb = QCheckBox(self.t("set_sync"), dlg)
+            sync_cb.setChecked(bool(cur.get("sync_enabled", True)))
 
-        bf = tk.Frame(dlg, bg=p["bg"])
-        bf.grid(row=4, column=0, columnspan=2, sticky="e", padx=10, pady=10)
-        ttk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, style="Qt.TButton").pack(side="left", padx=(0, 6))
-        ttk.Button(bf, text=t("dlg_save"), command=on_save, style="Qt.TButton").pack(side="left")
+            form.addRow(self.t("set_core"), core_cb)
+            form.addRow(self.t("set_fp"), fp_cb)
+            form.addRow(glan_cb)
+            form.addRow(sync_cb)
 
-    def show_pick_server_popup(slot: dict[str, Any], x_root: int, y_root: int) -> None:
-        pick_menu = tk.Menu(root, tearoff=0)
-        pick_menu.add_command(
-            label=t("empty_slot"),
-            command=lambda: (store.update_port(slot["id"], profile_id=None), run_bg(ctrl.restart_engine_if_running), refresh_ui()),
-        )
-        pick_menu.add_separator()
-        for pr in snapshot.get("profiles") or []:
-            grp = t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "")
-            lbl = f"{pr['name']}  [{grp}]" if grp else pr["name"]
-            pick_menu.add_command(
-                label=lbl,
-                command=lambda pid=pr["id"], pn=pr["name"]: (
-                    store.update_port(slot["id"], profile_id=pid, enabled=True),
-                    run_bg(ctrl.restart_engine_if_running),
-                    refresh_ui(),
-                    status_msg.set(t("msg_assigned", srv=pn, port=slot["port"])),
-                ),
-            )
-        pick_menu.tk_popup(x_root, y_root)
+            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, dlg)
+            btns.accepted.connect(dlg.accept)
+            btns.rejected.connect(dlg.reject)
+            form.addRow(btns)
 
-    # --- Context menus ---
-    def on_ports_rclick(ev: Any) -> None:
-        iid = ports_tree.identify_row(ev.y)
-        if not iid:
-            return
-        ports_tree.selection_set(iid)
-        slot = next((s for s in (snapshot.get("ports") or []) if s["id"] == iid), None)
-        if not slot:
-            return
-        menu = tk.Menu(root, tearoff=0)
-        pick_menu = tk.Menu(menu, tearoff=0)
-        pick_menu.add_command(
-            label=t("empty_slot"),
-            command=lambda: (store.update_port(slot["id"], profile_id=None), run_bg(ctrl.restart_engine_if_running), refresh_ui()),
-        )
-        pick_menu.add_separator()
-        for pr in snapshot.get("profiles") or []:
-            grp = t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "")
-            lbl = f"{pr['name']}  [{grp}]" if grp else pr["name"]
-            pick_menu.add_command(
-                label=lbl,
-                command=lambda pid=pr["id"], pn=pr["name"]: (
-                    store.update_port(slot["id"], profile_id=pid, enabled=True),
-                    run_bg(ctrl.restart_engine_if_running),
-                    refresh_ui(),
-                    status_msg.set(t("msg_assigned", srv=pn, port=slot["port"])),
-                ),
-            )
-        menu.add_cascade(label=t("ctx_pick_server"), menu=pick_menu)
-        menu.add_command(
-            label=t("ctx_toggle"),
-            command=lambda: (store.update_port(slot["id"], enabled=not bool(slot.get("enabled"))), run_bg(ctrl.restart_engine_if_running), refresh_ui()),
-        )
-        menu.add_command(label=t("ctx_check"), command=lambda: run_bg(lambda: ctrl.check_ports(slot_id=slot["id"])))
-        menu.add_command(label=t("ctx_edit"), command=lambda: open_port_dialog(slot))
-        menu.add_separator()
-        menu.add_command(label=t("ctx_copy_local", port=slot["port"]), command=lambda: copy_to_clipboard(f"127.0.0.1:{slot['port']}"))
-        global_lan = bool((snapshot.get("settings") or {}).get("allow_lan", False))
-        if global_lan or slot.get("allow_lan"):
-            menu.add_command(label=t("ctx_copy_lan_link"), command=lambda: copy_to_clipboard(build_lan_link(slot)))
-        menu.add_separator()
-        menu.add_command(
-            label=t("ctx_delete"),
-            command=lambda: (
-                store.delete_port(slot["id"]),
-                run_bg(ctrl.restart_engine_if_running),
-                refresh_ui(),
-            )
-            if messagebox.askyesno(t("ctx_delete"), t("msg_confirm_del", name=f":{slot['port']}"))
-            else None,
-        )
-        menu.tk_popup(ev.x_root, ev.y_root)
+            if dlg.exec() == QDialog.DialogCode.Accepted:
+                store.update_settings({
+                    "core_engine": core_cb.currentText(),
+                    "utls_fingerprint": fp_cb.currentText(),
+                    "allow_lan": glan_cb.isChecked(),
+                    "sync_enabled": sync_cb.isChecked(),
+                })
+                if engine.is_running():
+                    self.run_bg(ctrl.restart_engine_if_running)
+                self.refresh_ui()
+                self.set_status(self.t("msg_done"))
 
-    def on_ports_select(_ev: Any = None) -> None:
-        nonlocal selected_port_id
-        sel = ports_tree.selection()
-        selected_port_id = sel[0] if sel else None
-        render_general_inspector()
+        def closeEvent(self, event: Any) -> None:  # noqa: N802
+            self.poll_timer.stop()
+            ctrl.stop_background_tasks()
+            engine.stop()
+            event.accept()
 
-    def on_ports_dblclick(ev: Any) -> None:
-        iid = ports_tree.identify_row(ev.y)
-        slot = next((s for s in (snapshot.get("ports") or []) if s["id"] == iid), None)
-        if slot:
-            open_port_dialog(slot)
-
-    def assign_selected_profile_to_selected_port() -> None:
-        slot = get_selected_slot()
-        if not slot:
-            status_msg.set(t("srv_no_port_sel"))
-            return
-        psel = profs_tree.selection()
-        if not psel:
-            return
-        prof = _profile_by_id(psel[0])
-        if not prof:
-            return
-        store.update_port(slot["id"], profile_id=prof["id"], enabled=True)
-        run_bg(ctrl.restart_engine_if_running)
-        refresh_ui()
-        status_msg.set(t("msg_assigned", srv=prof["name"], port=slot["port"]))
-
-    def on_profs_rclick(ev: Any) -> None:
-        iid = profs_tree.identify_row(ev.y)
-        if not iid:
-            return
-        profs_tree.selection_set(iid)
-        prof = _profile_by_id(iid)
-        if not prof:
-            return
-        menu = tk.Menu(root, tearoff=0)
-        assign_menu = tk.Menu(menu, tearoff=0)
-        for s in snapshot.get("ports") or []:
-            assign_menu.add_command(
-                label=f":{s['port']} ({s.get('label') or ''})",
-                command=lambda sid=s["id"], sp=s["port"]: (
-                    store.update_port(sid, profile_id=prof["id"], enabled=True),
-                    run_bg(ctrl.restart_engine_if_running),
-                    refresh_ui(),
-                    status_msg.set(t("msg_assigned", srv=prof["name"], port=sp)),
-                ),
-            )
-        menu.add_cascade(label=t("ctx_assign_port"), menu=assign_menu)
-        menu.add_command(label=t("ctx_ping_prof"), command=lambda: run_bg(lambda: ctrl.ping_profiles(profile_id=prof["id"])))
-        menu.add_command(
-            label=t("ctx_rename"),
-            command=lambda: (
-                (new_n := simpledialog.askstring(t("ctx_rename"), t("dlg_port_label"), initialvalue=prof["name"], parent=root))
-                and (store.rename_profile(prof["id"], new_n), refresh_ui())
-            ),
-        )
-        menu.add_command(
-            label=t("ctx_delete"),
-            command=lambda: (
-                store.delete_profile(prof["id"]),
-                run_bg(ctrl.restart_engine_if_running),
-                refresh_ui(),
-            )
-            if messagebox.askyesno(t("ctx_delete"), t("msg_confirm_del", name=prof["name"]))
-            else None,
-        )
-        menu.tk_popup(ev.x_root, ev.y_root)
-
-    # --- Subscription Actions ---
-    def add_sub_action() -> None:
-        url = sub_url_var.get().strip()
-        name = sub_name_var.get().strip()
-        if not url:
-            return
-        if url.lower().startswith(("vless://", "vmess://", "trojan://", "ss://", "socks://", "socks5://")):
-            parsed, errs = parse_subscription_content(url)
-            if not parsed:
-                messagebox.showerror(t("msg_error"), errs[0] if errs else "Invalid link")
-                return
-            store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
-            sub_url_var.set("")
-            refresh_ui()
-            return
-        try:
-            sub = store.add_subscription(name, url)
-            sub_url_var.set("")
-            sub_name_var.set("")
-            refresh_ui()
-            run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"]))
-        except Exception as exc:
-            messagebox.showerror(t("msg_error"), str(exc))
-
-    def get_selected_sub() -> dict[str, Any] | None:
-        sel = subs_tree.selection()
-        if not sel:
-            return None
-        return next((s for s in (snapshot.get("subscriptions") or []) if s["id"] == sel[0]), None)
-
-    def sync_selected_sub() -> None:
-        sub = get_selected_sub()
-        run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"] if sub else None))
-
-    def rename_selected_sub() -> None:
-        sub = get_selected_sub()
-        if not sub:
-            return
-        new_n = simpledialog.askstring(t("sub_btn_rename"), t("col_sub_name"), initialvalue=sub["name"], parent=root)
-        if new_n and new_n.strip():
-            store.rename_subscription(sub["id"], new_n.strip())
-            refresh_ui()
-
-    def copy_selected_sub() -> None:
-        sub = get_selected_sub()
-        if sub:
-            copy_to_clipboard(sub["url"])
-
-    def delete_selected_sub() -> None:
-        sub = get_selected_sub()
-        if sub and messagebox.askyesno(t("sub_btn_del"), t("msg_confirm_del", name=sub["name"])):
-            store.delete_subscription(sub["id"], remove_profiles=True)
-            run_bg(ctrl.restart_engine_if_running)
-            refresh_ui()
-
-    def delete_selected_item() -> None:
-        # Deletes focused/selected port in main table
-        slot = get_selected_slot()
-        if not slot:
-            return
-        if messagebox.askyesno(t("ctx_delete"), t("msg_confirm_del", name=f":{slot['port']}")):
-            store.delete_port(slot["id"])
-            run_bg(ctrl.restart_engine_if_running)
-            refresh_ui()
-
-    def smart_ping() -> None:
-        if active_bottom_tab == "servers":
-            run_bg(ctrl.ping_profiles)
-        else:
-            run_bg(ctrl.check_ports)
-
-    def toggle_log_pause() -> None:
-        nonlocal log_paused
-        log_paused = not log_paused
-        apply_texts()
-
-    def clear_logs() -> None:
-        nonlocal last_log_seq
-        last_log_seq = engine.clear_logs()
-        log_box.configure(state="normal")
-        log_box.delete("1.0", "end")
-        log_box.configure(state="disabled")
-
-    # --- General Inspector Quick Buttons ---
-    def gen_pick_server() -> None:
-        slot = get_selected_slot()
-        if not slot:
-            return
-        x = btn_gen_pick.winfo_rootx()
-        y = btn_gen_pick.winfo_rooty() + btn_gen_pick.winfo_height()
-        show_pick_server_popup(slot, x, y)
-
-    def gen_toggle_port() -> None:
-        slot = get_selected_slot()
-        if not slot:
-            return
-        store.update_port(slot["id"], enabled=not bool(slot.get("enabled")))
-        run_bg(ctrl.restart_engine_if_running)
-        refresh_ui()
-
-    def gen_check_port() -> None:
-        slot = get_selected_slot()
-        if slot:
-            run_bg(lambda: ctrl.check_ports(slot_id=slot["id"]))
-
-    def gen_edit_port() -> None:
-        slot = get_selected_slot()
-        if slot:
-            open_port_dialog(slot)
-
-    def gen_copy_addr() -> None:
-        slot = get_selected_slot()
-        if slot:
-            copy_to_clipboard(f"127.0.0.1:{slot['port']}")
-
-    def gen_copy_lan() -> None:
-        slot = get_selected_slot()
-        if slot:
-            copy_to_clipboard(build_lan_link(slot))
-
-    def gen_open_fw() -> None:
-        slot = get_selected_slot()
-        if not slot:
-            return
-        pnum = int(slot["port"])
-
-        def _work() -> dict[str, Any]:
-            return open_lan_port_in_firewall(pnum)
-
-        def _done(res: Any, err: Any) -> None:
-            if err or not (res and res.get("ok")):
-                messagebox.showerror(t("msg_error"), err or (res or {}).get("error", "Error"), parent=root)
-            else:
-                messagebox.showinfo(t("msg_done"), f"Firewall OK (port {pnum})", parent=root)
-
-        run_bg(_work, _done)
-
-    # Wire controls
-    btn_gen_pick.configure(command=gen_pick_server)
-    btn_gen_toggle.configure(command=gen_toggle_port)
-    btn_gen_check.configure(command=gen_check_port)
-    btn_gen_edit.configure(command=gen_edit_port)
-    btn_gen_copy.configure(command=gen_copy_addr)
-    btn_gen_lan.configure(command=gen_copy_lan)
-    btn_gen_fw.configure(command=gen_open_fw)
-
-    btn_srv_assign.configure(command=assign_selected_profile_to_selected_port)
-    btn_srv_ping.configure(command=lambda: run_bg(ctrl.ping_profiles))
-
-    btn_sub_add.configure(command=add_sub_action)
-    btn_sub_links.configure(command=open_links_dialog)
-    btn_sub_sync.configure(command=sync_selected_sub)
-    btn_sub_rename.configure(command=rename_selected_sub)
-    btn_sub_copy.configure(command=copy_selected_sub)
-    btn_sub_del.configure(command=delete_selected_sub)
-
-    btn_log_pause.configure(command=toggle_log_pause)
-    btn_log_copy.configure(command=lambda: copy_to_clipboard(log_box.get("1.0", "end").strip()))
-    btn_log_clear.configure(command=clear_logs)
-
-    sidebar_tree.bind("<<TreeviewSelect>>", on_sidebar_select)
-    ports_tree.bind("<<TreeviewSelect>>", on_ports_select)
-    ports_tree.bind("<Button-3>", on_ports_rclick)
-    ports_tree.bind("<Button-2>", on_ports_rclick)
-    ports_tree.bind("<Double-1>", on_ports_dblclick)
-    profs_tree.bind("<Button-3>", on_profs_rclick)
-    profs_tree.bind("<Button-2>", on_profs_rclick)
-    profs_tree.bind("<Double-1>", lambda _e: assign_selected_profile_to_selected_port())
-
-    search_var.trace_add("write", lambda *_: (render_ports_table(), render_profiles_table()))
-    srv_search_var.trace_add("write", lambda *_: render_profiles_table())
-
-    def on_close() -> None:
-        ctrl.stop_background_tasks()
-        engine.stop()
-        root.destroy()
-
-    root.protocol("WM_DELETE_WINDOW", on_close)
-
-    apply_theme()
-    apply_texts()
-    switch_bottom_tab("general")
-    refresh_ui()
-    root.after(2200, poll_loop)
-    root.mainloop()
-    return 0
+    win = NodeFlowLiteWindow()
+    win.show()
+    return app.exec()
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="NodeFlowPC Lite (Pure Python tkinter)")
+    parser = argparse.ArgumentParser(description="NodeFlowPC Lite (Qt 6 / PySide6)")
     parser.add_argument("--allow-multiple", action="store_true")
     parser.add_argument("--smoke-test", action="store_true")
     parser.add_argument("--smoke-report", type=str, default=None)
