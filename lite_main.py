@@ -399,18 +399,18 @@ def run_gui() -> int:
     tb_stop = make_tb_btn(toolbar, "stop", lambda: run_bg(ctrl.stop_engine), "btn_stop")
     tb_seps.append(make_tb_sep(toolbar))
     tb_add_port = make_tb_btn(toolbar, "add_port", lambda: open_port_dialog(None), "btn_add_port")
-    tb_add_link = make_tb_btn(toolbar, "add_link", open_links_dialog, "btn_add_link")
+    tb_add_link = make_tb_btn(toolbar, "add_link", lambda: open_links_dialog(), "btn_add_link")
     tb_sync = make_tb_btn(toolbar, "sync", lambda: run_bg(ctrl.sync_subscriptions), "btn_sync_subs")
     tb_ping = make_tb_btn(toolbar, "ping", lambda: smart_ping(), "btn_ping")
     tb_seps.append(make_tb_sep(toolbar))
     tb_del = make_tb_btn(toolbar, "delete", lambda: delete_selected_item(), "btn_delete")
-    tb_settings = make_tb_btn(toolbar, "settings", open_settings_dialog, "btn_settings")
+    tb_settings = make_tb_btn(toolbar, "settings", lambda: open_settings_dialog(), "btn_settings")
 
     # Right side of toolbar: LAN indicator, Theme icon, Filter input
     tb_lan_btn = tk.Button(
         toolbar,
         image=icons["lock_local"],
-        command=open_settings_dialog,
+        command=lambda: open_settings_dialog(),
         relief="flat",
         bd=1,
         padx=4,
@@ -703,11 +703,11 @@ def run_gui() -> int:
         return lbl
 
     # Added right-to-left
-    sb_lan_lbl = add_sb_segment("Local", "lock_local", cmd=open_settings_dialog)
+    sb_lan_lbl = add_sb_segment("Local", "lock_local", cmd=lambda: open_settings_dialog())
     sb_engine_lbl = add_sb_segment(t("status_stopped"), "dot_gray", cmd=lambda: run_bg(ctrl.stop_engine if engine.is_running() else ctrl.start_engine))
     sb_profs_lbl = add_sb_segment("0")
     sb_ports_lbl = add_sb_segment("0/0")
-    sb_core_lbl = add_sb_segment("Xray", cmd=open_settings_dialog)
+    sb_core_lbl = add_sb_segment("Xray", cmd=lambda: open_settings_dialog())
 
     # ------------------------------------------------------------------
     # HELPERS, THEME & LOCALIZATION
