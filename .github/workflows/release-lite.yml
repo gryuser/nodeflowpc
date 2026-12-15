@@ -1,0 +1,350 @@
+name: Build & Release NodeFlowPC Lite (Pure Python tkinter)
+
+on:
+  push:
+    tags:
+      - 'lite-*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-lite:
+    name: Build Windows x64 Lite
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lightweight dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install certifi pyinstaller
+
+      - name: Download official Xray-core & sing-box binaries
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+
+          $xrayZip = Join-Path $env:RUNNER_TEMP 'xray.zip'
+          $xrayDir = Join-Path $env:RUNNER_TEMP 'xray_ext'
+          Invoke-WebRequest -Uri 'https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-windows-64.zip' -OutFile $xrayZip
+          Expand-Archive -Path $xrayZip -DestinationPath $xrayDir -Force
+          $xrayExe = Get-ChildItem -Path $xrayDir -Filter 'xray.exe' -Recurse | Select-Object -First 1
+          if (-not $xrayExe) { throw 'xray.exe not found in archive' }
+          Copy-Item $xrayExe.FullName 'bin\xray.exe' -Force
+
+          $sbZip = Join-Path $env:RUNNER_TEMP 'sing-box.zip'
+          $sbDir = Join-Path $env:RUNNER_TEMP 'sb_ext'
+          Invoke-WebRequest -Uri 'https://github.com/SagerNet/sing-box/releases/download/v1.12.12/sing-box-1.12.12-windows-amd64.zip' -OutFile $sbZip
+          Expand-Archive -Path $sbZip -DestinationPath $sbDir -Force
+          $sbExe = Get-ChildItem -Path $sbDir -Filter 'sing-box.exe' -Recurse | Select-Object -First 1
+          if (-not $sbExe) { throw 'sing-box.exe not found in archive' }
+          Copy-Item $sbExe.FullName 'bin\sing-box.exe' -Force
+
+      - name: Run unit tests
+        run: |
+          python -m unittest discover -s tests -v
+
+      - name: Build NodeFlowPC-Lite.exe with PyInstaller (no WebView)
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --noconsole `
+            --name NodeFlowPC-Lite --icon ui/nodeflow.ico `
+            --add-data "ui/nodeflow.ico;ui" --add-data "bin;bin" `
+            --collect-data certifi lite_main.py
+
+      - name: Run headless smoke-test & enforce sterile dist
+        run: |
+          $smokeHome = Join-Path $env:RUNNER_TEMP 'nfpc_lite_smoke_home'
+          $smokeReport = Join-Path $env:RUNNER_TEMP 'nfpc_lite_smoke.json'
+          $env:NODEFLOWPC_HOME = $smokeHome
+          $proc = Start-Process -FilePath (Resolve-Path 'dist\NodeFlowPC-Lite\NodeFlowPC-Lite.exe') `
+            -ArgumentList @('--smoke-test', '--smoke-report', $smokeReport) -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Lite smoke test failed with exit code $($proc.ExitCode)" }
+          Get-Content $smokeReport -Raw
+
+          foreach ($dir in @('dist\NodeFlowPC-Lite\data', 'dist\NodeFlowPC-Lite\runtime')) {
+            if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+          }
+
+      - name: Package sterile ZIP + SHA-256
+        id: pack
+        run: |
+          $isTag = '${{ github.ref }}'.StartsWith('refs/tags/lite-')
+          if ($isTag) {
+            $ver = '${{ github.ref_name }}'
+          } else {
+            $appVer = python -c "from app.version import APP_VERSION; print(APP_VERSION)"
+            $sha = git rev-parse --short HEAD
+            $ver = "lite-v$appVer-ci-$sha"
+          }
+          $outDir = Join-Path $env:RUNNER_TEMP 'release_win_lite'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $zipName = "NodeFlowPC-Lite-$ver-win64.zip"
+          $zipPath = Join-Path $outDir $zipName
+
+          $env:PACK_ZIP_NAME = $zipName
+          $env:PACK_ZIP_PATH = $zipPath
+          $env:PACK_OUT_DIR = $outDir
+
+          $py = @'
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+
+          zip_name = os.environ["PACK_ZIP_NAME"]
+          out_zip = Path(os.environ["PACK_ZIP_PATH"])
+          out_dir = Path(os.environ["PACK_OUT_DIR"])
+          dist_dir = Path("dist/NodeFlowPC-Lite")
+          excluded_top = {"data", "runtime"}
+
+          with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+              for path in sorted(dist_dir.rglob("*")):
+                  rel = path.relative_to(dist_dir)
+                  if rel.parts and rel.parts[0].lower() in excluded_top:
+                      continue
+                  if path.is_file():
+                      zf.write(path, arcname=(Path("NodeFlowPC-Lite") / rel).as_posix())
+
+          h = hashlib.sha256()
+          with out_zip.open("rb") as f:
+              for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                  h.update(chunk)
+          sha256 = h.hexdigest()
+          manifest = [{"file": zip_name, "sha256": sha256, "platform": "Windows x64 Lite (.zip)"}]
+          (out_dir / "checksums-win64-lite.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+          print(json.dumps(manifest, indent=2))
+          '@
+          python -c $py
+          echo "out_dir=$outDir" >> $env:GITHUB_OUTPUT
+
+      - name: Upload Windows Lite artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-lite
+          path: ${{ steps.pack.outputs.out_dir }}
+          retention-days: 14
+
+  build-macos-lite:
+    name: Build macOS Lite (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+            xray_asset: Xray-macos-arm64-v8a.zip
+            singbox_asset: sing-box-1.12.12-darwin-arm64.tar.gz
+            platform_label: macOS Apple Silicon Lite (arm64)
+          - arch: x64
+            runner: macos-15-intel
+            xray_asset: Xray-macos-64.zip
+            singbox_asset: sing-box-1.12.12-darwin-amd64.tar.gz
+            platform_label: macOS Intel Lite (x64)
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lightweight dependencies & verify tkinter
+        run: |
+          python -m pip install --upgrade pip
+          pip install certifi pyinstaller
+          python -c "import tkinter, tkinter.ttk; print('TK_OK:', tkinter.TkVersion)"
+
+      - name: Download official Xray-core & sing-box binaries for macOS (${{ matrix.arch }})
+        run: |
+          set -euo pipefail
+          mkdir -p bin
+
+          XRAY_ZIP="${RUNNER_TEMP}/xray.zip"
+          XRAY_DIR="${RUNNER_TEMP}/xray_ext"
+          curl -fsSL -o "$XRAY_ZIP" "https://github.com/XTLS/Xray-core/releases/download/v26.7.28/${{ matrix.xray_asset }}"
+          unzip -q -o "$XRAY_ZIP" -d "$XRAY_DIR"
+          XRAY_BIN="$(find "$XRAY_DIR" -type f -name 'xray' | head -n 1)"
+          cp "$XRAY_BIN" bin/xray
+          chmod +x bin/xray
+
+          SB_TAR="${RUNNER_TEMP}/sing-box.tar.gz"
+          SB_DIR="${RUNNER_TEMP}/sb_ext"
+          mkdir -p "$SB_DIR"
+          curl -fsSL -o "$SB_TAR" "https://github.com/SagerNet/sing-box/releases/download/v1.12.12/${{ matrix.singbox_asset }}"
+          tar -xzf "$SB_TAR" -C "$SB_DIR"
+          SB_BIN="$(find "$SB_DIR" -type f -name 'sing-box' | head -n 1)"
+          cp "$SB_BIN" bin/sing-box
+          chmod +x bin/sing-box
+
+      - name: Run unit tests
+        run: |
+          python -m unittest discover -s tests -v
+
+      - name: Generate .icns and build NodeFlowPC-Lite.app (no WebView)
+        run: |
+          set -euo pipefail
+          mkdir -p build/nodeflow.iconset
+          for s in 16 32 64 128 256 512; do
+            sips -z $s $s ui/nodeflow.png --out "build/nodeflow.iconset/icon_${s}x${s}.png" >/dev/null
+          done
+          cp build/nodeflow.iconset/icon_32x32.png build/nodeflow.iconset/icon_16x16@2x.png
+          cp build/nodeflow.iconset/icon_64x64.png build/nodeflow.iconset/icon_32x32@2x.png
+          cp build/nodeflow.iconset/icon_256x256.png build/nodeflow.iconset/icon_128x128@2x.png
+          cp build/nodeflow.iconset/icon_512x512.png build/nodeflow.iconset/icon_256x256@2x.png
+          sips -z 1024 1024 ui/nodeflow.png --out build/nodeflow.iconset/icon_512x512@2x.png >/dev/null
+          iconutil -c icns build/nodeflow.iconset -o build/nodeflow.icns
+
+          python -m PyInstaller --noconfirm --clean --onedir --windowed \
+            --name NodeFlowPC-Lite \
+            --icon build/nodeflow.icns \
+            --osx-bundle-identifier com.nodeflowpc.lite \
+            --add-data "bin:bin" \
+            --collect-data certifi \
+            lite_main.py
+
+          python - <<'PY'
+          import plistlib
+          from pathlib import Path
+          from app.version import APP_VERSION
+
+          plist_path = Path("dist/NodeFlowPC-Lite.app/Contents/Info.plist")
+          with plist_path.open("rb") as f:
+              info = plistlib.load(f)
+          info["CFBundleShortVersionString"] = APP_VERSION
+          info["CFBundleVersion"] = APP_VERSION
+          info["NSHumanReadableCopyright"] = "Copyright © NodeFlowPC (MIT License)"
+          with plist_path.open("wb") as f:
+              plistlib.dump(info, f)
+          PY
+
+          codesign --force --deep --sign - dist/NodeFlowPC-Lite.app
+
+      - name: Run headless smoke-test & enforce sterile .app bundle
+        run: |
+          set -euo pipefail
+          SMOKE_HOME="${RUNNER_TEMP}/nfpc_lite_smoke_home"
+          SMOKE_REPORT="${RUNNER_TEMP}/nfpc_lite_smoke.json"
+          NODEFLOWPC_HOME="$SMOKE_HOME" ./dist/NodeFlowPC-Lite.app/Contents/MacOS/NodeFlowPC-Lite \
+            --smoke-test --smoke-report "$SMOKE_REPORT"
+          cat "$SMOKE_REPORT"
+          find dist/NodeFlowPC-Lite.app -type d \( -name 'data' -o -name 'runtime' \) -prune -exec rm -rf {} +
+
+      - name: Package macOS Lite .dmg and .zip + checksums
+        id: pack
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref }}" == refs/tags/lite-* ]]; then
+            VER="${{ github.ref_name }}"
+          else
+            APP_VER="$(python -c 'from app.version import APP_VERSION; print(APP_VERSION)')"
+            SHA="$(git rev-parse --short HEAD)"
+            VER="lite-v${APP_VER}-ci-${SHA}"
+          fi
+
+          OUT_DIR="${RUNNER_TEMP}/release_macos_lite_${{ matrix.arch }}"
+          mkdir -p "$OUT_DIR"
+
+          DMG_NAME="NodeFlowPC-Lite-${VER}-macos-${{ matrix.arch }}.dmg"
+          ZIP_NAME="NodeFlowPC-Lite-${VER}-macos-${{ matrix.arch }}.zip"
+          DMG_PATH="${OUT_DIR}/${DMG_NAME}"
+          ZIP_PATH="${OUT_DIR}/${ZIP_NAME}"
+
+          DMG_STAGE="${RUNNER_TEMP}/dmg_stage_lite_${{ matrix.arch }}"
+          rm -rf "$DMG_STAGE"
+          mkdir -p "$DMG_STAGE"
+          ditto dist/NodeFlowPC-Lite.app "${DMG_STAGE}/NodeFlowPC-Lite.app"
+          ln -s /Applications "${DMG_STAGE}/Applications"
+          hdiutil create -volname "NodeFlowPC Lite" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+          ditto -c -k --sequesterRsrc --keepParent dist/NodeFlowPC-Lite.app "$ZIP_PATH"
+
+          DMG_SHA="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
+          ZIP_SHA="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
+
+          python - <<PY
+          import json
+          from pathlib import Path
+          manifest = [
+              {"file": "${DMG_NAME}", "sha256": "${DMG_SHA}", "platform": "${{ matrix.platform_label }} (.dmg)"},
+              {"file": "${ZIP_NAME}", "sha256": "${ZIP_SHA}", "platform": "${{ matrix.platform_label }} (.zip)"},
+          ]
+          Path("${OUT_DIR}/checksums-macos-lite-${{ matrix.arch }}.json").write_text(
+              json.dumps(manifest, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(manifest, indent=2))
+          PY
+
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload macOS Lite (${{ matrix.arch }}) artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-lite-${{ matrix.arch }}
+          path: ${{ steps.pack.outputs.out_dir }}
+          retention-days: 14
+
+  publish-lite-prerelease:
+    name: Publish GitHub Pre-release (NodeFlowPC Lite)
+    needs: [build-windows-lite, build-macos-lite]
+    if: startsWith(github.ref, 'refs/tags/lite-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all Lite build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+
+      - name: Prepare Pre-release notes & publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          tag = __import__("os").environ["TAG"]
+          root = Path("release_assets")
+          rows = []
+          for mf in sorted(root.rglob("checksums-*.json")):
+              for item in json.loads(mf.read_text(encoding="utf-8")):
+                  vt = f"https://www.virustotal.com/gui/file/{item['sha256']}"
+                  rows.append(f"| {item['platform']} | `{item['file']}` | `{item['sha256'][:16]}…` | [VirusTotal]({vt}) |")
+
+          notes = "\n".join([
+              f"## NodeFlowPC Lite — Test Pre-release (`{tag}`)",
+              "",
+              "Ultra-lightweight pure Python (`tkinter`) edition without WebView / browser engine:",
+              "- **Only 2 clean themes:** Dark & Light (no neon, minimal RAM footprint).",
+              "- **5 languages:** RU, EN, 简体中文, 繁體中文, فارسی.",
+              "- **100% compatible** with existing `data/state.json`, Xray-core `v26.7.28` & sing-box `v1.12.12`.",
+              "- Published as a **Pre-release** so the main `NodeFlowPC` release stays untouched.",
+              "",
+              "| Platform | File | SHA-256 | Scan |",
+              "| --- | --- | --- | --- |",
+              *rows,
+          ])
+          Path("release_notes.md").write_text(notes, encoding="utf-8")
+          PY
+
+          FILES=$(find release_assets -type f \( -name '*.zip' -o -name '*.dmg' \) | sort)
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber --repo "$REPO"
+            gh release edit "$TAG" --notes-file release_notes.md --prerelease --repo "$REPO"
+          else
+            gh release create "$TAG" $FILES --title "NodeFlowPC Lite $TAG (Test)" --notes-file release_notes.md --prerelease --repo "$REPO"
+          fi
