@@ -519,13 +519,15 @@ def run_gui() -> int:
             subs_tree.selection_set(sel_sub[0])
 
         # Refresh Logs
-        if not log_paused and logs:
-            new_entries = [e for e in logs if e.get("seq", 0) > last_log_seq]
+        if not log_paused:
+            log_payload = engine.get_logs_since(last_log_seq)
+            new_entries = log_payload.get("items") or []
             if new_entries:
                 log_box.configure(state="normal")
                 for e in new_entries:
-                    log_box.insert("end", str(e.get("text") or "") + "\n")
-                    last_log_seq = max(last_log_seq, int(e.get("seq", 0)))
+                    txt_line = e.get("text", "") if isinstance(e, dict) else str(e)
+                    log_box.insert("end", str(txt_line) + "\n")
+                last_log_seq = int(log_payload.get("seq", last_log_seq))
                 log_box.see("end")
                 log_box.configure(state="disabled")
 
