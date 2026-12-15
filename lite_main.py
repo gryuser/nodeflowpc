@@ -185,7 +185,7 @@ def run_gui() -> int:
     engine_lbl = tk.Label(topbar, textvariable=engine_status_var, font=("Segoe UI", 9, "bold"), padx=10)
     engine_lbl.pack(side="left")
 
-    theme_btn = tk.Button(topbar, relief="flat", padx=8, pady=2)
+    theme_btn = ttk.Button(topbar, style="Lite.TButton")
     theme_btn.pack(side="right", padx=(4, 0))
 
     lang_box = ttk.Combobox(
@@ -201,13 +201,13 @@ def run_gui() -> int:
     actbar = tk.Frame(root)
     actbar.pack(fill="x", padx=8, pady=(0, 6))
 
-    btn_add_port = tk.Button(actbar, relief="flat", padx=9, pady=3)
-    btn_add_link = tk.Button(actbar, relief="flat", padx=9, pady=3)
-    btn_sync_subs = tk.Button(actbar, relief="flat", padx=9, pady=3)
-    btn_ping = tk.Button(actbar, relief="flat", padx=9, pady=3)
-    btn_settings = tk.Button(actbar, relief="flat", padx=9, pady=3)
-    btn_stop = tk.Button(actbar, relief="flat", padx=9, pady=3)
-    btn_start = tk.Button(actbar, relief="flat", padx=9, pady=3)
+    btn_add_port = ttk.Button(actbar, style="Lite.TButton")
+    btn_add_link = ttk.Button(actbar, style="Lite.TButton")
+    btn_sync_subs = ttk.Button(actbar, style="Lite.TButton")
+    btn_ping = ttk.Button(actbar, style="Lite.TButton")
+    btn_settings = ttk.Button(actbar, style="Lite.TButton")
+    btn_stop = ttk.Button(actbar, style="LiteStop.TButton")
+    btn_start = ttk.Button(actbar, style="LiteStart.TButton")
 
     for b in (btn_add_port, btn_add_link, btn_sync_subs, btn_ping, btn_settings):
         b.pack(side="left", padx=(0, 5))
@@ -267,17 +267,17 @@ def run_gui() -> int:
     lbl_sub_name.pack(side="left")
     ent_sub_name = tk.Entry(sub_form, textvariable=sub_name_var, width=18)
     ent_sub_name.pack(side="left", padx=(4, 8))
-    btn_sub_add = tk.Button(sub_form, relief="flat", padx=8, pady=2)
+    btn_sub_add = ttk.Button(sub_form, style="Lite.TButton")
     btn_sub_add.pack(side="left", padx=(0, 4))
-    btn_sub_links = tk.Button(sub_form, relief="flat", padx=8, pady=2)
+    btn_sub_links = ttk.Button(sub_form, style="Lite.TButton")
     btn_sub_links.pack(side="left")
 
     subs_bar = tk.Frame(tab_subs)
     subs_bar.pack(fill="x", padx=6, pady=(0, 4))
-    btn_sub_sync = tk.Button(subs_bar, relief="flat", padx=8, pady=2)
-    btn_sub_rename = tk.Button(subs_bar, relief="flat", padx=8, pady=2)
-    btn_sub_copy = tk.Button(subs_bar, relief="flat", padx=8, pady=2)
-    btn_sub_del = tk.Button(subs_bar, relief="flat", padx=8, pady=2)
+    btn_sub_sync = ttk.Button(subs_bar, style="Lite.TButton")
+    btn_sub_rename = ttk.Button(subs_bar, style="Lite.TButton")
+    btn_sub_copy = ttk.Button(subs_bar, style="Lite.TButton")
+    btn_sub_del = ttk.Button(subs_bar, style="Lite.TButton")
     for b in (btn_sub_sync, btn_sub_rename, btn_sub_copy, btn_sub_del):
         b.pack(side="left", padx=(0, 5))
 
@@ -297,9 +297,9 @@ def run_gui() -> int:
     # --- Tab 4: Logs ---
     log_bar = tk.Frame(tab_logs)
     log_bar.pack(fill="x", padx=6, pady=4)
-    btn_log_pause = tk.Button(log_bar, relief="flat", padx=8, pady=2)
-    btn_log_copy = tk.Button(log_bar, relief="flat", padx=8, pady=2)
-    btn_log_clear = tk.Button(log_bar, relief="flat", padx=8, pady=2)
+    btn_log_pause = ttk.Button(log_bar, style="Lite.TButton")
+    btn_log_copy = ttk.Button(log_bar, style="Lite.TButton")
+    btn_log_clear = ttk.Button(log_bar, style="Lite.TButton")
     for b in (btn_log_pause, btn_log_copy, btn_log_clear):
         b.pack(side="left", padx=(0, 5))
     log_box = scrolledtext.ScrolledText(tab_logs, wrap="none", font=("Consolas", 9), state="disabled", bd=0)
@@ -349,6 +349,97 @@ def run_gui() -> int:
         style.configure("Treeview.Heading", background=p["bar"], foreground=p["fg"], relief="flat")
         style.map("Treeview", background=[("selected", p["sel"])], foreground=[("selected", "#ffffff")])
 
+        style.configure(
+            "Lite.TButton",
+            background=p["btn_bg"],
+            foreground=p["fg"],
+            bordercolor=p["border"],
+            lightcolor=p["border"],
+            darkcolor=p["border"],
+            focuscolor=p["border"],
+            padding=(9, 4),
+            relief="solid",
+        )
+        style.map(
+            "Lite.TButton",
+            background=[("active", p["btn_active"]), ("pressed", p["btn_active"])],
+            foreground=[("active", p["fg"])],
+        )
+        style.configure(
+            "LiteStart.TButton",
+            background=p["btn_bg"],
+            foreground=p["green"],
+            bordercolor=p["border"],
+            lightcolor=p["border"],
+            darkcolor=p["border"],
+            focuscolor=p["border"],
+            padding=(10, 4),
+            relief="solid",
+        )
+        style.map(
+            "LiteStart.TButton",
+            background=[("active", p["btn_active"]), ("pressed", p["btn_active"])],
+            foreground=[("active", p["green"])],
+        )
+        style.configure(
+            "LiteStop.TButton",
+            background=p["btn_bg"],
+            foreground=p["red"],
+            bordercolor=p["border"],
+            lightcolor=p["border"],
+            darkcolor=p["border"],
+            focuscolor=p["border"],
+            padding=(10, 4),
+            relief="solid",
+        )
+        style.map(
+            "LiteStop.TButton",
+            background=[("active", p["btn_active"]), ("pressed", p["btn_active"])],
+            foreground=[("active", p["red"])],
+        )
+        style.configure(
+            "LitePrimary.TButton",
+            background=p["sel"],
+            foreground="#ffffff",
+            bordercolor=p["sel"],
+            lightcolor=p["sel"],
+            darkcolor=p["sel"],
+            focuscolor=p["sel"],
+            padding=(11, 4),
+            relief="flat",
+        )
+        style.map(
+            "LitePrimary.TButton",
+            background=[("active", p["sel"]), ("pressed", p["sel"])],
+            foreground=[("active", "#ffffff")],
+        )
+        style.configure(
+            "Lite.TCheckbutton",
+            background=p["bg"],
+            foreground=p["fg"],
+            focuscolor=p["bg"],
+        )
+        style.map(
+            "Lite.TCheckbutton",
+            background=[("active", p["bg"])],
+            foreground=[("active", p["fg"])],
+        )
+        style.configure(
+            "TCombobox",
+            fieldbackground=p["input_bg"],
+            background=p["btn_bg"],
+            foreground=p["fg"],
+            arrowcolor=p["fg"],
+            bordercolor=p["border"],
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", p["input_bg"])],
+            foreground=[("readonly", p["fg"])],
+            selectbackground=[("readonly", p["input_bg"])],
+            selectforeground=[("readonly", p["fg"])],
+        )
+
         for f in (topbar, actbar, statusbar, tab_ports, tab_profiles, tab_subs, tab_logs, sub_form, subs_bar, subs_wrap, log_bar):
             f.configure(bg=p["bg"])
         for lbl in (title_lbl, engine_lbl, lbl_sub_url, lbl_sub_name, status_lbl):
@@ -356,14 +447,6 @@ def run_gui() -> int:
         status_lbl.configure(fg=p["muted"])
         for ent in (ent_sub_url, ent_sub_name):
             ent.configure(bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"], highlightbackground=p["border"], relief="solid", bd=1)
-        for btn in (
-            theme_btn, btn_add_port, btn_add_link, btn_sync_subs, btn_ping, btn_settings,
-            btn_start, btn_stop, btn_sub_add, btn_sub_links, btn_sub_sync, btn_sub_rename,
-            btn_sub_copy, btn_sub_del, btn_log_pause, btn_log_copy, btn_log_clear,
-        ):
-            btn.configure(bg=p["btn_bg"], fg=p["fg"], activebackground=p["btn_active"], activeforeground=p["fg"], bd=1, relief="solid")
-        btn_start.configure(fg=p["green"])
-        btn_stop.configure(fg=p["red"])
         log_box.configure(bg=p["log_bg"], fg=p["log_fg"], insertbackground=p["fg"])
 
         for tree in (ports_tree, profs_tree, subs_tree):
@@ -563,13 +646,11 @@ def run_gui() -> int:
         tk.Label(dlg, text=t("dlg_port_label"), bg=p["bg"], fg=p["fg"]).grid(row=1, column=0, sticky="w", **pad)
         tk.Entry(dlg, textvariable=label_var, bg=p["input_bg"], fg=p["fg"], insertbackground=p["fg"]).grid(row=1, column=1, sticky="ew", **pad)
 
-        tk.Checkbutton(
-            dlg, text=t("dlg_allow_lan"), variable=lan_var,
-            bg=p["bg"], fg=p["fg"], selectcolor=p["input_bg"], activebackground=p["bg"], activeforeground=p["fg"],
+        ttk.Checkbutton(
+            dlg, text=t("dlg_allow_lan"), variable=lan_var, style="Lite.TCheckbutton",
         ).grid(row=2, column=0, columnspan=2, sticky="w", **pad)
-        tk.Checkbutton(
-            dlg, text=t("dlg_lan_auth"), variable=auth_var,
-            bg=p["bg"], fg=p["fg"], selectcolor=p["input_bg"], activebackground=p["bg"], activeforeground=p["fg"],
+        ttk.Checkbutton(
+            dlg, text=t("dlg_lan_auth"), variable=auth_var, style="Lite.TCheckbutton",
         ).grid(row=3, column=0, columnspan=2, sticky="w", **pad)
 
         tk.Label(dlg, text=t("dlg_lan_user"), bg=p["bg"], fg=p["fg"]).grid(row=4, column=0, sticky="w", **pad)
@@ -589,9 +670,8 @@ def run_gui() -> int:
 
             run_bg(_work, _done)
 
-        tk.Button(
-            dlg, text=t("dlg_firewall_btn"), command=do_fw,
-            bg=p["btn_bg"], fg=p["fg"], relief="solid", bd=1, padx=8, pady=2,
+        ttk.Button(
+            dlg, text=t("dlg_firewall_btn"), command=do_fw, style="Lite.TButton",
         ).grid(row=6, column=0, columnspan=2, sticky="w", **pad)
 
         def on_save() -> None:
@@ -625,8 +705,8 @@ def run_gui() -> int:
 
         bf = tk.Frame(dlg, bg=p["bg"])
         bf.grid(row=7, column=0, columnspan=2, sticky="e", padx=10, pady=10)
-        tk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, bg=p["btn_bg"], fg=p["fg"], relief="solid", bd=1, padx=10).pack(side="left", padx=(0, 6))
-        tk.Button(bf, text=t("dlg_save"), command=on_save, bg=p["sel"], fg="#ffffff", relief="flat", padx=12).pack(side="left")
+        ttk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, style="Lite.TButton").pack(side="left", padx=(0, 6))
+        ttk.Button(bf, text=t("dlg_save"), command=on_save, style="LitePrimary.TButton").pack(side="left")
 
     def open_links_dialog() -> None:
         p = PALETTES[theme_mode]
@@ -654,8 +734,8 @@ def run_gui() -> int:
 
         bf = tk.Frame(dlg, bg=p["bg"])
         bf.pack(fill="x", padx=10, pady=(0, 10))
-        tk.Button(bf, text=t("dlg_links_btn"), command=on_add, bg=p["sel"], fg="#ffffff", relief="flat", padx=12).pack(side="right")
-        tk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, bg=p["btn_bg"], fg=p["fg"], relief="solid", bd=1, padx=10).pack(side="right", padx=(0, 6))
+        ttk.Button(bf, text=t("dlg_links_btn"), command=on_add, style="LitePrimary.TButton").pack(side="right")
+        ttk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, style="Lite.TButton").pack(side="right", padx=(0, 6))
 
     def open_settings_dialog() -> None:
         p = PALETTES[theme_mode]
@@ -677,13 +757,11 @@ def run_gui() -> int:
         ttk.Combobox(dlg, textvariable=core_var, values=["xray", "sing-box"], state="readonly", width=16).grid(row=0, column=1, sticky="ew", **pad)
         tk.Label(dlg, text=t("set_fp"), bg=p["bg"], fg=p["fg"]).grid(row=1, column=0, sticky="w", **pad)
         ttk.Combobox(dlg, textvariable=fp_var, values=["ios", "chrome", "firefox", "safari", "edge", "random", "keep"], state="readonly", width=16).grid(row=1, column=1, sticky="ew", **pad)
-        tk.Checkbutton(
-            dlg, text=t("set_global_lan"), variable=glan_var,
-            bg=p["bg"], fg=p["fg"], selectcolor=p["input_bg"], activebackground=p["bg"], activeforeground=p["fg"],
+        ttk.Checkbutton(
+            dlg, text=t("set_global_lan"), variable=glan_var, style="Lite.TCheckbutton",
         ).grid(row=2, column=0, columnspan=2, sticky="w", **pad)
-        tk.Checkbutton(
-            dlg, text=t("set_sync"), variable=sync_var,
-            bg=p["bg"], fg=p["fg"], selectcolor=p["input_bg"], activebackground=p["bg"], activeforeground=p["fg"],
+        ttk.Checkbutton(
+            dlg, text=t("set_sync"), variable=sync_var, style="Lite.TCheckbutton",
         ).grid(row=3, column=0, columnspan=2, sticky="w", **pad)
 
         def on_save() -> None:
@@ -701,8 +779,8 @@ def run_gui() -> int:
 
         bf = tk.Frame(dlg, bg=p["bg"])
         bf.grid(row=4, column=0, columnspan=2, sticky="e", padx=10, pady=10)
-        tk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, bg=p["btn_bg"], fg=p["fg"], relief="solid", bd=1, padx=10).pack(side="left", padx=(0, 6))
-        tk.Button(bf, text=t("dlg_save"), command=on_save, bg=p["sel"], fg="#ffffff", relief="flat", padx=12).pack(side="left")
+        ttk.Button(bf, text=t("dlg_cancel"), command=dlg.destroy, style="Lite.TButton").pack(side="left", padx=(0, 6))
+        ttk.Button(bf, text=t("dlg_save"), command=on_save, style="LitePrimary.TButton").pack(side="left")
 
     def build_lan_link(slot: dict[str, Any]) -> str:
         host = get_local_lan_ip() or "127.0.0.1"
