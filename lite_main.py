@@ -1361,6 +1361,8 @@ def run_gui(start_minimized: bool = False) -> int:
             self._last_ports_sig: str | None = None
             self._last_profs_sig: str | None = None
             self._last_subs_sig: str | None = None
+            self._active_sub_filter: str | None = None
+            self._active_sub_title: str = ""
             self.update_info: dict[str, Any] | None = None
             self.staged_update_tag: str | None = None
 
@@ -1559,7 +1561,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.tab_group = QButtonGroup(self)
             self.tab_group.setExclusive(True)
             self.tab_buttons: list[QPushButton] = []
-            for tab_idx in range(4):
+            for tab_idx in range(3):
                 tb = QPushButton("", self.main_card)
                 tb.setObjectName("tabBtn")
                 tb.setCheckable(True)
@@ -1636,14 +1638,12 @@ def run_gui(start_minimized: bool = False) -> int:
             self.ports_tree.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
             hdr.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
 
-            self._build_tab_servers()
             self._build_tab_subs()
             self._build_tab_settings()
 
-            for page in (self.page_servers, self.page_subs, self.page_settings):
+            for page in (self.page_subs, self.page_settings):
                 page.setMinimumHeight(0)
             self.main_stack.addWidget(self.ports_tree)
-            self.main_stack.addWidget(self.page_servers)
             self.main_stack.addWidget(self.page_subs)
             self.main_stack.addWidget(self.page_settings)
             mc_lay.addWidget(self.main_stack, 1)
@@ -1780,9 +1780,12 @@ def run_gui(start_minimized: bool = False) -> int:
                 widget.setCursor(Qt.CursorShape.PointingHandCursor)
 
         def _switch_main_tab(self, idx: int) -> None:
+            if idx == 1 and self.main_stack.currentIndex() == 1 and hasattr(self, "subs_stack"):
+                if self.subs_stack.currentIndex() != 0:
+                    self._close_sub_servers()
             self.main_stack.setCurrentIndex(idx)
             self.filter_wrap.setVisible(idx == 0)
-            self.search_input.setVisible(idx in (0, 1))
+            self.search_input.setVisible(idx == 0)
 
         def _set_status_filter(self, st_key: str) -> None:
             self.filter_status = st_key
@@ -1902,31 +1905,78 @@ def run_gui(start_minimized: bool = False) -> int:
             self.lbl_set_saved.show()
             QTimer.singleShot(5000, self.lbl_set_saved.hide)
 
-        def _build_tab_servers(self) -> None:
-            self.page_servers = QWidget(self)
-            lay = QVBoxLayout(self.page_servers)
+        def _build_tab_subs(self) -> None:
+            self.page_subs = QWidget(self)
+            root_lay = QVBoxLayout(self.page_subs)
+            root_lay.setContentsMargins(0, 0, 0, 0)
+            root_lay.setSpacing(0)
+
+            self.subs_stack = QStackedWidget(self.page_subs)
+            self.subs_stack.setMinimumHeight(0)
+
+            # Sub-page 0: Subscriptions list
+            list_page = QWidget(self.subs_stack)
+            lay = QVBoxLayout(list_page)
             lay.setContentsMargins(6, 6, 6, 6)
-            lay.setSpacing(5)
+            lay.setSpacing(6)
 
             bar = QHBoxLayout()
             bar.setSpacing(6)
-            self.btn_srv_assign = QPushButton(self.page_servers)
-            self.btn_srv_assign.clicked.connect(self.assign_selected_profile_to_selected_port)
-            self.btn_srv_ping = QPushButton(self.page_servers)
-            self.btn_srv_ping.clicked.connect(lambda: self.run_bg(ctrl.ping_profiles))
-            bar.addWidget(self.btn_srv_assign)
-            bar.addWidget(self.btn_srv_ping)
+            self.btn_sub_add_dlg = QPushButton(list_page)
+            self.btn_sub_add_dlg.setObjectName("btnPrimary")
+            self.btn_sub_add_dlg.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_sub_add_dlg.clicked.connect(lambda: self.open_add_dialog("sub"))
+            bar.addWidget(self.btn_sub_add_dlg)
             bar.addStretch(1)
+            lay.addLayout(bar)
 
-            self.srv_search = QLineEdit(self.page_servers)
+            self.subs_tree = QTreeWidget(list_page)
+            self.subs_tree.setMinimumHeight(0)
+            self.subs_tree.setColumnCount(4)
+            self.subs_tree.setRootIsDecorated(False)
+            self.subs_tree.setAlternatingRowColors(True)
+            self.subs_tree.setUniformRowHeights(True)
+            self.subs_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+            self.subs_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.subs_tree.customContextMenuRequested.connect(self._on_subs_context_menu)
+            self.subs_tree.itemClicked.connect(self._on_sub_item_clicked)
+            self._bind_delete_shortcuts(self.subs_tree, self.delete_selected_subs)
+            self.subs_tree.header().setStretchLastSection(True)
+            self.subs_tree.setColumnWidth(0, 190)
+            self.subs_tree.setColumnWidth(1, 390)
+            self.subs_tree.setColumnWidth(2, 85)
+            lay.addWidget(self.subs_tree)
+            self.subs_stack.addWidget(list_page)
+
+            # Sub-page 1: Servers inside selected subscription
+            srv_page = QWidget(self.subs_stack)
+            srv_page.setMinimumHeight(0)
+            slay = QVBoxLayout(srv_page)
+            slay.setContentsMargins(6, 6, 6, 6)
+            slay.setSpacing(6)
+
+            sbar = QHBoxLayout()
+            sbar.setSpacing(8)
+            self.btn_subs_back = QPushButton(srv_page)
+            self.btn_subs_back.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_subs_back.clicked.connect(self._close_sub_servers)
+            sbar.addWidget(self.btn_subs_back)
+
+            self.lbl_sub_open_title = QLabel("", srv_page)
+            self.lbl_sub_open_title.setStyleSheet("font-size: 13px; font-weight: 700;")
+            sbar.addWidget(self.lbl_sub_open_title)
+            sbar.addStretch(1)
+
+            self.srv_search = QLineEdit(srv_page)
             self.srv_search.setFixedWidth(220)
             self.srv_search.setClearButtonEnabled(True)
             self.srv_search.addAction(self.icons["search"], QLineEdit.ActionPosition.LeadingPosition)
             self.srv_search.textChanged.connect(lambda _: self.render_profiles_table())
-            bar.addWidget(self.srv_search)
-            lay.addLayout(bar)
+            sbar.addWidget(self.srv_search)
+            slay.addLayout(sbar)
 
-            self.profs_tree = QTreeWidget(self.page_servers)
+            self.profs_tree = QTreeWidget(srv_page)
+            self.profs_tree.setMinimumHeight(0)
             self.profs_tree.setColumnCount(5)
             self.profs_tree.setRootIsDecorated(False)
             self.profs_tree.setAlternatingRowColors(True)
@@ -1942,38 +1992,36 @@ def run_gui(start_minimized: bool = False) -> int:
             self.profs_tree.setColumnWidth(1, 80)
             self.profs_tree.setColumnWidth(2, 165)
             self.profs_tree.setColumnWidth(3, 110)
-            lay.addWidget(self.profs_tree)
+            self.profs_tree.sortByColumn(2, Qt.SortOrder.AscendingOrder)
+            slay.addWidget(self.profs_tree)
+            self.subs_stack.addWidget(srv_page)
 
-        def _build_tab_subs(self) -> None:
-            self.page_subs = QWidget(self)
-            lay = QVBoxLayout(self.page_subs)
-            lay.setContentsMargins(6, 6, 6, 6)
-            lay.setSpacing(6)
+            root_lay.addWidget(self.subs_stack)
 
-            bar = QHBoxLayout()
-            bar.setSpacing(6)
-            self.btn_sub_add_dlg = QPushButton(self.page_subs)
-            self.btn_sub_add_dlg.setObjectName("btnPrimary")
-            self.btn_sub_add_dlg.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_sub_add_dlg.clicked.connect(lambda: self.open_add_dialog("sub"))
-            bar.addWidget(self.btn_sub_add_dlg)
-            bar.addStretch(1)
-            lay.addLayout(bar)
+        def _on_sub_item_clicked(self, item: QTreeWidgetItem, _col: int) -> None:
+            mods = QApplication.keyboardModifiers()
+            if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
+                return
+            sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
+            if not sid:
+                return
+            self._open_sub_servers(str(sid), item.text(0))
 
-            self.subs_tree = QTreeWidget(self.page_subs)
-            self.subs_tree.setColumnCount(4)
-            self.subs_tree.setRootIsDecorated(False)
-            self.subs_tree.setAlternatingRowColors(True)
-            self.subs_tree.setUniformRowHeights(True)
-            self.subs_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-            self.subs_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-            self.subs_tree.customContextMenuRequested.connect(self._on_subs_context_menu)
-            self._bind_delete_shortcuts(self.subs_tree, self.delete_selected_subs)
-            self.subs_tree.header().setStretchLastSection(True)
-            self.subs_tree.setColumnWidth(0, 180)
-            self.subs_tree.setColumnWidth(1, 410)
-            self.subs_tree.setColumnWidth(2, 80)
-            lay.addWidget(self.subs_tree)
+        def _open_sub_servers(self, sub_id: str, title: str) -> None:
+            self._active_sub_filter = sub_id
+            self._active_sub_title = title
+            self.lbl_sub_open_title.setText(title)
+            self.srv_search.blockSignals(True)
+            self.srv_search.clear()
+            self.srv_search.blockSignals(False)
+            self._last_profs_sig = None
+            self.render_profiles_table()
+            self.subs_stack.setCurrentIndex(1)
+
+        def _close_sub_servers(self) -> None:
+            self._active_sub_filter = None
+            self._active_sub_title = ""
+            self.subs_stack.setCurrentIndex(0)
 
         def _build_log_card(self) -> None:
             self.log_card = QFrame(self)
@@ -2179,9 +2227,9 @@ def run_gui(start_minimized: bool = False) -> int:
             self._refresh_update_pill()
 
             self.tab_buttons[0].setText(self.t("menu_ports"))
-            self.tab_buttons[1].setText(self.t("btab_servers"))
-            self.tab_buttons[2].setText(self.t("btab_subs"))
-            self.tab_buttons[3].setText(self.t("btn_settings"))
+            self.tab_buttons[1].setText(self.t("btab_subs"))
+            self.tab_buttons[2].setText(self.t("btn_settings"))
+            self.btn_subs_back.setText(f"← {self.t('btab_subs')}")
 
             self.btn_start.setText(self.t("btn_start"))
             self.btn_stop.setText(self.t("btn_stop"))
@@ -2214,9 +2262,6 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.t("col_sub_count"),
                 self.t("col_sub_sync"),
             ])
-
-            self.btn_srv_assign.setText(self.t("srv_assign_btn"))
-            self.btn_srv_ping.setText(self.t("srv_ping_btn"))
 
             self.btn_sub_add_dlg.setText(f"+ {self.t('sub_btn_add_dlg')}")
 
@@ -2618,7 +2663,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def render_profiles_table(self) -> None:
             profs = list(self.snapshot.get("profiles") or [])
-            q = (self.srv_search.text() or self.search_input.text()).strip().lower()
+            q = self.srv_search.text().strip().lower()
 
             prev_sel = self.profs_tree.selectedItems()
             keep_ids = {
@@ -2631,11 +2676,21 @@ def run_gui(start_minimized: bool = False) -> int:
             self.profs_tree.setSortingEnabled(False)
             self.profs_tree.clear()
 
+            active_sub = self._active_sub_filter
             for pr in profs:
-                if self.filter_group == "__manual__" and pr.get("source_type") != "manual":
-                    continue
-                elif self.filter_group not in ("__all__", "__manual__") and str(pr.get("source_name") or "") != self.filter_group:
-                    continue
+                if active_sub == "__manual__":
+                    if pr.get("source_type") != "manual":
+                        continue
+                elif active_sub:
+                    pr_sid = str(pr.get("source_id") or "")
+                    pr_sname = str(pr.get("source_name") or "")
+                    if pr_sid != active_sub and pr_sname != self._active_sub_title:
+                        continue
+                else:
+                    if self.filter_group == "__manual__" and pr.get("source_type") != "manual":
+                        continue
+                    elif self.filter_group not in ("__all__", "__manual__") and str(pr.get("source_name") or "") != self.filter_group:
+                        continue
                 if self.filter_proto != "__all__" and str(pr.get("protocol") or "").lower() != self.filter_proto:
                     continue
 
@@ -2674,6 +2729,16 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.subs_tree.addTopLevelItem(it)
                 if sub["id"] in keep_ids:
                     it.setSelected(True)
+
+            manual_cnt = sum(
+                1 for pr in (self.snapshot.get("profiles") or []) if pr.get("source_type") == "manual"
+            )
+            if manual_cnt > 0:
+                it_m = QTreeWidgetItem([self.t("source_manual"), "—", str(manual_cnt), "—"])
+                it_m.setData(0, Qt.ItemDataRole.UserRole + 1, "__manual__")
+                self.subs_tree.addTopLevelItem(it_m)
+                if "__manual__" in keep_ids:
+                    it_m.setSelected(True)
 
         def _refresh_lan_ip_async(self) -> None:
             now = time.monotonic()
@@ -2747,7 +2812,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.render_ports_table()
 
             profs_sig = json.dumps(
-                [self.theme_mode, self.lang_code, self.filter_group, self.filter_proto, self.srv_search.text(), self.search_input.text(), profs_list],
+                [self.theme_mode, self.lang_code, self._active_sub_filter, self.filter_group, self.filter_proto, self.srv_search.text(), profs_list],
                 sort_keys=True,
                 default=str,
             )
@@ -2755,8 +2820,9 @@ def run_gui(start_minimized: bool = False) -> int:
                 self._last_profs_sig = profs_sig
                 self.render_profiles_table()
 
+            manual_cnt = sum(1 for pr in profs_list if pr.get("source_type") == "manual")
             subs_sig = json.dumps(
-                [self.theme_mode, self.lang_code, subs_list],
+                [self.theme_mode, self.lang_code, manual_cnt, subs_list],
                 sort_keys=True,
                 default=str,
             )
@@ -2916,6 +2982,8 @@ def run_gui(start_minimized: bool = False) -> int:
             if item is None:
                 return
             sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
+            if sid == "__manual__":
+                return
             sub = next((s for s in (self.snapshot.get("subscriptions") or []) if s["id"] == sid), None)
             if not sub:
                 return
@@ -2975,7 +3043,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if not items:
                 return
             sids = [it.data(0, Qt.ItemDataRole.UserRole + 1) for it in items]
-            sids = [sid for sid in sids if sid]
+            sids = [sid for sid in sids if sid and sid != "__manual__"]
             if not sids:
                 return
             if len(sids) == 1:
@@ -3025,7 +3093,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.run_bg(ctrl.stop_engine, _done)
 
         def smart_ping(self) -> None:
-            if self.main_stack.currentIndex() == 1:
+            if self.main_stack.currentIndex() == 1 and self.subs_stack.currentIndex() == 1:
                 self.run_bg(ctrl.ping_profiles)
             elif engine.is_running():
                 self.run_bg(ctrl.check_ports)
@@ -3044,7 +3112,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if not items:
                 return
             sids = [it.data(0, Qt.ItemDataRole.UserRole + 1) for it in items]
-            sids = [sid for sid in sids if sid]
+            sids = [sid for sid in sids if sid and sid != "__manual__"]
             if not sids:
                 return
             if len(sids) == 1:
@@ -3525,8 +3593,8 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def open_settings_dialog(self) -> None:
             self.show_window()
-            self.tab_buttons[3].setChecked(True)
-            self._switch_main_tab(3)
+            self.tab_buttons[2].setChecked(True)
+            self._switch_main_tab(2)
 
         # ------------------------------------------------------------------
         # SYSTEM TRAY
