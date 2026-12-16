@@ -360,8 +360,8 @@ QPushButton#tabBtn:hover {
     color: #1f2328;
 }
 QPushButton#tabBtn:checked {
-    color: #0969da;
-    border-bottom: 2px solid #0969da;
+    color: #14539a;
+    border-bottom: 2px solid #7aaee6;
 }
 QPushButton#filterChip {
     background-color: #f6f8fa;
@@ -376,9 +376,9 @@ QPushButton#filterChip:hover {
     color: #1f2328;
 }
 QPushButton#filterChip:checked {
-    background-color: #ddf4ff;
-    color: #0969da;
-    border-color: #54aeff;
+    background-color: #e3f0fd;
+    color: #14539a;
+    border-color: #9ec5f0;
     font-weight: 600;
 }
 QPushButton#btnGhost {
@@ -715,8 +715,8 @@ QPushButton#tabBtn:hover {
     color: #e6edf3;
 }
 QPushButton#tabBtn:checked {
-    color: #58a6ff;
-    border-bottom: 2px solid #1f6feb;
+    color: #79b8ff;
+    border-bottom: 2px solid #274c7d;
 }
 QPushButton#filterChip {
     background-color: #0d1117;
@@ -731,9 +731,9 @@ QPushButton#filterChip:hover {
     color: #e6edf3;
 }
 QPushButton#filterChip:checked {
-    background-color: #13253d;
-    color: #58a6ff;
-    border-color: #1f6feb;
+    background-color: #162b47;
+    color: #79b8ff;
+    border-color: #274c7d;
     font-weight: 600;
 }
 QPushButton#btnGhost {

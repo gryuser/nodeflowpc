@@ -99,13 +99,13 @@ _SVG_DEFS: dict[str, str] = {
       <circle cx="8" cy="8" r="1.5" fill="#ffffff"/>
     </svg>""",
     "theme_sun": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="4.5" fill="#f59e0b" stroke="#b45309" stroke-width="1.2"/>
-      <path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"
-            stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="12" cy="12" r="4.2" fill="none" stroke="#e6edf3" stroke-width="1.8"/>
+      <path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"
+            stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round"/>
     </svg>""",
     "theme_moon": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
       <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"
-            fill="#6366f1" stroke="#4338ca" stroke-width="1.2" stroke-linejoin="round"/>
+            fill="#57606a" stroke="#57606a" stroke-width="1.2" stroke-linejoin="round"/>
     </svg>""",
 }
 
