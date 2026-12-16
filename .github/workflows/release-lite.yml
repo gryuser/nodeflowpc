@@ -1,9 +1,9 @@
-name: Build & Release NodeFlowPC Lite (Qt 6 / PySide6)
+name: Build & Release NodeFlowPC Beta (Neon WebView)
 
 on:
   push:
     tags:
-      - 'lite-*'
+      - 'beta-*'
   workflow_dispatch:
 
 permissions:
@@ -26,10 +26,10 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Qt 6 & build dependencies
+      - name: Install Python dependencies (WebView)
         run: |
           python -m pip install --upgrade pip
-          pip install certifi pyinstaller PySide6-Essentials
+          pip install -r requirements.txt pyinstaller
 
       - name: Download official Xray-core & sing-box binaries
         run: |
@@ -56,49 +56,43 @@ jobs:
         run: |
           python -m unittest discover -s tests -v
 
-      - name: Build NodeFlowPC-Lite.exe with PyInstaller (Qt 6, single-file)
+      - name: Build NodeFlowPC-Beta.exe with PyInstaller (Neon WebView)
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --noconsole `
-            --name NodeFlowPC-Lite --icon ui/nodeflow.ico `
-            --add-data "ui/nodeflow.ico;ui" --add-data "ui/nodeflow.png;ui" --add-data "bin;bin" `
-            --collect-data certifi lite_main.py
+          python -m PyInstaller --noconfirm --clean --onedir --noconsole `
+            --name NodeFlowPC-Beta --icon ui/nodeflow.ico `
+            --add-data "ui;ui" --add-data "bin;bin" `
+            --hidden-import pystray._win32 --collect-all webview --collect-all clr_loader --collect-data certifi main.py
 
       - name: Run headless smoke-test & enforce sterile dist
         run: |
-          $smokeHome = Join-Path $env:RUNNER_TEMP 'nfpc_lite_smoke_home'
-          $smokeReport = Join-Path $env:RUNNER_TEMP 'nfpc_lite_smoke.json'
+          $smokeHome = Join-Path $env:RUNNER_TEMP 'nfpc_beta_smoke_home'
+          $smokeReport = Join-Path $env:RUNNER_TEMP 'nfpc_beta_smoke.json'
           $env:NODEFLOWPC_HOME = $smokeHome
-          $proc = Start-Process -FilePath (Resolve-Path 'dist\NodeFlowPC-Lite.exe') `
+          $proc = Start-Process -FilePath (Resolve-Path 'dist\NodeFlowPC-Beta\NodeFlowPC-Beta.exe') `
             -ArgumentList @('--smoke-test', '--smoke-report', $smokeReport) -Wait -PassThru
-          if ($proc.ExitCode -ne 0) { throw "Lite smoke test failed with exit code $($proc.ExitCode)" }
+          if ($proc.ExitCode -ne 0) { throw "Beta smoke test failed with exit code $($proc.ExitCode)" }
           Get-Content $smokeReport -Raw
 
-          foreach ($dir in @('dist\data', 'dist\runtime')) {
+          foreach ($dir in @('dist\NodeFlowPC-Beta\data', 'dist\NodeFlowPC-Beta\runtime')) {
             if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
           }
 
-      - name: Package single-file EXE + ZIP + SHA-256
+      - name: Package sterile ZIP + SHA-256
         id: pack
         run: |
-          $isTag = '${{ github.ref }}'.StartsWith('refs/tags/lite-')
+          $isTag = '${{ github.ref }}'.StartsWith('refs/tags/beta-')
           if ($isTag) {
             $ver = '${{ github.ref_name }}'
           } else {
             $appVer = python -c "from app.version import APP_VERSION; print(APP_VERSION)"
             $sha = git rev-parse --short HEAD
-            $ver = "lite-v$appVer-ci-$sha"
+            $ver = "beta-v$appVer-ci-$sha"
           }
-          $outDir = Join-Path $env:RUNNER_TEMP 'release_win_lite'
+          $outDir = Join-Path $env:RUNNER_TEMP 'release_win_beta'
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-          $exeName = "NodeFlowPC-Lite-$ver-win64.exe"
-          $exePath = Join-Path $outDir $exeName
-          $zipName = "NodeFlowPC-Lite-$ver-win64.zip"
+          $zipName = "NodeFlowPC-Beta-$ver-win64.zip"
           $zipPath = Join-Path $outDir $zipName
 
-          Copy-Item 'dist\NodeFlowPC-Lite.exe' $exePath -Force
-
-          $env:PACK_EXE_NAME = $exeName
-          $env:PACK_EXE_PATH = $exePath
           $env:PACK_ZIP_NAME = $zipName
           $env:PACK_ZIP_PATH = $zipPath
           $env:PACK_OUT_DIR = $outDir
@@ -107,27 +101,27 @@ jobs:
           import hashlib, json, os, zipfile
           from pathlib import Path
 
-          def sha256_file(p: Path) -> str:
-              h = hashlib.sha256()
-              with p.open("rb") as f:
-                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                      h.update(chunk)
-              return h.hexdigest()
-
-          exe_name = os.environ["PACK_EXE_NAME"]
-          out_exe = Path(os.environ["PACK_EXE_PATH"])
           zip_name = os.environ["PACK_ZIP_NAME"]
           out_zip = Path(os.environ["PACK_ZIP_PATH"])
           out_dir = Path(os.environ["PACK_OUT_DIR"])
+          dist_dir = Path("dist/NodeFlowPC-Beta")
+          excluded_top = {"data", "runtime"}
 
           with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-              zf.write(out_exe, arcname="NodeFlowPC-Lite.exe")
+              for path in sorted(dist_dir.rglob("*")):
+                  rel = path.relative_to(dist_dir)
+                  if rel.parts and rel.parts[0].lower() in excluded_top:
+                      continue
+                  if path.is_file():
+                      zf.write(path, arcname=(Path("NodeFlowPC-Beta") / rel).as_posix())
 
-          manifest = [
-              {"file": exe_name, "sha256": sha256_file(out_exe), "platform": "Windows x64 Lite (single .exe)"},
-              {"file": zip_name, "sha256": sha256_file(out_zip), "platform": "Windows x64 Lite (.zip)"},
-          ]
-          (out_dir / "checksums-win64-lite.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+          h = hashlib.sha256()
+          with out_zip.open("rb") as f:
+              for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                  h.update(chunk)
+          sha256 = h.hexdigest()
+          manifest = [{"file": zip_name, "sha256": sha256, "platform": "Windows x64 Beta (.zip)"}]
+          (out_dir / "checksums-win64-beta.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
           print(json.dumps(manifest, indent=2))
           '@
           python -c $py
@@ -214,20 +208,25 @@ jobs:
           iconutil -c icns build/nodeflow.iconset -o build/nodeflow.icns
 
           python -m PyInstaller --noconfirm --clean --onedir --windowed \
-            --name NodeFlowPC-Lite \
+            --name NodeFlowPC-Beta \
             --icon build/nodeflow.icns \
-            --osx-bundle-identifier com.nodeflowpc.lite \
-            --add-data "ui/nodeflow.png:ui" \
+            --osx-bundle-identifier com.nodeflowpc.beta \
+            --add-data "ui:ui" \
             --add-data "bin:bin" \
+            --collect-all webview \
             --collect-data certifi \
-            lite_main.py
+            --hidden-import AppKit \
+            --hidden-import Foundation \
+            --hidden-import WebKit \
+            --hidden-import PyObjCTools.AppHelper \
+            main.py
 
           python - <<'PY'
           import plistlib
           from pathlib import Path
           from app.version import APP_VERSION
 
-          plist_path = Path("dist/NodeFlowPC-Lite.app/Contents/Info.plist")
+          plist_path = Path("dist/NodeFlowPC-Beta.app/Contents/Info.plist")
           with plist_path.open("rb") as f:
               info = plistlib.load(f)
           info["CFBundleShortVersionString"] = APP_VERSION
@@ -237,45 +236,45 @@ jobs:
               plistlib.dump(info, f)
           PY
 
-          codesign --force --deep --sign - dist/NodeFlowPC-Lite.app
+          codesign --force --deep --sign - dist/NodeFlowPC-Beta.app
 
       - name: Run headless smoke-test & enforce sterile .app bundle
         run: |
           set -euo pipefail
-          SMOKE_HOME="${RUNNER_TEMP}/nfpc_lite_smoke_home"
-          SMOKE_REPORT="${RUNNER_TEMP}/nfpc_lite_smoke.json"
-          NODEFLOWPC_HOME="$SMOKE_HOME" ./dist/NodeFlowPC-Lite.app/Contents/MacOS/NodeFlowPC-Lite \
+          SMOKE_HOME="${RUNNER_TEMP}/nfpc_beta_smoke_home"
+          SMOKE_REPORT="${RUNNER_TEMP}/nfpc_beta_smoke.json"
+          NODEFLOWPC_HOME="$SMOKE_HOME" ./dist/NodeFlowPC-Beta.app/Contents/MacOS/NodeFlowPC-Beta \
             --smoke-test --smoke-report "$SMOKE_REPORT"
           cat "$SMOKE_REPORT"
-          find dist/NodeFlowPC-Lite.app -type d \( -name 'data' -o -name 'runtime' \) -prune -exec rm -rf {} +
+          find dist/NodeFlowPC-Beta.app -type d \( -name 'data' -o -name 'runtime' \) -prune -exec rm -rf {} +
 
-      - name: Package macOS Lite .dmg and .zip + checksums
+      - name: Package macOS Beta .dmg and .zip + checksums
         id: pack
         run: |
           set -euo pipefail
-          if [[ "${{ github.ref }}" == refs/tags/lite-* ]]; then
+          if [[ "${{ github.ref }}" == refs/tags/beta-* ]]; then
             VER="${{ github.ref_name }}"
           else
             APP_VER="$(python -c 'from app.version import APP_VERSION; print(APP_VERSION)')"
             SHA="$(git rev-parse --short HEAD)"
-            VER="lite-v${APP_VER}-ci-${SHA}"
+            VER="beta-v${APP_VER}-ci-${SHA}"
           fi
 
-          OUT_DIR="${RUNNER_TEMP}/release_macos_lite_${{ matrix.arch }}"
+          OUT_DIR="${RUNNER_TEMP}/release_macos_beta_${{ matrix.arch }}"
           mkdir -p "$OUT_DIR"
 
-          DMG_NAME="NodeFlowPC-Lite-${VER}-macos-${{ matrix.arch }}.dmg"
-          ZIP_NAME="NodeFlowPC-Lite-${VER}-macos-${{ matrix.arch }}.zip"
+          DMG_NAME="NodeFlowPC-Beta-${VER}-macos-${{ matrix.arch }}.dmg"
+          ZIP_NAME="NodeFlowPC-Beta-${VER}-macos-${{ matrix.arch }}.zip"
           DMG_PATH="${OUT_DIR}/${DMG_NAME}"
           ZIP_PATH="${OUT_DIR}/${ZIP_NAME}"
 
-          DMG_STAGE="${RUNNER_TEMP}/dmg_stage_lite_${{ matrix.arch }}"
+          DMG_STAGE="${RUNNER_TEMP}/dmg_stage_beta_${{ matrix.arch }}"
           rm -rf "$DMG_STAGE"
           mkdir -p "$DMG_STAGE"
-          ditto dist/NodeFlowPC-Lite.app "${DMG_STAGE}/NodeFlowPC-Lite.app"
+          ditto dist/NodeFlowPC-Beta.app "${DMG_STAGE}/NodeFlowPC-Beta.app"
           ln -s /Applications "${DMG_STAGE}/Applications"
-          hdiutil create -volname "NodeFlowPC Lite" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
-          ditto -c -k --sequesterRsrc --keepParent dist/NodeFlowPC-Lite.app "$ZIP_PATH"
+          hdiutil create -volname "NodeFlowPC Beta" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+          ditto -c -k --sequesterRsrc --keepParent dist/NodeFlowPC-Beta.app "$ZIP_PATH"
 
           DMG_SHA="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
           ZIP_SHA="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
@@ -302,13 +301,13 @@ jobs:
           path: ${{ steps.pack.outputs.out_dir }}
           retention-days: 14
 
-  publish-lite-prerelease:
-    name: Publish GitHub Pre-release (NodeFlowPC Lite)
+  publish-beta-prerelease:
+    name: Publish GitHub Pre-release (NodeFlowPC Beta)
     needs: [build-windows-lite, build-macos-lite]
-    if: startsWith(github.ref, 'refs/tags/lite-')
+    if: startsWith(github.ref, 'refs/tags/beta-')
     runs-on: ubuntu-latest
     steps:
-      - name: Download all Lite build artifacts
+      - name: Download all Beta build artifacts
         uses: actions/download-artifact@v4
         with:
           path: release_assets
@@ -333,20 +332,11 @@ jobs:
                   rows.append(f"| {item['platform']} | `{item['file']}` | `{item['sha256'][:16]}…` | [VirusTotal]({vt}) |")
 
           notes = "\n".join([
-              f"## NodeFlowPC Lite — Test Pre-release (`{tag}`)",
+              f"## NodeFlowPC Beta (Neon WebView) — Pre-release (`{tag}`)",
               "",
-              "Native desktop Qt 6 (`PySide6-Essentials`) edition without WebView / browser engine:",
-              "- **Clean minimalist card UI** (Dark & Light themes, header with language/update/theme switcher, action bar, live log console, clickable settings path).",
-              "- **Single-file Windows `.exe` (`--onefile`):** drop it anywhere — zero folders created next to the executable (settings stored in `%LOCALAPPDATA%\\NodeFlowPC`; optional portable mode if `data/` or `portable.flag` is placed beside it).",
-              "- **5 languages:** RU, EN, 简体中文, 繁體中文, فارسی.",
+              "WebView2 / WKWebView + Vue 3 experimental edition with 4 UI themes (Neon, Light, Dark, System):",
               "- **100% compatible** with existing `state.json`, Xray-core `v26.7.28` & sing-box `v1.12.12`.",
-              "- Published as a **Pre-release** so the main `NodeFlowPC` release stays untouched.",
-              "",
-              "> **macOS Gatekeeper note:** Since Lite builds are unsigned open-source releases, on first launch macOS may block the app. Allow it in **System Settings → Privacy & Security → Open Anyway**, or remove the quarantine flag via Terminal:",
-              "> ```bash",
-              "> xattr -dr com.apple.quarantine /Applications/NodeFlowPC-Lite.app",
-              "> ```",
-              "> (If you run it straight from Downloads, replace the path with `~/Downloads/NodeFlowPC-Lite.app`.)",
+              "- Published as a **Pre-release** while the native Qt 6 edition is the primary `NodeFlowPC` release.",
               "",
               "| Platform | File | SHA-256 | Scan |",
               "| --- | --- | --- | --- |",
@@ -360,5 +350,5 @@ jobs:
             gh release upload "$TAG" $FILES --clobber --repo "$REPO"
             gh release edit "$TAG" --notes-file release_notes.md --prerelease --repo "$REPO"
           else
-            gh release create "$TAG" $FILES --title "NodeFlowPC Lite $TAG (Test)" --notes-file release_notes.md --prerelease --repo "$REPO"
+            gh release create "$TAG" $FILES --title "NodeFlowPC Beta $TAG" --notes-file release_notes.md --prerelease --repo "$REPO"
           fi

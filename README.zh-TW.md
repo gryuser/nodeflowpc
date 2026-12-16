@@ -48,72 +48,63 @@
 
 ---
 
-* 以 Python 3.12、Vue 3 與原生 Windows WebView2（`pywebview`）打造，搭配系統匣背景常駐（`pystray`）
+* 以 Python 3.12 與原生 **Qt 6（`PySide6-Essentials`）** 桌面介面打造，支援系統匣背景常駐（無需 WebView / 瀏覽器引擎）
 * 支援雙代理核心——**Xray-core**（預設，完整相容 Reality / uTLS）與 **sing-box**——並於套用前自動驗證組態
-* **內建 5 種介面語言**（`English`、`Русский`、`简体中文`、`繁體中文`、`فارسی` 支援 RTL）與 **4 套介面主題**（`⚡ 霓虹`、`☀️ 淺色`、`🌑 深色`、`🖥 系統`）
-* 100% 本機運作、無廣告、無追蹤遙測、無需雲端帳號；所有設定安全保存於 `data/state.json`
-* 於 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 提供附 SHA-256 與 VirusTotal 驗證連結的免安裝可攜版
+* **Windows 單一檔案 `.exe`（`--onefile`）**：放哪都能直接執行，不會在旁產生多餘資料夾（設定儲存在 `%LOCALAPPDATA%\NodeFlowPC`；如需可攜模式只需在同目錄放置 `data/` 或 `portable.flag`）
+* **內建 5 種介面語言**（`English`、`Русский`、`简体中文`、`繁體中文`、`فارسی`）與 **2 套簡潔桌面主題**（`☀️ 淺色`、`🌑 深色`）
+* 100% 本機運作、無廣告、無追蹤遙測、無需雲端帳號；所有設定安全保存於 `state.json`
+* 於 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 提供附 SHA-256 與 VirusTotal 驗證連結的發佈檔
+
+> [!NOTE]
+> **Beta 版（Neon WebView）：** 原先基於 `pywebview` + Vue 3 的霓虹介面版（`main.py`，4 套主題）現改為 **Beta Pre-release**（`beta-*`）維護。
 
 ## 主要功能（Working Features）
 
 ### 連接埠插座與一鍵切換伺服器
 
-- 每個本機連接埠皆作為獨立的 **mixed HTTP + SOCKS5** 代理插座運行於 `127.0.0.1:<port>`（支援 UDP 與 TLS / HTTP / QUIC 流量探測）。
-- 新增連接埠預設為空插座，透過附搜尋功能的浮動選單即可一鍵指定任意國家，也能隨時切換回 `⭕ 空（未連線）` 釋放連接埠並保留插座列。
-- 支援個別開關、拖曳排序（Drag & Drop）、右鍵選單快速複製 `127.0.0.1:PORT` / `http://` / `socks5://` 位址，內建 40 組離線內嵌 SVG 國旗圖示。
+- 每個本機連接埠皆作為獨立的 **mixed HTTP + SOCKS5** 代理插座運行於 `127.0.0.1:<port>`（或 `0.0.0.0:<port>`，支援選用 LAN 驗證與防 SSRF）。
+- 直接在**「連接埠」表格列內下拉選單**（或系統匣選單）一鍵切換節點，也可設為 `— 空 —` 釋放連接埠並保留插座紀錄。
+- 支援使用 `Shift`、`Ctrl` / `Cmd`、`Ctrl+A` / `Cmd+A` 多選連接埠、伺服器或訂閱，並按 `Delete` / `Backspace` 或右鍵選單批次刪除。
 
-### 5 種介面語言（含 RTL）與 4 套主題
+### 簡潔卡片介面、5 種語言與 2 套主題
 
-- 頂部列與設定頁皆可即時切換：**English**、**Русский**、**简体中文**、**繁體中文**、**فارسی（波斯語）**，切換波斯語時自動套用 `dir="rtl"` 鏡像版面，同時保持 IP、連接埠與日誌清晰易讀。
-- 4 套精心設計的主題並支援一鍵循環切換：**⚡ 霓虹**（賽博霓虹）、**☀️ 淺色**（經典淺藍白高對比）、**🌑 深色**（經典沉穩深藍灰）、**🖥 系統**（自動跟隨 Windows 深淺色模式）。
+- 主視窗聚焦 4 個分頁：**連接埠**、**伺服器**、**訂閱**、**設定**，底部附帶可調整高度的**核心日誌**面板。
+- 頂部列提供 **`En / 中文 ▾`** 語言切換與單色太陽/月亮主題切換按鈕（**淺色** / **深色**）。
 
 ### 節點目錄與訂閱管理
 
-- 完整支援 `vless://`（Reality、TLS、XTLS Vision、TCP / WS / gRPC / HTTPUpgrade）、`vmess://`、`trojan://` 與 `ss://`（SIP002 及舊版 Shadowsocks）。
-- 可匯入單筆連結、多行清單、純文字網址或 Base64 訂閱來源（支援 GitHub Gist Raw 網址與選用的 `ports-map.json` 連接埠／排序對應表）。
+- 完整支援 `vless://`（Reality、TLS、XTLS Vision、TCP / WS / gRPC / xhttp）、`vmess://`、`trojan://`、`ss://`（SIP002 及舊版）以及 `socks5://` / `http://` 代理連結。
+- 點擊 **+ 新增訂閱** 開啟匯入視窗，支援貼上訂閱網址、GitHub Gist 與多行代理連結並可自訂名稱。
 - 背景自動同步更新訂閱時，自動保留既有連接埠綁定、自訂順序與啟用狀態。
 
-### 即時 `LIVE LOGS` 監控主控台
+### 即時核心日誌與系統匣
 
-- 仿 Throne 風格的可停靠、可調整高度底部即時日誌面板，另提供全畫面日誌分頁。
-- 安全的純文字語法高亮（不使用 `v-html`），依不同連接埠路由（`[in-PORT -> out-PORT]`）、目標網域、連接埠與等級套用色彩，內建 500 行環形緩衝區。
-- 支援依連接埠或網域／IP 關鍵字過濾、暫停／恢復、自動捲動、一鍵清除與複製目前可見日誌。
-
-### 系統匣操作與背景告警
-
-- 可縮小至 Windows 系統匣常駐，圖示附即時狀態燈號（綠＝正常、黃＝異常、灰＝已停止），並支援 Windows 開機自動啟動（`--minimized`）。
-- 無需開啟主視窗，直接從系統匣子選單即可切換各連接埠節點、設為空插座或啟閉連接埠。
-- 提供真實的 TCP 握手延遲（`ping_ms`）量測與代理出口 IP／國家驗證；可選配背景健康檢查與 Telegram 斷線／恢復通知（連續失敗 2 次才觸發防洗版，直連受阻時自動改走可用本機代理連接埠）。
-
-### 內建 GitHub Releases 自動更新
-
-- 點擊底部狀態列的 **`NodeFlowPC · 更新`**（或至「設定」分頁）即可檢查最新版本，直連受限時會自動切換至使用中的本機代理連接埠。
-- 以安全純文字呈現版本更新紀錄，一鍵下載並透過防 Zip Slip 驗證解壓縮與獨立 `robocopy` 更新程序覆蓋主程式（嚴格排除 `data/` 與 `runtime/`，確保 `data/state.json` 完整無損）。
+- 底部即時日誌面板支援暫停、複製與清除（500 行環形緩衝區）。
+- 可縮小至系統匣常駐並即時切換各連接埠節點；內建精簡的 GitHub Releases 更新視窗（含可折疊 **Credits**）。
 
 ## 安裝與快速上手
 
 ### 預編譯發佈版（建議）
 
 **Windows 10/11 (x64):**
-1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下載 **`NodeFlowPC-win64.zip`**。
-2. 將壓縮檔內的 `NodeFlowPC` 資料夾解壓縮至任意目錄（例如 `D:\Apps\NodeFlowPC`）。
-3. 執行 **`NodeFlowPC.exe`** 即可使用，無需安裝程序或系統管理員權限。
+1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下載單一檔案 **`NodeFlowPC-v1.0.0-win64.exe`**。
+2. 放在桌面、下載資料夾或隨身碟即可直接執行，無需安裝，也不會建立多餘資料夾。
 
 **macOS (Apple Silicon M1–M4 與 Intel):**
-1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下載 **`NodeFlowPC-macos-arm64.dmg`**（Apple Silicon）或 **`NodeFlowPC-macos-x64.dmg`**（Intel）。
+1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下載 **`NodeFlowPC-v1.0.0-macos-arm64.dmg`**（Apple Silicon）或 **`NodeFlowPC-v1.0.0-macos-x64.dmg`**（Intel）。
 2. 開啟 `.dmg` 並將 **NodeFlowPC.app** 拖入 **Applications（應用程式）**。
 3. 首次啟動未簽章的開源版本時，請至 **系統設定 → 隱私權與安全性 → 強制打開** 允許執行（或執行 `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`）。設定儲存在 `~/Library/Application Support/NodeFlowPC/`。
 
 ### 從原始碼執行與建置
 
-需於 Windows 10/11 x64 安裝 **Python 3.12**。代理核心執行檔並未納入 Git 版本控制。
+需安裝 **Python 3.12**。代理核心執行檔並未納入 Git 版本控制。
 
 ```powershell
 git clone https://github.com/gryuser/nodeflowpc.git
 cd nodeflowpc
 
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install certifi PySide6-Essentials pyinstaller
 ```
 
 請從官方下載 Windows `amd64` 核心執行檔並放進 `bin\` 目錄：
@@ -124,17 +115,19 @@ python -m venv .venv
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe main.py
+.\.venv\Scripts\python.exe lite_main.py
 ```
 
-使用 PyInstaller 打包獨立 Windows 可攜版：
+使用 PyInstaller 打包單一檔案 `NodeFlowPC.exe`：
 
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --noconsole `
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --noconsole `
   --name NodeFlowPC --icon ui\nodeflow.ico `
-  --add-data "ui;ui" --add-data "bin;bin" `
-  --hidden-import pystray._win32 --collect-all webview --collect-all clr_loader main.py
+  --add-data "ui\nodeflow.ico;ui" --add-data "ui\nodeflow.png;ui" --add-data "bin;bin" `
+  --collect-data certifi lite_main.py
 ```
+
+*（如需執行 Neon WebView Beta 版：安裝 `requirements.txt` 並執行 `python main.py`。）*
 
 ## 未來規劃（Upcoming Features）
 
@@ -146,9 +139,8 @@ python -m venv .venv
 
 - [Xray-core](https://github.com/XTLS/Xray-core) — 高效能 VLESS / Reality / XTLS 代理核心
 - [sing-box](https://github.com/SagerNet/sing-box) — 通用代理平台
-- [Vue 3](https://vuejs.org/) — 離線封裝的響應式前端框架
-- [pywebview](https://pywebview.flowrl.com/) — 輕量級原生 Windows WebView2 視窗容器
-- [pystray](https://github.com/moses-palmer/pystray) 與 [Pillow](https://python-pillow.org/) — Windows 系統匣與圖示繪製
+- [Qt 6 / PySide6](https://doc.qt.io/qtforpython-6/) — 原生跨平台桌面介面
+- [Vue 3](https://vuejs.org/) & [pywebview](https://pywebview.flowrl.com/) — Neon WebView Beta 版
 
 ## 授權條款
 

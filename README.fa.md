@@ -50,65 +50,50 @@
 
 ---
 
-* ساخته‌شده با Python 3.12، Vue 3 و پنجره بومی Windows WebView2 (`pywebview`) همراه با اجرای پس‌زمینه در سینی سیستم (`pystray`)
+* ساخته‌شده با Python 3.12 و رابط کاربری بومی دسکتاپ **Qt 6 (`PySide6-Essentials`)** همراه با اجرای پس‌زمینه در سینی سیستم (بدون نیاز به WebView یا موتور مرورگر)
 * پشتیبانی همزمان از دو هسته قدرتمند **Xray-core** (پیش‌فرض، سازگاری کامل با Reality و uTLS) و **sing-box** همراه با اعتبارسنجی خودکار پیکربندی پیش از اجرا
-* **۵ زبان داخلی** (`English`، `Русский`، `简体中文`، `繁體中文` و `فارسی` با پشتیبانی کامل RTL) و **۴ پوسته** (`⚡ نئون`، `☀️ روشن`، `🌑 تیره`، `🖥 سیستم`)
-* ۱۰۰٪ محلی، بدون تبلیغات، بدون ردیابی (Telemetry) و بدون حساب ابری؛ تمام تنظیمات در `data/state.json` ذخیره می‌شود
+* **فایل تکی `.exe` در ویندوز (`--onefile`)**: در هر پوشه‌ای قرار دهید — هیچ پوشه اضافی کنار فایل ساخته نمی‌شود (تنظیمات در `%LOCALAPPDATA%\NodeFlowPC` ذخیره می‌شوند؛ حالت قابل‌حمل اختیاری با قرار دادن `data/` یا `portable.flag` در کنار فایل)
+* **۵ زبان داخلی** (`English`، `Русский`، `简体中文`، `繁體中文` و `فارسی`) و **۲ پوسته تمیز** (`☀️ روشن`، `🌑 تیره`)
+* ۱۰۰٪ محلی، بدون تبلیغات، بدون ردیابی (Telemetry) و بدون حساب ابری؛ تمام تنظیمات در `state.json` ذخیره می‌شود
 * نسخه‌های قابل‌حمل همراه با هش SHA-256 و لینک بررسی VirusTotal در [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases)
+
+> [!NOTE]
+> **نسخه بتا (Neon WebView):** نسخه قبلی مبتنی بر `pywebview` و Vue 3 با پوسته نئون (`main.py`، ۴ پوسته) اکنون به‌عنوان **Beta Pre-release** (`beta-*`) نگهداری می‌شود.
 
 ## امکانات آماده (Working Features)
 
 ### پورت‌های محلی و تعویض سرور با ۱ کلیک
 
-- هر پورت محلی به‌عنوان یک سوکت مستقل **mixed HTTP + SOCKS5** روی `127.0.0.1:<port>` اجرا می‌شود (با پشتیبانی از UDP و تشخیص ترافیک TLS / HTTP / QUIC).
-- پورت‌های جدید به‌صورت پیش‌فرض «خالی» ساخته می‌شوند تا هر زمان خواستید سرور دلخواه را با ۱ کلیک از لیست کشویی دارای جستجو انتخاب کنید — یا دوباره به حالت `⭕ خالی (متصل نیست)` برگردانید.
-- کلید روشن/خاموش جداگانه برای هر پورت، مرتب‌سازی با کشیدن و رها کردن (Drag & Drop)، منوی کلیک راست برای کپی سریع `127.0.0.1:PORT` / `http://` / `socks5://` و ۴۰ پرچم SVG آفلاین.
+- هر پورت محلی به‌عنوان یک سوکت مستقل **mixed HTTP + SOCKS5** روی `127.0.0.1:<port>` (یا `0.0.0.0:<port>` با احراز هویت اختیاری LAN و محافظت ضد SSRF) اجرا می‌شود.
+- انتخاب سرور مستقیماً از **منوی کشویی داخل ردیف جدول پورت‌ها** (یا از سینی سیستم)، و امکان خالی کردن پورت (`— خالی —`) با حفظ شماره پورت و برچسب.
+- انتخاب چندگانه پورت‌ها، سرورها و اشتراک‌ها با `Shift`، `Ctrl` / `Cmd` یا `Ctrl+A` / `Cmd+A` و حذف با کلید `Delete` / `Backspace` یا منوی کلیک راست.
 
-### ۵ زبان (با پشتیبانی RTL) و ۴ پوسته ظاهری
+### رابط کاربری تمیز، ۵ زبان و ۲ پوسته
 
-- تغییر فوری زبان از نوار بالا و تنظیمات: **English**، **Русский**، **简体中文**، **繁體中文** و **فارسی** همراه با جهت‌دهی خودکار `dir="rtl"` در حالی‌که آدرس‌های IP، پورت‌ها و لاگ‌ها خوانا و چپ‌به‌راست باقی می‌مانند.
-- ۴ پوسته با تعویض سریع از نوار بالا: **⚡ نئون** (سایبرپانک)، **☀️ روشن** (کلاسیک آبی-سفید با کنتراست بالا)، **🌑 تیره** (سرمه‌ای کلاسیک) و **🖥 سیستم** (هماهنگ با حالت روشن/تیره ویندوز).
+- ۴ تب اصلی در یک پنجره یکپارچه: **پورت‌ها**، **سرورها**، **اشتراک‌ها** و **تنظیمات** همراه با پنل زنده **لاگ‌های هسته** در پایین.
+- دکمه تغییر زبان **`En / 中文 ▾`** و دکمه تک‌رنگ خورشید/ماه برای جابه‌جایی بین پوسته‌های **روشن** و **تیره**.
 
 ### پروفایل‌ها و اشتراک‌ها (Subscriptions)
 
-- پشتیبانی کامل از `vless://` (Reality، TLS، XTLS Vision، TCP / WS / gRPC / HTTPUpgrade)، `vmess://`، `trojan://` و `ss://` (SIP002 و Shadowsocks قدیمی).
-- ورود لینک تکی، فهرست چندخطی، لینک اشتراک متنی یا Base64 (از جمله GitHub Gist Raw و فایل اختیاری `ports-map.json`).
-- همگام‌سازی خودکار پس‌زمینه با حفظ کامل اتصال پورت‌ها و ترتیب دلخواه هنگام تغییر IP سرورها.
-
-### کنسول زنده `LIVE LOGS`
-
-- پنل لاگ زنده با قابلیت تغییر ارتفاع (به سبک Throne) در پایین صفحه و همچنین تب تمام‌صفحه «لاگ هسته».
-- رنگ‌آمیزی ایمن (بدون `v-html`) با رنگ اختصاصی برای هر مسیر پورت (`[in-PORT -> out-PORT]`)، دامنه‌ها و سطح لاگ با بافر ۵۰۰ خطی.
-- فیلتر بر اساس پورت یا دامنه/IP، توقف/ادامه، اسکرول خودکار، پاک کردن و کپی با یک کلیک.
-
-### سینی سیستم و هشدارهای پس‌زمینه
-
-- اجرای آرام در سینی سیستم ویندوز با نشانگر رنگی وضعیت روی آیکون (سبز＝سالم، زرد＝خطا، خاکستری＝متوقف) و قابلیت اجرای خودکار با ویندوز (`--minimized`).
-- تغییر سرور هر پورت، خالی کردن پورت یا روشن/خاموش کردن مستقیم از زیرمنوی سینی سیستم بدون نیاز به باز کردن پنجره اصلی.
-- سنجش واقعی پینگ TCP (`ping_ms`) همراه با بررسی IP خروجی و کشور؛ بررسی سلامت پس‌زمینه با ارسال هشدار قطعی/وصلی به تلگرام (پس از ۲ خطای متوالی، با ارسال خودکار از طریق پورت پراکسی فعال در صورت فیلتر بودن `api.telegram.org`).
-
-### به‌روزرسانی خودکار داخلی (GitHub Releases)
-
-- با کلیک روی **`NodeFlowPC · به‌روزرسانی`** در نوار وضعیت (یا از تب تنظیمات) می‌توانید آخرین نسخه را به‌طور مستقیم یا از طریق پورت پراکسی فعال بررسی کنید.
-- نمایش ایمن تغییرات نسخه و نصب با یک کلیک همراه با محافظت در برابر Zip Slip و حفظ کامل `data/state.json`.
+- پشتیبانی کامل از `vless://` (Reality، TLS، XTLS Vision، TCP / WS / gRPC / xhttp)، `vmess://`، `trojan://`، `ss://` (SIP002 و قدیمی) و لینک‌های `socks5://` / `http://`.
+- دکمه **+ افزودن اشتراک** فرم کاملی را برای وارد کردن آدرس اشتراک، GitHub Gist و لینک‌های پراکسی چندخطی همراه با نام اختیاری باز می‌کند.
 
 ## نصب و شروع سریع
 
 ### نسخه‌های آماده (پیشنهادی)
 
 **Windows 10/11 (x64):**
-1. فایل **`NodeFlowPC-win64.zip`** را از [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) دانلود کنید.
-2. پوشه `NodeFlowPC` را در مسیر دلخواه استخراج کنید (مثلاً `D:\Apps\NodeFlowPC`).
-3. **`NodeFlowPC.exe`** را اجرا کنید — بدون نیاز به نصب یا دسترسی ادمین.
+1. فایل تکی **`NodeFlowPC-v1.0.0-win64.exe`** را از [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) دانلود کنید.
+2. در هر جایی قرار دهید و اجرا کنید — بدون نیاز به نصب و بدون ایجاد پوشه اضافه.
 
 **macOS (Apple Silicon M1–M4 و Intel):**
-1. فایل **`NodeFlowPC-macos-arm64.dmg`** (برای Apple Silicon) یا **`NodeFlowPC-macos-x64.dmg`** (برای Intel) را از [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) دانلود کنید.
+1. فایل **`NodeFlowPC-v1.0.0-macos-arm64.dmg`** (برای Apple Silicon) یا **`NodeFlowPC-v1.0.0-macos-x64.dmg`** (برای Intel) را از [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) دانلود کنید.
 2. فایل `.dmg` را باز کرده و **NodeFlowPC.app** را به پوشه **Applications** بکشید.
-3. در اولین اجرا (نسخه متن‌باز بدون امضای اپل)، از **System Settings → Privacy & Security → Open Anyway** اجازه اجرا بدهید (یا دستور `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app` را اجرا کنید). تنظیمات در `~/Library/Application Support/NodeFlowPC/` ذخیره می‌شوند.
+3. در اولین اجرا، از **System Settings → Privacy & Security → Open Anyway** اجازه اجرا بدهید (یا `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`). تنظیمات در `~/Library/Application Support/NodeFlowPC/` ذخیره می‌شوند.
 
 ### اجرا و ساخت از سورس‌کد
 
-نیازمند **Python 3.12** در ویندوز ۱۰/۱۱ (۶۴ بیتی). فایل‌های باینری هسته برای سبک ماندن مخزن در Git قرار ندارند.
+نیازمند **Python 3.12**. فایل‌های باینری هسته برای سبک ماندن مخزن در Git قرار ندارند.
 
 </div>
 
@@ -117,7 +102,7 @@ git clone https://github.com/gryuser/nodeflowpc.git
 cd nodeflowpc
 
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install certifi PySide6-Essentials pyinstaller
 ```
 
 <div dir="rtl">
@@ -132,23 +117,25 @@ python -m venv .venv
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe main.py
+.\.venv\Scripts\python.exe lite_main.py
 ```
 
 <div dir="rtl">
 
-ساخت نسخه مستقل ویندوز با PyInstaller:
+ساخت فایل تکی ویندوز `NodeFlowPC.exe` با PyInstaller:
 
 </div>
 
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --noconsole `
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --noconsole `
   --name NodeFlowPC --icon ui\nodeflow.ico `
-  --add-data "ui;ui" --add-data "bin;bin" `
-  --hidden-import pystray._win32 --collect-all webview --collect-all clr_loader main.py
+  --add-data "ui\nodeflow.ico;ui" --add-data "ui\nodeflow.png;ui" --add-data "bin;bin" `
+  --collect-data certifi lite_main.py
 ```
 
 <div dir="rtl">
+
+*(برای اجرای نسخه بتا Neon WebView: پکیج‌های `requirements.txt` را نصب و `python main.py` را اجرا کنید.)*
 
 ## برنامه‌های آینده (Upcoming Features)
 
@@ -160,9 +147,8 @@ python -m venv .venv
 
 - [Xray-core](https://github.com/XTLS/Xray-core) — هسته پرسرعت VLESS / Reality / XTLS
 - [sing-box](https://github.com/SagerNet/sing-box) — پلتفرم جامع پراکسی
-- [Vue 3](https://vuejs.org/) — فریم‌ورک رابط کاربری (آفلاین)
-- [pywebview](https://pywebview.flowrl.com/) — کانتینر سبک و بومی WebView2
-- [pystray](https://github.com/moses-palmer/pystray) و [Pillow](https://python-pillow.org/) — سینی سیستم ویندوز و پردازش آیکون
+- [Qt 6 / PySide6](https://doc.qt.io/qtforpython-6/) — رابط کاربری بومی دسکتاپ
+- [Vue 3](https://vuejs.org/) و [pywebview](https://pywebview.flowrl.com/) — نسخه بتا Neon WebView
 
 ## مجوز (License)
 

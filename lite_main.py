@@ -30,8 +30,8 @@ from app.paths import (
 )
 from app.singbox import SingBoxManager
 from app.state import StateStore, get_local_lan_ip
-from app.updater import apply_staged_update, check_github_lite_release, stage_update_from_zip
-from app.version import APP_VERSION, DEFAULT_UPDATE_REPO, LITE_BUILD_TAG
+from app.updater import apply_staged_update, check_github_release, stage_update_from_zip
+from app.version import APP_VERSION, DEFAULT_UPDATE_REPO
 
 LITE_MUTEX_PREFIX = "Local\\NodeFlowPCLiteMutex"
 ERROR_ALREADY_EXISTS = 183
@@ -918,7 +918,7 @@ def run_gui(start_minimized: bool = False) -> int:
             return False
 
     app = QApplication(sys.argv)
-    app.setApplicationName("NodeFlowPC Lite")
+    app.setApplicationName("NodeFlowPC")
     app.setApplicationVersion(APP_VERSION)
     available_styles = QStyleFactory.keys()
     if sys.platform == "darwin":
@@ -1469,7 +1469,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
             title_row = QHBoxLayout()
             title_row.setSpacing(8)
-            self.lbl_app_title = QLabel("NodeFlowPC Lite", self)
+            self.lbl_app_title = QLabel("NodeFlowPC", self)
             self.lbl_app_title.setObjectName("appTitle")
             self.lbl_ver_badge = QLabel(f"v{APP_VERSION}", self)
             self.lbl_ver_badge.setObjectName("verBadge")
@@ -3419,7 +3419,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if icon.isNull():
                 icon = self.icons["dot_blue"]
             self.tray_icon = QSystemTrayIcon(icon, self)
-            self.tray_icon.setToolTip(f"NodeFlowPC Lite v{APP_VERSION}")
+            self.tray_icon.setToolTip(f"NodeFlowPC v{APP_VERSION}")
             self.tray_menu = self._make_menu(self)
             self.tray_menu.aboutToShow.connect(self._rebuild_tray_menu)
             self.tray_icon.setContextMenu(self.tray_menu)
@@ -3515,9 +3515,9 @@ def run_gui(start_minimized: bool = False) -> int:
             def _work() -> dict[str, Any]:
                 targets = ctrl.get_active_proxy_targets()
                 proxy_target = targets[0] if targets else None
-                return check_github_lite_release(
+                return check_github_release(
                     repo=DEFAULT_UPDATE_REPO,
-                    current_tag=LITE_BUILD_TAG,
+                    current_version=APP_VERSION,
                     proxy_port=proxy_target,
                 )
 
@@ -3527,7 +3527,7 @@ def run_gui(start_minimized: bool = False) -> int:
                         "ok": False,
                         "status": "error",
                         "message": str(err or "Unknown error"),
-                        "current_version": LITE_BUILD_TAG,
+                        "current_version": f"v{APP_VERSION}",
                     }
                 else:
                     info = res
@@ -3565,7 +3565,7 @@ def run_gui(start_minimized: bool = False) -> int:
             info_grid.setHorizontalSpacing(12)
             info_grid.setVerticalSpacing(6)
             k_cur = QLabel(self.t("upd_current"), dlg)
-            v_cur = QLabel(f"{APP_VERSION} ({LITE_BUILD_TAG})", dlg)
+            v_cur = QLabel(f"v{APP_VERSION}", dlg)
             k_lat = QLabel(self.t("upd_latest"), dlg)
             v_lat = QLabel("—", dlg)
             bf = QFont()
@@ -3631,7 +3631,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 st_kind = info.get("status")
                 v_lat.setText(str(info.get("tag_name") or info.get("latest_version") or "—"))
                 if st_kind == "up_to_date":
-                    status_lbl.setText(self.t("upd_up_to_date", ver=LITE_BUILD_TAG))
+                    status_lbl.setText(self.t("upd_up_to_date", ver=f"v{APP_VERSION}"))
                 elif st_kind == "update_available":
                     status_lbl.setText(self.t("upd_available", ver=str(info.get("tag_name") or info.get("latest_version") or "")))
                 else:
@@ -3680,8 +3680,8 @@ def run_gui(start_minimized: bool = False) -> int:
                         runtime_dir=get_runtime_dir(),
                         proxy_port=proxy_target,
                         version=tag,
-                        exe_name="NodeFlowPC-Lite.exe",
-                        app_bundle_name="NodeFlowPC-Lite.app",
+                        exe_name="NodeFlowPC.exe",
+                        app_bundle_name="NodeFlowPC.app",
                     )
 
                 def _done(res: Any, err: Any) -> None:
@@ -3705,8 +3705,8 @@ def run_gui(start_minimized: bool = False) -> int:
                     app_dir=get_app_install_dir(),
                     runtime_dir=get_runtime_dir(),
                     on_before_restart=lambda: QTimer.singleShot(0, self.quit_app),
-                    exe_name="NodeFlowPC-Lite.exe",
-                    app_bundle_name="NodeFlowPC-Lite.app",
+                    exe_name="NodeFlowPC.exe",
+                    app_bundle_name="NodeFlowPC.app",
                 )
                 if not res.get("ok"):
                     QMessageBox.warning(dlg, self.t("msg_error"), str(res.get("error") or "Apply failed"))
@@ -3749,7 +3749,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 if not self._tray_hint_shown:
                     self._tray_hint_shown = True
                     self.tray_icon.showMessage(
-                        "NodeFlowPC Lite",
+                        "NodeFlowPC",
                         self.t("tray_minimized_msg"),
                         self.tray_icon.icon(),
                         2500,
@@ -3770,7 +3770,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="NodeFlowPC Lite (Qt 6 / PySide6)")
+    parser = argparse.ArgumentParser(description="NodeFlowPC (Qt 6 / PySide6)")
     parser.add_argument("--allow-multiple", action="store_true")
     parser.add_argument("--minimized", action="store_true")
     parser.add_argument("--smoke-test", action="store_true")
@@ -3790,7 +3790,7 @@ def main() -> int:
     if not args.allow_multiple and not guard.acquire():
         _signal_existing_lite()
         print(
-            "NodeFlowPC Lite уже запущен — попытался показать существующее окно.\n"
+            "NodeFlowPC уже запущен — попытался показать существующее окно.\n"
             "Если окно не появилось, заверши старый процесс: pkill -f lite_main.py"
         )
         return 0

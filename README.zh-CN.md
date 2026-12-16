@@ -48,72 +48,63 @@
 
 ---
 
-* 基于 Python 3.12、Vue 3 与原生 Windows WebView2（`pywebview`）构建，配合系统托盘常驻（`pystray`）
+* 基于 Python 3.12 与原生 **Qt 6（`PySide6-Essentials`）** 桌面界面构建，支持系统托盘后台常驻（无需 WebView / 浏览器内核）
 * 双内核支持——**Xray-core**（默认，完整兼容 Reality / uTLS）与 **sing-box**——启动前自动校验配置
-* **内置 5 种界面语言**（`English`、`Русский`、`简体中文`、`繁體中文`、`فارسی` 支持 RTL）与 **4 套界面主题**（`⚡ 霓虹`、`☀️ 浅色`、`🌑 深色`、`🖥 跟随系统`）
-* 100% 本地运行，无广告、无遥测追踪、无需云账号；全部配置安全保存在 `data/state.json`
-* 提供带 SHA-256 校验与 VirusTotal 链接的绿色便携版：[GitHub Releases](https://github.com/gryuser/nodeflowpc/releases)
+* **Windows 单文件 `.exe`（`--onefile`）**：放哪都能直接运行，不会在旁边生成多余文件夹（配置保存在 `%LOCALAPPDATA%\NodeFlowPC`；如需便携模式只需在同目录放置 `data/` 或 `portable.flag`）
+* **内置 5 种界面语言**（`English`、`Русский`、`简体中文`、`繁體中文`、`فارسی`）与 **2 套简洁桌面主题**（`☀️ 浅色`、`🌑 深色`）
+* 100% 本地运行，无广告、无遥测追踪、无需云账号；全部配置安全保存在 `state.json`
+* 提供带 SHA-256 校验与 VirusTotal 链接的发布包：[GitHub Releases](https://github.com/gryuser/nodeflowpc/releases)
+
+> [!NOTE]
+> **Beta 版（Neon WebView）：** 原基于 `pywebview` + Vue 3 的赛博霓虹版（`main.py`，4 套主题）现作为 **Beta Pre-release**（`beta-*`）维护。
 
 ## 核心功能（Working Features）
 
 ### 端口插座与一键切换服务器
 
-- 每个本地端口均为独立的 **mixed HTTP + SOCKS5** 代理插座，监听于 `127.0.0.1:<port>`（支持 UDP 及 TLS / HTTP / QUIC 流量嗅探）。
-- 新建端口默认为空插座，可通过带搜索功能的悬浮下拉菜单一键绑定任意国家节点，也可随时切换回 `⭕ 空（未连接）` 释放端口监听并保留插座记录。
-- 支持独立开关、拖拽排序（Drag & Drop）、右键菜单快捷复制 `127.0.0.1:PORT` / `http://` / `socks5://`，内置 40 组离线内嵌 SVG 国旗图标。
+- 每个本地端口均为独立的 **mixed HTTP + SOCKS5** 代理插座，监听于 `127.0.0.1:<port>`（或 `0.0.0.0:<port>`，支持可选 LAN 鉴权与防 SSRF）。
+- 直接在**「端口」表格行内下拉框**（或托盘菜单）中一键切换节点，也可设为 `— 空 —` 释放端口监听并保留插座记录。
+- 支持使用 `Shift`、`Ctrl` / `Cmd`、`Ctrl+A` / `Cmd+A` 多选端口、服务器或订阅，并按 `Delete` / `Backspace` 或右键菜单批量删除。
 
-### 5 种界面语言（含 RTL）与 4 套主题
+### 简洁卡片界面、5 种语言与 2 套主题
 
-- 顶部栏与设置页均可一键切换：**English**、**Русский**、**简体中文**、**繁體中文**、**فارسی（波斯语）**，切换波斯语时自动启用 `dir="rtl"` 镜像排版，同时保持 IP、端口和日志清晰可读。
-- 4 套精心调校的主题：**⚡ 霓虹**（赛博朋克霓虹）、**☀️ 浅色**（经典浅蓝白高对比）、**🌑 深色**（经典深邃蓝灰）、**🖥 跟随系统**（自动响应 Windows 深浅色切换）。
+- 主窗口聚焦 4 个标签页：**端口**、**服务器**、**订阅**、**设置**，底部附带可调高度的**内核日志**面板。
+- 顶部栏提供 **`En / 中文 ▾`** 语言切换与单色太阳/月亮主题切换按钮（**浅色** / **深色**）。
 
 ### 节点目录与订阅同步
 
-- 完整支持 `vless://`（Reality、TLS、XTLS Vision、TCP / WS / gRPC / HTTPUpgrade）、`vmess://`、`trojan://` 与 `ss://`（SIP002 及旧版 Shadowsocks）。
-- 支持导入单条链接、批量列表、纯文本链接及 Base64 订阅（包括 GitHub Gist Raw 链接与可选 `ports-map.json` 端口/排序映射表）。
+- 完整支持 `vless://`（Reality、TLS、XTLS Vision、TCP / WS / gRPC / xhttp）、`vmess://`、`trojan://`、`ss://`（SIP002 及旧版）以及 `socks5://` / `http://` 代理链接。
+- 点击 **+ 添加订阅** 打开弹窗，可粘贴订阅 URL、GitHub Gist 及多行代理链接并支持自定义名称。
 - 后台自动同步更新订阅时，自动保留每个端口插座的绑定关系、排序与启用状态。
 
-### 实时 `LIVE LOGS` 日志控制台
+### 实时内核日志与系统托盘
 
-- 仿 Throne 风格的可停靠、可拖拽调节高度的底部实时日志面板，同时提供独立的全屏「内核日志」标签页。
-- 安全的纯文本语法高亮（无 `v-html`），按端口路由（`[in-PORT -> out-PORT]`）、目标域名、端口和日志级别区分着色，内置 500 行环形缓冲区。
-- 支持按端口与域名/IP 关键字过滤、暂停/继续、自动滚动、清空与一键复制可见日志。
-
-### 系统托盘与后台告警
-
-- 最小化至 Windows 系统托盘后台运行，托盘图标自带实时状态指示点（绿＝正常、黄＝异常、灰＝已停止），支持开机自启（`--minimized`）。
-- 无需打开主窗口，直接在托盘嵌套子菜单中即可切换各端口节点、置空或启停单个端口。
-- 真实 TCP 握手延迟（`ping_ms`）测量 + 经本地代理验证出口 IP 与国家；可选配后台健康检查与 Telegram 离线/恢复告警（连续失败 2 次触发防刷屏，直连受限时自动走可用本地代理端口发送）。
-
-### 内置 GitHub Releases 自动更新
-
-- 点击底部状态栏 **`NodeFlowPC · 更新`**（或在「设置」页）即可检查最新 Release，支持直连与本地代理回退。
-- 安全纯文本展示更新日志，一键下载并通过防 Zip Slip 校验解压与独立 `robocopy` 替换程序文件，严格排除 `data/` 和 `runtime/`，完整保留您的 `data/state.json`。
+- 底部实时日志面板支持暂停、复制与清空（500 行环形缓冲区）。
+- 最小化至系统托盘后台运行，带实时状态指示与端口切换子菜单；内置紧凑的 GitHub Releases 更新弹窗（含可折叠 **Credits**）。
 
 ## 安装与快速上手
 
 ### 预编译发布包（推荐）
 
 **Windows 10/11 (x64):**
-1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下载 **`NodeFlowPC-win64.zip`**。
-2. 将压缩包中的 `NodeFlowPC` 文件夹解压到任意目录（例如 `D:\Apps\NodeFlowPC`）。
-3. 双击运行 **`NodeFlowPC.exe`**，无需安装与管理员权限。
+1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下载单文件 **`NodeFlowPC-v1.0.0-win64.exe`**。
+2. 放在桌面、下载目录或 U 盘即可直接双击运行，无需安装，也不会产生多余文件夹。
 
 **macOS (Apple Silicon M1–M4 与 Intel):**
-1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下载 **`NodeFlowPC-macos-arm64.dmg`**（Apple Silicon）或 **`NodeFlowPC-macos-x64.dmg`**（Intel）。
+1. 前往 [GitHub Releases](https://github.com/gryuser/nodeflowpc/releases) 下载 **`NodeFlowPC-v1.0.0-macos-arm64.dmg`**（Apple Silicon）或 **`NodeFlowPC-v1.0.0-macos-x64.dmg`**（Intel）。
 2. 打开 `.dmg` 并将 **NodeFlowPC.app** 拖入 **Applications（应用程序）**。
 3. 首次运行未签名开源版本时，请在 **系统设置 → 隐私与安全性 → 仍要打开** 中允许运行（或执行 `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`）。配置保存在 `~/Library/Application Support/NodeFlowPC/`。
 
 ### 从源码运行与构建
 
-需要 Windows 10/11 x64 环境下的 **Python 3.12**。代理内核二进制文件未包含在 Git 仓库中。
+需要 **Python 3.12**。代理内核二进制文件未包含在 Git 仓库中。
 
 ```powershell
 git clone https://github.com/gryuser/nodeflowpc.git
 cd nodeflowpc
 
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install certifi PySide6-Essentials pyinstaller
 ```
 
 下载官方 Windows `amd64` 内核并放入 `bin\` 目录：
@@ -124,17 +115,19 @@ python -m venv .venv
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe main.py
+.\.venv\Scripts\python.exe lite_main.py
 ```
 
-使用 PyInstaller 打包独立便携版：
+使用 PyInstaller 打包单文件 Windows `NodeFlowPC.exe`：
 
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --noconsole `
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --noconsole `
   --name NodeFlowPC --icon ui\nodeflow.ico `
-  --add-data "ui;ui" --add-data "bin;bin" `
-  --hidden-import pystray._win32 --collect-all webview --collect-all clr_loader main.py
+  --add-data "ui\nodeflow.ico;ui" --add-data "ui\nodeflow.png;ui" --add-data "bin;bin" `
+  --collect-data certifi lite_main.py
 ```
+
+*（如需运行 Neon WebView Beta 版：安装 `requirements.txt` 并执行 `python main.py`。）*
 
 ## 后续规划（Upcoming Features）
 
@@ -146,9 +139,8 @@ python -m venv .venv
 
 - [Xray-core](https://github.com/XTLS/Xray-core) — 高性能 VLESS / Reality / XTLS 代理内核
 - [sing-box](https://github.com/SagerNet/sing-box) — 通用代理平台
-- [Vue 3](https://vuejs.org/) — 离线打包的响应式前端框架
-- [pywebview](https://pywebview.flowrl.com/) — 轻量级原生 Windows WebView2 容器
-- [pystray](https://github.com/moses-palmer/pystray) & [Pillow](https://python-pillow.org/) — Windows 系统托盘与图标渲染
+- [Qt 6 / PySide6](https://doc.qt.io/qtforpython-6/) — 原生跨平台桌面界面
+- [Vue 3](https://vuejs.org/) & [pywebview](https://pywebview.flowrl.com/) — Neon WebView Beta 版
 
 ## 开源协议
 

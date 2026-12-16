@@ -31,10 +31,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install Python dependencies
+      - name: Install Python dependencies (Qt 6)
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          pip install certifi pyinstaller PySide6-Essentials
 
       - name: Download official Xray-core & sing-box binaries
         run: |
@@ -68,29 +68,28 @@ jobs:
           node --check ui/app.js
           python -m unittest discover -s tests -v
 
-      - name: Build NodeFlowPC.exe with PyInstaller
+      - name: Build NodeFlowPC.exe with PyInstaller (Qt 6, single-file)
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --noconsole `
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole `
             --name NodeFlowPC --icon ui/nodeflow.ico `
-            --add-data "ui;ui" --add-data "bin;bin" `
-            --hidden-import pystray._win32 --collect-all webview --collect-all clr_loader --collect-data certifi main.py
+            --add-data "ui/nodeflow.ico;ui" --add-data "ui/nodeflow.png;ui" --add-data "bin;bin" `
+            --collect-data certifi lite_main.py
 
       - name: Run headless smoke-test & enforce sterile dist
         run: |
           $smokeHome = Join-Path $env:RUNNER_TEMP 'nfpc_smoke_home'
           $smokeReport = Join-Path $env:RUNNER_TEMP 'nfpc_smoke.json'
           $env:NODEFLOWPC_HOME = $smokeHome
-          $proc = Start-Process -FilePath (Resolve-Path 'dist\NodeFlowPC\NodeFlowPC.exe') `
+          $proc = Start-Process -FilePath (Resolve-Path 'dist\NodeFlowPC.exe') `
             -ArgumentList @('--smoke-test', '--smoke-report', $smokeReport) -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "Smoke test failed with exit code $($proc.ExitCode)" }
           Get-Content $smokeReport -Raw
 
-          # Strictly ensure zero user data or runtime files exist in dist
-          foreach ($dir in @('dist\NodeFlowPC\data', 'dist\NodeFlowPC\runtime')) {
+          foreach ($dir in @('dist\data', 'dist\runtime')) {
             if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
           }
 
-      - name: Package sterile ZIP and write checksum manifest
+      - name: Package single-file EXE + ZIP and write checksum manifest
         id: pack
         run: |
           $isTag = '${{ github.ref }}'.StartsWith('refs/tags/v')
@@ -101,12 +100,17 @@ jobs:
             $sha = git rev-parse --short HEAD
             $ver = "v$appVer-ci-$sha"
           }
+          $exeName = "NodeFlowPC-$ver-win64.exe"
           $zipName = "NodeFlowPC-$ver-win64.zip"
           $outDir = Join-Path $env:RUNNER_TEMP 'release_win64'
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $exePath = Join-Path $outDir $exeName
           $zipPath = Join-Path $outDir $zipName
+          Copy-Item 'dist\NodeFlowPC.exe' $exePath -Force
 
           $env:PACK_VER = $ver
+          $env:PACK_EXE_NAME = $exeName
+          $env:PACK_EXE_PATH = $exePath
           $env:PACK_ZIP_NAME = $zipName
           $env:PACK_ZIP_PATH = $zipPath
           $env:PACK_OUT_DIR = $outDir
@@ -115,29 +119,14 @@ jobs:
           import hashlib, json, os, zipfile
           from pathlib import Path
 
+          exe_name = os.environ["PACK_EXE_NAME"]
+          out_exe = Path(os.environ["PACK_EXE_PATH"])
           zip_name = os.environ["PACK_ZIP_NAME"]
           out_zip = Path(os.environ["PACK_ZIP_PATH"])
           out_dir = Path(os.environ["PACK_OUT_DIR"])
-          dist_dir = Path("dist/NodeFlowPC")
-          excluded_top = {"data", "runtime"}
 
           with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-              for root, dirs, files in os.walk(dist_dir):
-                  rel_root = Path(root).relative_to(dist_dir)
-                  if rel_root == Path("."):
-                      dirs[:] = [d for d in dirs if d.lower() not in excluded_top]
-                  for fname in sorted(files):
-                      if fname.lower().endswith((".bak", ".log")):
-                          continue
-                      full = Path(root) / fname
-                      arcname = (Path("NodeFlowPC") / full.relative_to(dist_dir)).as_posix()
-                      zf.write(full, arcname)
-
-          with zipfile.ZipFile(out_zip, "r") as zf:
-              names = zf.namelist()
-              bad = [n for n in names if n.lower().startswith(("nodeflowpc/data/", "nodeflowpc/runtime/")) or n.lower().endswith(("state.json", "config.json", ".bak"))]
-              assert not bad, f"Forbidden files in archive: {bad}"
-              assert "NodeFlowPC/NodeFlowPC.exe" in names, "Missing NodeFlowPC.exe"
+              zf.write(out_exe, arcname="NodeFlowPC.exe")
 
           def sha256(p: Path) -> str:
               h = hashlib.sha256()
@@ -147,8 +136,8 @@ jobs:
               return h.hexdigest().lower()
 
           manifest = [
-              {"file": zip_name, "sha256": sha256(out_zip), "platform": "Windows x64 Portable"},
-              {"file": "NodeFlowPC.exe (inside archive)", "sha256": sha256(dist_dir / "NodeFlowPC.exe"), "platform": "Windows x64 Binary"},
+              {"file": exe_name, "sha256": sha256(out_exe), "platform": "Windows x64 (single .exe)"},
+              {"file": zip_name, "sha256": sha256(out_zip), "platform": "Windows x64 (.zip)"},
           ]
           (out_dir / "checksums-win64.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
           print(json.dumps(manifest, indent=2))
@@ -197,10 +186,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install Python dependencies
+      - name: Install Python dependencies (Qt 6)
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          pip install certifi pyinstaller PySide6-Essentials
 
       - name: Download official Xray-core & sing-box binaries for macOS (${{ matrix.arch }})
         run: |
@@ -255,15 +244,11 @@ jobs:
             --name NodeFlowPC \
             --icon build/nodeflow.icns \
             --osx-bundle-identifier com.nodeflowpc.app \
-            --add-data "ui:ui" \
+            --add-data "ui/nodeflow.ico:ui" \
+            --add-data "ui/nodeflow.png:ui" \
             --add-data "bin:bin" \
-            --collect-all webview \
             --collect-data certifi \
-            --hidden-import AppKit \
-            --hidden-import Foundation \
-            --hidden-import WebKit \
-            --hidden-import PyObjCTools.AppHelper \
-            main.py
+            lite_main.py
 
           # Set real app version in Info.plist so macOS "About NodeFlowPC" shows APP_VERSION instead of 0.0.0
           python - <<'PY'
@@ -386,7 +371,7 @@ jobs:
                   rows.append(item)
 
           for f in sorted(art_root.rglob("*")):
-              if f.is_file() and f.suffix.lower() in (".zip", ".dmg"):
+              if f.is_file() and f.suffix.lower() in (".exe", ".zip", ".dmg"):
                   shutil.copy2(f, upload_dir / f.name)
 
           table_lines = [
@@ -406,7 +391,7 @@ jobs:
               "Cross-platform builds for **Windows 10/11 (x64)** and **macOS (Apple Silicon & Intel)** generated transparently by GitHub Actions from this open-source repository.",
               "",
               "### Quick Start",
-              f"- **Windows:** Download `NodeFlowPC-{ver}-win64.zip`, extract anywhere, and run `NodeFlowPC.exe`.",
+              f"- **Windows:** Download `NodeFlowPC-{ver}-win64.exe` (single portable file, no extra folders) and run it anywhere.",
               f"- **macOS (Apple Silicon M1–M4):** Download `NodeFlowPC-{ver}-macos-arm64.dmg`, open it, and drag **NodeFlowPC.app** to **Applications**.",
               f"- **macOS (Intel):** Download `NodeFlowPC-{ver}-macos-x64.dmg`, open it, and drag **NodeFlowPC.app** to **Applications**.",
               "> **macOS Gatekeeper note:** Since builds are unsigned open-source releases, on first launch macOS may ask to allow the app (`System Settings → Privacy & Security → Open Anyway`, or `xattr -dr com.apple.quarantine /Applications/NodeFlowPC.app`).",
