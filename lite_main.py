@@ -917,6 +917,13 @@ def run_gui(start_minimized: bool = False) -> int:
             break
 
     store = StateStore(autostart_lite=True)
+    # Lite manages LAN access per port only. Clear legacy global Allow LAN so
+    # earlier versions' checkbox does not force ports to listen on 0.0.0.0.
+    if bool(store.get_settings().get("allow_lan", False)):
+        try:
+            store.update_settings({"allow_lan": False})
+        except Exception:
+            pass
     engine = SingBoxManager()
     ctrl = PortRouterController(store, engine)
     ctrl.auto_start_if_enabled()
@@ -1063,6 +1070,8 @@ def run_gui(start_minimized: bool = False) -> int:
             self.filter_proto = "__all__"
             self.log_paused = False
             self.last_log_seq = 0
+            self._log_lines: list[str] = []
+            self.log_font_size = 12
             self._force_quit = False
             self._tray_hint_shown = False
             self.update_info: dict[str, Any] | None = None
@@ -1211,14 +1220,11 @@ def run_gui(start_minimized: bool = False) -> int:
             hdr_row.addLayout(right_hdr)
             root.addLayout(hdr_row)
 
-            # --- VERTICAL SPLITTER: TOP CARD (Ports/Servers/Subs/Details) + BOTTOM LOG CARD ---
-            self.v_splitter = ThemedSplitter(Qt.Orientation.Vertical, self)
-            self.v_splitter.setHandleWidth(12)
-            self.v_splitter.setChildrenCollapsible(False)
-            self.v_splitter.setOpaqueResize(True)
+            # --- VIEW STACK: MAIN PAGE (Ports/Servers/Subs/Settings) + FULL-PAGE LOGS VIEW ---
+            self.view_stack = QStackedWidget(self)
 
-            # Top Container (Main Card + Action Row)
-            top_wrap = QWidget(self)
+            # Main page container (Main Card + Action Row)
+            top_wrap = QWidget(self.view_stack)
             top_lay = QVBoxLayout(top_wrap)
             top_lay.setContentsMargins(0, 0, 0, 0)
             top_lay.setSpacing(10)
@@ -1348,23 +1354,27 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_ping.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_ping.clicked.connect(self.smart_ping)
 
+            self.btn_logs = QPushButton("", act_wrap)
+            self.btn_logs.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_logs.clicked.connect(self.show_logs_view)
+
             for b in (
                 self.btn_start,
                 self.btn_add_port,
                 self.btn_stop,
                 self.btn_sync,
                 self.btn_ping,
+                self.btn_logs,
             ):
                 act_row.addWidget(b)
 
             top_lay.addWidget(act_wrap)
-            self.v_splitter.addWidget(top_wrap)
+            self.view_stack.addWidget(top_wrap)
 
-            # --- BOTTOM CARD: LOG CONSOLE (ЖУРНАЛ) ---
+            # --- FULL-PAGE LOGS VIEW ---
             self._build_log_card()
-            self.v_splitter.addWidget(self.log_card)
-            self.v_splitter.setSizes([410, 175])
-            root.addWidget(self.v_splitter, 1)
+            self.view_stack.addWidget(self.log_card)
+            root.addWidget(self.view_stack, 1)
 
             # --- FOOTER BAR (Settings path + live status) ---
             footer = QHBoxLayout()
@@ -1433,9 +1443,6 @@ def run_gui(start_minimized: bool = False) -> int:
             self.set_fp_cb.addItems(["ios", "chrome", "firefox", "link"])
             self.set_fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
 
-            self.set_glan_cb = QCheckBox(self.page_settings)
-            self.set_glan_cb.setChecked(bool(cur.get("allow_lan", False)))
-
             self.set_sync_cb = QCheckBox(self.page_settings)
             self.set_sync_cb.setChecked(bool(cur.get("sync_enabled", True)))
 
@@ -1447,7 +1454,6 @@ def run_gui(start_minimized: bool = False) -> int:
 
             form.addRow(self.lbl_set_core, self.set_core_cb)
             form.addRow(self.lbl_set_fp, self.set_fp_cb)
-            form.addRow(self.set_glan_cb)
             form.addRow(self.set_sync_cb)
             form.addRow(self.set_autostart_cb)
             form.addRow(self.set_upd_cb)
@@ -1472,7 +1478,6 @@ def run_gui(start_minimized: bool = False) -> int:
             wanted = {
                 "core_engine": self.set_core_cb.currentText(),
                 "utls_fingerprint": self.set_fp_cb.currentText(),
-                "allow_lan": self.set_glan_cb.isChecked(),
                 "sync_enabled": self.set_sync_cb.isChecked(),
                 "autostart": self.set_autostart_cb.isChecked(),
                 "auto_check_updates": self.set_upd_cb.isChecked(),
@@ -1498,7 +1503,6 @@ def run_gui(start_minimized: bool = False) -> int:
             check_keys = (
                 "core_engine",
                 "utls_fingerprint",
-                "allow_lan",
                 "sync_enabled",
                 "auto_check_updates",
             )
@@ -1592,27 +1596,41 @@ def run_gui(start_minimized: bool = False) -> int:
             lay.addWidget(self.subs_tree)
 
         def _build_log_card(self) -> None:
-            self.log_card = QFrame(self)
+            self.log_card = QFrame(self.view_stack)
             self.log_card.setObjectName("card")
             lay = QVBoxLayout(self.log_card)
-            lay.setContentsMargins(12, 8, 12, 10)
-            lay.setSpacing(6)
+            lay.setContentsMargins(14, 10, 14, 12)
+            lay.setSpacing(8)
 
             bar = QHBoxLayout()
             bar.setSpacing(8)
+            self.btn_logs_back = QPushButton("", self.log_card)
+            self.btn_logs_back.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_logs_back.clicked.connect(self.show_main_view)
+            bar.addWidget(self.btn_logs_back)
+
             self.lbl_log_title = QLabel("", self.log_card)
             self.lbl_log_title.setObjectName("sectionTitle")
             bar.addWidget(self.lbl_log_title)
+
+            self.lbl_log_count = QLabel("", self.log_card)
+            self.lbl_log_count.setObjectName("footerStatus")
+            bar.addWidget(self.lbl_log_count)
             bar.addStretch(1)
 
+            self.log_search = QLineEdit(self.log_card)
+            self.log_search.setMinimumWidth(150)
+            self.log_search.setMaximumWidth(300)
+            self.log_search.setClearButtonEnabled(True)
+            self.log_search.addAction(self.icons["search"], QLineEdit.ActionPosition.LeadingPosition)
+            self.log_search.textChanged.connect(lambda _txt: self._render_logs())
+            bar.addWidget(self.log_search)
+
             self.btn_log_pause = QPushButton(self.log_card)
-            self.btn_log_pause.setObjectName("btnGhost")
             self.btn_log_pause.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_log_copy = QPushButton(self.log_card)
-            self.btn_log_copy.setObjectName("btnGhost")
             self.btn_log_copy.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_log_clear = QPushButton(self.log_card)
-            self.btn_log_clear.setObjectName("btnGhost")
             self.btn_log_clear.setCursor(Qt.CursorShape.PointingHandCursor)
 
             self.btn_log_pause.clicked.connect(self.toggle_log_pause)
@@ -1623,14 +1641,63 @@ def run_gui(start_minimized: bool = False) -> int:
             bar.addWidget(self.btn_log_clear)
             lay.addLayout(bar)
 
+            bar2 = QHBoxLayout()
+            bar2.setSpacing(6)
+            self.btn_log_font_dec = QPushButton("A-", self.log_card)
+            self.btn_log_font_dec.setFixedWidth(38)
+            self.btn_log_font_dec.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_log_font_inc = QPushButton("A+", self.log_card)
+            self.btn_log_font_inc.setFixedWidth(38)
+            self.btn_log_font_inc.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_log_font_dec.clicked.connect(lambda: self._set_log_font_size(-1))
+            self.btn_log_font_inc.clicked.connect(lambda: self._set_log_font_size(1))
+            self.chk_log_wrap = QCheckBox(self.log_card)
+            self.chk_log_wrap.toggled.connect(self._toggle_log_wrap)
+            bar2.addWidget(self.btn_log_font_dec)
+            bar2.addWidget(self.btn_log_font_inc)
+            bar2.addSpacing(8)
+            bar2.addWidget(self.chk_log_wrap)
+            bar2.addStretch(1)
+            lay.addLayout(bar2)
+
             self.log_box = QPlainTextEdit(self.log_card)
             self.log_box.setObjectName("logBox")
             self.log_box.setReadOnly(True)
             self.log_box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-            mono = QFont("Consolas" if sys.platform == "win32" else "Menlo", 9)
+            self._apply_log_font()
+            lay.addWidget(self.log_box, 1)
+
+            sc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.log_card)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            sc.activated.connect(self.show_main_view)
+
+        def show_logs_view(self) -> None:
+            self.view_stack.setCurrentIndex(1)
+            sb = self.log_box.verticalScrollBar()
+            if sb is not None:
+                sb.setValue(sb.maximum())
+            self.log_box.setFocus()
+
+        def show_main_view(self) -> None:
+            self.view_stack.setCurrentIndex(0)
+
+        def _apply_log_font(self) -> None:
+            mono = QFont("Consolas" if sys.platform == "win32" else "Menlo", self.log_font_size)
             mono.setStyleHint(QFont.StyleHint.Monospace)
             self.log_box.setFont(mono)
-            lay.addWidget(self.log_box, 1)
+
+        def _set_log_font_size(self, delta: int) -> None:
+            new_size = max(9, min(26, self.log_font_size + delta))
+            if new_size != self.log_font_size:
+                self.log_font_size = new_size
+                self._apply_log_font()
+
+        def _toggle_log_wrap(self, checked: bool) -> None:
+            self.log_box.setLineWrapMode(
+                QPlainTextEdit.LineWrapMode.WidgetWidth
+                if checked
+                else QPlainTextEdit.LineWrapMode.NoWrap
+            )
 
         # ------------------------------------------------------------------
         # THEME & LOCALIZATION
@@ -1674,11 +1741,8 @@ def run_gui(start_minimized: bool = False) -> int:
                 pal.setColor(QPalette.ColorRole.ToolTipText, QColor("#1f2328"))
             app.setPalette(pal)
             app.setStyleSheet(DARK_QSS if self.theme_mode == "dark" else LIGHT_QSS)
-            self.v_splitter.dark_mode = self.theme_mode == "dark"
-            self.v_splitter.update()
-            handle = self.v_splitter.handle(0)
-            if handle is not None:
-                handle.update()
+            if hasattr(self, "log_box"):
+                self._render_logs()
 
         def _apply_texts(self) -> None:
             self.setWindowTitle(f"{self.t('app_title')} v{APP_VERSION}")
@@ -1700,6 +1764,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_add_port.setText(f"+ {self.t('btn_add')}")
             self.btn_sync.setText(self.t("btn_sync_subs"))
             self.btn_ping.setText(self.t("btn_ping"))
+            self.btn_logs.setText(self.t("btab_logs"))
 
             self.search_input.setPlaceholderText(self.t("filter_placeholder"))
             self.srv_search.setPlaceholderText(self.t("srv_filter_ph"))
@@ -1734,17 +1799,22 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.lbl_set_core.setText(self.t("set_core"))
             self.lbl_set_fp.setText(self.t("set_fp"))
-            self.set_glan_cb.setText(self.t("set_global_lan"))
             self.set_sync_cb.setText(self.t("set_sync"))
             self.set_autostart_cb.setText(self.t("set_autostart"))
             self.set_upd_cb.setText(self.t("set_auto_updates"))
             self.btn_set_save.setText(self.t("btn_save"))
             self.lbl_set_saved.hide()
 
+            self.btn_logs_back.setText(f"← {self.t('btn_back')}")
             self.lbl_log_title.setText(self.t("btab_logs").upper())
+            self.log_search.setPlaceholderText(self.t("log_search_ph"))
+            self.chk_log_wrap.setText(self.t("log_wrap"))
+            self.btn_log_font_dec.setToolTip(self.t("log_font_dec"))
+            self.btn_log_font_inc.setToolTip(self.t("log_font_inc"))
             self.btn_log_pause.setText(self.t("log_resume") if self.log_paused else self.t("log_pause"))
             self.btn_log_copy.setText(self.t("log_copy"))
             self.btn_log_clear.setText(self.t("log_clear"))
+            self._update_log_count()
 
             self.btn_footer_path.setText(f"{self.t('btn_settings')}: {get_state_path()}")
             self.btn_footer_path.setToolTip(self.t("menu_open_data"))
@@ -1894,10 +1964,9 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def render_filter_chips(self) -> None:
             ports = self.snapshot.get("ports") or []
-            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
             cnt_all = len(ports)
             cnt_active = sum(1 for s in ports if self._slot_status_kind(s) == "active")
-            cnt_lan = sum(1 for s in ports if global_lan or bool(s.get("allow_lan")))
+            cnt_lan = sum(1 for s in ports if bool(s.get("allow_lan")))
             cnt_err = sum(1 for s in ports if self._slot_status_kind(s) == "error")
 
             self.filter_chips["all"].setText(self.t("sb_all", n=cnt_all))
@@ -1911,7 +1980,6 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def render_ports_table(self) -> None:
             ports = list(self.snapshot.get("ports") or [])
-            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
             q = self.search_input.text().strip().lower()
 
             prev_sel = self.ports_tree.selectedItems()
@@ -1936,7 +2004,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
             for s in ports:
                 sk = self._slot_status_kind(s)
-                is_lan = global_lan or bool(s.get("allow_lan"))
+                is_lan = bool(s.get("allow_lan"))
                 if self.filter_status == "active" and sk != "active":
                     continue
                 elif self.filter_status == "disabled" and sk != "disabled":
@@ -2164,8 +2232,7 @@ def run_gui(start_minimized: bool = False) -> int:
                     self.lbl_engine_badge.style().unpolish(self.lbl_engine_badge)
                     self.lbl_engine_badge.style().polish(self.lbl_engine_badge)
 
-            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
-            any_lan = global_lan or any(bool(s.get("allow_lan")) for s in ports_list)
+            any_lan = any(bool(s.get("allow_lan")) for s in ports_list)
             lan_txt = f"{self.t('lan_badge_on')}: {get_local_lan_ip() or '0.0.0.0'}" if any_lan else self.t("lan_badge_local")
             self.lbl_app_subtitle.setText(
                 f"{self.t('sb_bar_core', core=eng_name)}  ·  "
@@ -2185,9 +2252,6 @@ def run_gui(start_minimized: bool = False) -> int:
                     lines = [str(e.get("text", "") if isinstance(e, dict) else e) for e in new_entries]
                     self._append_log_lines(lines)
                     self.last_log_seq = int(log_payload.get("seq", self.last_log_seq))
-                    sb = self.log_box.verticalScrollBar()
-                    if sb is not None:
-                        sb.setValue(sb.maximum())
 
         # ------------------------------------------------------------------
         # INTERACTIONS & CONTEXT MENUS
@@ -2275,8 +2339,7 @@ def run_gui(start_minimized: bool = False) -> int:
             menu.addSeparator()
             a_copy = menu.addAction(self.t("ctx_copy_local", port=slot["port"]))
             a_copy.triggered.connect(lambda: self.copy_to_clipboard(f"127.0.0.1:{slot['port']}"))
-            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
-            if global_lan or slot.get("allow_lan"):
+            if slot.get("allow_lan"):
                 a_lan = menu.addAction(self.t("ctx_copy_lan_link"))
                 a_lan.triggered.connect(lambda: self.copy_to_clipboard(self._build_lan_link(slot)))
                 a_qr = menu.addAction(self.t("ctx_show_lan_qr"))
@@ -2493,7 +2556,12 @@ def run_gui(start_minimized: bool = False) -> int:
                 return c_ok
             return None
 
-        def _append_log_lines(self, lines: list[str]) -> None:
+        def _log_query(self) -> str:
+            if not hasattr(self, "log_search"):
+                return ""
+            return self.log_search.text().strip().lower()
+
+        def _insert_log_lines(self, lines: list[str]) -> None:
             if not lines:
                 return
             cursor = self.log_box.textCursor()
@@ -2510,6 +2578,46 @@ def run_gui(start_minimized: bool = False) -> int:
                 cursor.insertText(line, fmt)
             self.log_box.setTextCursor(cursor)
 
+        def _render_logs(self) -> None:
+            if not hasattr(self, "log_box"):
+                return
+            q = self._log_query()
+            lines = self._log_lines if not q else [ln for ln in self._log_lines if q in ln.lower()]
+            self.log_box.clear()
+            self._insert_log_lines(lines)
+            sb = self.log_box.verticalScrollBar()
+            if sb is not None:
+                sb.setValue(sb.maximum())
+            self._update_log_count(len(lines))
+
+        def _update_log_count(self, shown: int | None = None) -> None:
+            if not hasattr(self, "lbl_log_count"):
+                return
+            total = len(self._log_lines)
+            q = self._log_query()
+            if shown is None:
+                shown = total if not q else sum(1 for ln in self._log_lines if q in ln.lower())
+            self.lbl_log_count.setText(f"{shown} / {total}" if q else str(total))
+
+        def _append_log_lines(self, lines: list[str]) -> None:
+            if not lines:
+                return
+            self._log_lines.extend(lines)
+            if len(self._log_lines) > 5000:
+                self._log_lines = self._log_lines[-5000:]
+                self._render_logs()
+                return
+            q = self._log_query()
+            shown = [ln for ln in lines if not q or q in ln.lower()]
+            if shown:
+                sb = self.log_box.verticalScrollBar()
+                at_bottom = sb is None or sb.value() >= sb.maximum() - 4
+                self._insert_log_lines(shown)
+                if self.view_stack.currentIndex() != 1 or at_bottom:
+                    if sb is not None:
+                        sb.setValue(sb.maximum())
+            self._update_log_count()
+
         def copy_logs(self) -> None:
             text = self.log_box.toPlainText().strip()
             cb = QApplication.clipboard()
@@ -2524,7 +2632,9 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def clear_logs(self) -> None:
             self.last_log_seq = engine.clear_logs()
+            self._log_lines.clear()
             self.log_box.clear()
+            self._update_log_count(0)
 
         # ------------------------------------------------------------------
         # DIALOGS
@@ -2536,7 +2646,6 @@ def run_gui(start_minimized: bool = False) -> int:
             form.setHorizontalSpacing(12)
             form.setVerticalSpacing(8)
 
-            global_lan = bool(store.get_settings().get("allow_lan", False))
             port_ed = QLineEdit(str(slot["port"]) if slot else str(self.snapshot.get("next_free_port") or 10801), page)
             label_ed = QLineEdit(str(slot.get("label") or "") if slot else "", page)
             lan_cb = QCheckBox(self.t("dlg_allow_lan"), page)
@@ -2546,11 +2655,6 @@ def run_gui(start_minimized: bool = False) -> int:
             lan_box_lay = QVBoxLayout(lan_box)
             lan_box_lay.setContentsMargins(0, 0, 0, 0)
             lan_box_lay.setSpacing(6)
-            if global_lan:
-                lan_hint = QLabel(self.t("dlg_global_lan_on"), lan_box)
-                lan_hint.setObjectName("hintLbl")
-                lan_hint.setWordWrap(True)
-                lan_box_lay.addWidget(lan_hint)
             lan_btn_row = QHBoxLayout()
             lan_btn_row.setSpacing(6)
             copy_lan_btn = QPushButton(f"🔗 {self.t('dlg_lan_link_btn')}", lan_box)
@@ -2564,10 +2668,11 @@ def run_gui(start_minimized: bool = False) -> int:
             fw_btn = QPushButton(f"🛡️ {self.t('dlg_firewall_btn')}", lan_box)
             fw_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             lan_box_lay.addWidget(fw_btn)
-            lan_box.setVisible(global_lan or lan_cb.isChecked())
+            lan_box.setVisible(lan_cb.isChecked())
 
             auth_cb = QCheckBox(self.t("dlg_lan_auth"), page)
             auth_cb.setChecked(bool(slot.get("lan_auth_enabled", False)) if slot else False)
+            auth_cb.setVisible(lan_cb.isChecked())
 
             auth_box = QWidget(page)
             auth_form = QFormLayout(auth_box)
@@ -2594,7 +2699,7 @@ def run_gui(start_minimized: bool = False) -> int:
             pass_row_lay.addWidget(gen_btn)
             auth_form.addRow(self.t("dlg_lan_user"), user_ed)
             auth_form.addRow(self.t("dlg_lan_pass"), pass_row)
-            auth_box.setVisible(auth_cb.isChecked())
+            auth_box.setVisible(lan_cb.isChecked() and auth_cb.isChecked())
 
             def _set_pass_visible(show: bool) -> None:
                 pass_ed.setEchoMode(
@@ -2615,17 +2720,22 @@ def run_gui(start_minimized: bool = False) -> int:
                 _set_pass_visible(True)
 
             def _on_auth_toggled(checked: bool) -> None:
-                auth_box.setVisible(checked)
+                auth_box.setVisible(lan_cb.isChecked() and checked)
                 if checked:
                     if not user_ed.text().strip():
                         user_ed.setText("nodeflow")
                     if not pass_ed.text().strip():
                         _gen_pass()
 
+            def _on_lan_toggled(checked: bool) -> None:
+                lan_box.setVisible(checked)
+                auth_cb.setVisible(checked)
+                auth_box.setVisible(checked and auth_cb.isChecked())
+
             eye_btn.clicked.connect(_on_eye)
             gen_btn.clicked.connect(_gen_pass)
             auth_cb.toggled.connect(_on_auth_toggled)
-            lan_cb.toggled.connect(lambda checked: lan_box.setVisible(checked or global_lan))
+            lan_cb.toggled.connect(_on_lan_toggled)
 
             def _read_slot_like() -> dict[str, Any] | None:
                 try:
@@ -2635,7 +2745,7 @@ def run_gui(start_minimized: bool = False) -> int:
                     return None
                 user_val = user_ed.text().strip()
                 pass_val = pass_ed.text().strip()
-                if auth_cb.isChecked() and (not user_val or not pass_val):
+                if lan_cb.isChecked() and auth_cb.isChecked() and (not user_val or not pass_val):
                     QMessageBox.warning(dlg, self.t("msg_error"), self.t("dlg_lan_auth_required"))
                     return None
                 return {
@@ -2692,7 +2802,7 @@ def run_gui(start_minimized: bool = False) -> int:
                     return
                 user_val = user_ed.text().strip()
                 pass_val = pass_ed.text().strip()
-                if (lan_cb.isChecked() or global_lan) and auth_cb.isChecked():
+                if lan_cb.isChecked() and auth_cb.isChecked():
                     if not user_val or not pass_val:
                         QMessageBox.warning(dlg, self.t("msg_error"), self.t("dlg_lan_auth_required"))
                         return
