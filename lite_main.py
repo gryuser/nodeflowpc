@@ -1698,6 +1698,10 @@ def run_gui() -> int:
                     )
 
                 chk = s.get("last_check") or {}
+                if not chk:
+                    prof_chk = (self._profile_by_id(s.get("profile_id")) or {}).get("last_check") or {}
+                    if isinstance(prof_chk, dict) and prof_chk.get("ping_ms") is not None:
+                        chk = {"ping_ms": prof_chk.get("ping_ms")}
                 if sk == "active":
                     st_txt, st_icon, fg = self.t("st_active"), "dot_green", c_active
                 elif sk == "disabled":
@@ -2103,8 +2107,10 @@ def run_gui() -> int:
         def smart_ping(self) -> None:
             if self.main_stack.currentIndex() == 1:
                 self.run_bg(ctrl.ping_profiles)
-            else:
+            elif engine.is_running():
                 self.run_bg(ctrl.check_ports)
+            else:
+                self.run_bg(ctrl.ping_profiles)
 
         # --- Subscription actions ---
         def _rename_sub(self, sub: dict[str, Any]) -> None:
