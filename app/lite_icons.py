@@ -152,6 +152,17 @@ _SVG_DEFS: dict[str, str] = {
       <path d="M8.5 8.5h7M12 8.5v7.5"
             fill="none" stroke="#8b949e" stroke-width="1.9" stroke-linecap="round"/>
     </svg>""",
+    "log_pause": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <path d="M9 6.5v11M15 6.5v11" fill="none" stroke="#8b949e" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>""",
+    "log_resume": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <path d="M8.5 6v12l9.5-6-9.5-6z" fill="none" stroke="#8b949e" stroke-width="1.9" stroke-linejoin="round"/>
+    </svg>""",
+    "log_copy": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="#8b949e" stroke-width="1.8"/>
+      <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"
+            fill="none" stroke="#8b949e" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>""",
 }
 
 

@@ -1067,6 +1067,7 @@ class StateStore:
                         "source_type": p.get("source_type", "manual"),
                         "source_id": p.get("source_id"),
                         "source_name": subs_map.get(p.get("source_id"), "Вручную"),
+                        "raw_link": p.get("raw_link", "") if p.get("source_type", "manual") == "manual" else "",
                         "port": p.get("port"),
                         "enabled": bool(p.get("enabled")),
                         "bound_ports": bound_by_pid.get(p["id"], []),

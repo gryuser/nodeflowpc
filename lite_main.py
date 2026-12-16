@@ -4,6 +4,7 @@ import argparse
 import ctypes
 import hashlib
 import json
+import math
 import os
 import platform
 import secrets
@@ -197,14 +198,27 @@ QLabel#sectionTitle {
 QPushButton#logTitleBtn {
     background: transparent;
     color: #57606a;
-    border: none;
-    padding: 0;
+    border: 1px solid #d0d7de;
+    border-radius: 5px;
+    padding: 3px 9px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.6px;
 }
 QPushButton#logTitleBtn:hover {
     color: #0969da;
+    border-color: #9ec5f0;
+    background-color: #f3f8fe;
+}
+QPushButton#logIconBtn {
+    background-color: #f6f8fa;
+    border: 1px solid #d8dee4;
+    border-radius: 6px;
+    padding: 0;
+}
+QPushButton#logIconBtn:hover {
+    background-color: #eaeef2;
+    border-color: #afb8c1;
 }
 QLabel#footerStatus {
     color: #57606a;
@@ -651,14 +665,27 @@ QLabel#sectionTitle {
 QPushButton#logTitleBtn {
     background: transparent;
     color: #8b949e;
-    border: none;
-    padding: 0;
+    border: 1px solid #30363d;
+    border-radius: 5px;
+    padding: 3px 9px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.6px;
 }
 QPushButton#logTitleBtn:hover {
     color: #58a6ff;
+    border-color: #2f5c94;
+    background-color: #161f2c;
+}
+QPushButton#logIconBtn {
+    background-color: #1c2128;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 0;
+}
+QPushButton#logIconBtn:hover {
+    background-color: #262c36;
+    border-color: #484f58;
 }
 QLabel#footerStatus {
     color: #8b949e;
@@ -1086,6 +1113,7 @@ def run_gui(start_minimized: bool = False) -> int:
         QPlainTextEdit,
         QProxyStyle,
         QPushButton,
+        QScrollArea,
         QSizePolicy,
         QStyle,
         QSplitter,
@@ -1254,6 +1282,7 @@ def run_gui(start_minimized: bool = False) -> int:
         ) -> None:
             super().__init__(parent)
             self.dark_mode = dark_mode
+            self.frozen = False
             self.setCheckable(True)
             self.setChecked(checked)
             self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1277,7 +1306,10 @@ def run_gui(start_minimized: bool = False) -> int:
             if is_mac:
                 rect = QRect(1, 1, w - 2, h - 2)
                 r = rect.height() / 2.0
-                if checked:
+                if checked and self.frozen:
+                    track = QColor("#3d444e" if hovered else "#363c45") if self.dark_mode else QColor("#bfc7d0" if hovered else "#c9d0d8")
+                    border = QColor("#4d5562") if self.dark_mode else QColor("#b3bcc6")
+                elif checked:
                     track = QColor("#296846" if hovered else "#23593d") if self.dark_mode else QColor("#7bc79e" if hovered else "#8fd4b0")
                     border = QColor("#36855a") if self.dark_mode else QColor("#6eb992")
                 else:
@@ -1298,7 +1330,11 @@ def run_gui(start_minimized: bool = False) -> int:
                 # Windows 11 style switch: outline track when off, muted green fill when on
                 rect = QRect(1, 2, w - 2, h - 4)
                 r = rect.height() / 2.0
-                if checked:
+                if checked and self.frozen:
+                    track = QColor("#3d444e" if hovered else "#363c45") if self.dark_mode else QColor("#bfc7d0" if hovered else "#c9d0d8")
+                    border = QColor("#4d5562") if self.dark_mode else QColor("#b3bcc6")
+                    thumb = QColor("#9aa4b0") if self.dark_mode else QColor("#f6f8fa")
+                elif checked:
                     track = QColor("#296846" if hovered else "#23593d") if self.dark_mode else QColor("#7bc79e" if hovered else "#8fd4b0")
                     border = QColor("#36855a") if self.dark_mode else QColor("#6eb992")
                     thumb = QColor("#f0f6fc") if self.dark_mode else QColor("#ffffff")
@@ -1316,6 +1352,48 @@ def run_gui(start_minimized: bool = False) -> int:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(thumb)
                 p.drawEllipse(tx, ty, d, d)
+            p.end()
+
+    class StatusDot(QWidget):
+        """Tiny privacy-indicator style dot (macOS/iOS mic/camera) that softly breathes."""
+
+        COLORS = {"ok": "#34c759", "idle": "#ffcc00", "err": "#ff453a"}
+
+        def __init__(self, parent: QWidget | None = None) -> None:
+            super().__init__(parent)
+            self._state = "err"
+            self._phase = 0.0
+            self.setFixedSize(12, 12)
+            self._timer = QTimer(self)
+            self._timer.timeout.connect(self._tick)
+            self._timer.start(60)
+
+        def set_state(self, state: str) -> None:
+            if state != self._state:
+                self._state = state
+                self.update()
+
+        def _tick(self) -> None:
+            if not self.isVisible():
+                return
+            self._phase = (self._phase + 0.06 / 2.8) % 1.0
+            self.update()
+
+        def paintEvent(self, _event: Any) -> None:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            breath = 0.5 + 0.5 * math.cos(2.0 * math.pi * self._phase)
+            alpha = 0.62 + 0.38 * breath
+            base = QColor(self.COLORS.get(self._state, "#8b949e"))
+            glow = QColor(base)
+            glow.setAlphaF(0.20 * alpha)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(glow)
+            p.drawEllipse(0, 0, 12, 12)
+            core = QColor(base)
+            core.setAlphaF(alpha)
+            p.setBrush(core)
+            p.drawEllipse(3, 3, 6, 6)
             p.end()
 
     class ThemedSplitterHandle(QSplitterHandle):
@@ -1610,11 +1688,10 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_ver_badge.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_ver_badge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self.btn_ver_badge.clicked.connect(self.open_about_dialog)
-            self.lbl_engine_badge = QLabel("", self)
-            self.lbl_engine_badge.setObjectName("statusBadgeOff")
+            self.status_dot = StatusDot(self)
             title_row.addWidget(self.lbl_app_title)
             title_row.addWidget(self.btn_ver_badge)
-            title_row.addWidget(self.lbl_engine_badge)
+            title_row.addWidget(self.status_dot, 0, Qt.AlignmentFlag.AlignVCenter)
             title_row.addStretch(1)
             left_hdr.addLayout(title_row)
             hdr_row.addLayout(left_hdr, 1)
@@ -1785,11 +1862,11 @@ def run_gui(start_minimized: bool = False) -> int:
             self._build_tab_subs()
             self._build_tab_settings()
 
-            for page in (self.page_subs, self.page_settings):
+            for page in (self.page_subs, self.page_settings_scroll):
                 page.setMinimumHeight(0)
             self.main_stack.addWidget(self.ports_tree)
             self.main_stack.addWidget(self.page_subs)
-            self.main_stack.addWidget(self.page_settings)
+            self.main_stack.addWidget(self.page_settings_scroll)
             mc_lay.addWidget(self.main_stack, 1)
 
             top_lay.addWidget(self.main_card, 1)
@@ -1904,17 +1981,26 @@ def run_gui(start_minimized: bool = False) -> int:
                 sc.activated.connect(callback)
 
         def _build_tab_settings(self) -> None:
-            self.page_settings = QWidget(self)
+            self.page_settings_scroll = QScrollArea(self)
+            self.page_settings_scroll.setWidgetResizable(True)
+            self.page_settings_scroll.setFrameShape(QFrame.Shape.NoFrame)
+            self.page_settings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.page_settings_scroll.setStyleSheet("QScrollArea { background: transparent; }")
+            self.page_settings = QWidget()
+            self.page_settings.setObjectName("settingsPage")
+            self.page_settings.setStyleSheet("QWidget#settingsPage { background: transparent; }")
+            self.page_settings_scroll.setWidget(self.page_settings)
+            self.page_settings_scroll.viewport().setAutoFillBackground(False)
             lay = QVBoxLayout(self.page_settings)
-            lay.setContentsMargins(16, 14, 16, 12)
-            lay.setSpacing(14)
+            lay.setContentsMargins(8, 6, 8, 6)
+            lay.setSpacing(8)
 
             cur = store.get_settings()
             grp = QFrame(self.page_settings)
             grp.setObjectName("settingsGroup")
-            grp.setMaximumWidth(540)
+            grp.setMaximumWidth(520)
             glay = QVBoxLayout(grp)
-            glay.setContentsMargins(16, 10, 16, 10)
+            glay.setContentsMargins(12, 2, 12, 2)
             glay.setSpacing(0)
 
             def _add_sep() -> None:
@@ -1926,17 +2012,18 @@ def run_gui(start_minimized: bool = False) -> int:
             def _add_row(lbl_widget: QLabel, ctrl_widget: QWidget) -> None:
                 row_w = QWidget(grp)
                 row_w.setStyleSheet("background: transparent;")
+                row_w.setFixedHeight(32)
                 rl = QHBoxLayout(row_w)
-                rl.setContentsMargins(0, 10, 0, 10)
-                rl.setSpacing(16)
-                lbl_widget.setStyleSheet("font-size: 13px;")
+                rl.setContentsMargins(0, 0, 0, 0)
+                rl.setSpacing(12)
+                lbl_widget.setStyleSheet("font-size: 12px;")
                 rl.addWidget(lbl_widget, 1)
                 rl.addWidget(ctrl_widget, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 glay.addWidget(row_w)
 
             self.lbl_set_core = QLabel(grp)
             self.set_core_cb = LiteComboBox(grp)
-            self.set_core_cb.setFixedWidth(180)
+            self.set_core_cb.setFixedSize(150, 24)
             self.set_core_cb.addItems(["xray", "sing-box"])
             self.set_core_cb.setCurrentText(str(cur.get("core_engine") or "xray"))
             self._style_combo(self.set_core_cb)
@@ -1945,7 +2032,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.lbl_set_fp = QLabel(grp)
             self.set_fp_cb = LiteComboBox(grp)
-            self.set_fp_cb.setFixedWidth(180)
+            self.set_fp_cb.setFixedSize(150, 24)
             self.set_fp_cb.addItems(["ios", "chrome", "firefox", "link"])
             self.set_fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
             self._style_combo(self.set_fp_cb)
@@ -2213,11 +2300,19 @@ def run_gui(start_minimized: bool = False) -> int:
             bar.addWidget(self.log_search)
 
             self.btn_log_pause = QPushButton(self.log_card)
-            self.btn_log_pause.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_log_copy = QPushButton(self.log_card)
-            self.btn_log_copy.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_log_clear = QPushButton(self.log_card)
-            self.btn_log_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+            for lb, ic in (
+                (self.btn_log_pause, "log_pause"),
+                (self.btn_log_copy, "log_copy"),
+                (self.btn_log_clear, "delete"),
+            ):
+                lb.setObjectName("logIconBtn")
+                lb.setFixedSize(26, 26)
+                lb.setIconSize(QSize(15, 15))
+                lb.setIcon(self.icons[ic])
+                lb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                lb.setCursor(Qt.CursorShape.PointingHandCursor)
 
             self.btn_log_pause.clicked.connect(self.toggle_log_pause)
             self.btn_log_copy.clicked.connect(self.copy_logs)
@@ -2439,9 +2534,13 @@ def run_gui(start_minimized: bool = False) -> int:
             self.chk_log_wrap.setText(self.t("log_wrap"))
             self.btn_log_font_dec.setToolTip(self.t("log_font_dec"))
             self.btn_log_font_inc.setToolTip(self.t("log_font_inc"))
-            self.btn_log_pause.setText(self.t("log_resume") if self.log_paused else self.t("log_pause"))
-            self.btn_log_copy.setText(self.t("log_copy"))
-            self.btn_log_clear.setText(self.t("log_clear"))
+            self.btn_log_pause.setText("")
+            self.btn_log_pause.setIcon(self.icons["log_resume"] if self.log_paused else self.icons["log_pause"])
+            self.btn_log_pause.setToolTip(self.t("log_resume") if self.log_paused else self.t("log_pause"))
+            self.btn_log_copy.setText("")
+            self.btn_log_copy.setToolTip(self.t("log_copy"))
+            self.btn_log_clear.setText("")
+            self.btn_log_clear.setToolTip(self.t("log_clear"))
             self._update_log_count()
             self._apply_logs_mode()
 
@@ -2713,6 +2812,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 has_prof = bool(s.get("profile_id"))
                 is_on = bool(s.get("enabled")) and has_prof
                 sw = PortToggleSwitch(is_on, dark_mode=(self.theme_mode == "dark"), parent=sw_wrap)
+                sw.frozen = not bool((self.snapshot.get("engine") or {}).get("running"))
                 sw.setEnabled(has_prof)
                 sw.setToolTip(st_txt)
                 sw.clicked.connect(lambda checked, sid=s["id"]: self._toggle_port_switch(sid, checked))
@@ -2815,6 +2915,9 @@ def run_gui(start_minimized: bool = False) -> int:
                 if active_sub == "__manual__":
                     if pr.get("source_type") != "manual":
                         continue
+                elif active_sub and active_sub.startswith("__prof__:"):
+                    if pr["id"] != active_sub[len("__prof__:"):]:
+                        continue
                 elif active_sub and active_sub != "__all__":
                     pr_sid = str(pr.get("source_id") or "")
                     pr_sname = str(pr.get("source_name") or "")
@@ -2864,6 +2967,23 @@ def run_gui(start_minimized: bool = False) -> int:
                 if sub["id"] in keep_ids:
                     it.setSelected(True)
 
+            # Standalone links (vless:// / socks5:// / http://) on the same level as subscriptions
+            for pr in self.snapshot.get("profiles") or []:
+                if pr.get("source_type") != "manual":
+                    continue
+                link = str(pr.get("raw_link") or "").strip() or (
+                    f"{str(pr.get('protocol') or '').lower()}://{pr.get('server')}:{pr.get('server_port')}"
+                )
+                key = f"__prof__:{pr['id']}"
+                it = QTreeWidgetItem([pr["name"], link, "1", "—"])
+                it.setData(0, Qt.ItemDataRole.UserRole + 1, key)
+                it.setData(1, Qt.ItemDataRole.UserRole, link)
+                it.setFont(1, url_font)
+                it.setForeground(1, url_fg)
+                self.subs_tree.addTopLevelItem(it)
+                if key in keep_ids:
+                    it.setSelected(True)
+
         def _refresh_lan_ip_async(self) -> None:
             now = time.monotonic()
             if self._lan_ip_fetching or (self._cached_lan_ip and (now - self._last_lan_ip_ts) < 30.0):
@@ -2895,18 +3015,23 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_start.setEnabled(not is_running)
             self.btn_stop.setEnabled(is_running)
 
-            if is_running:
-                self.lbl_engine_badge.setText(self.t("status_running", engine=st.get("engine_kind") or "core").upper())
-                if self.lbl_engine_badge.objectName() != "statusBadgeOn":
-                    self.lbl_engine_badge.setObjectName("statusBadgeOn")
-                    self.lbl_engine_badge.style().unpolish(self.lbl_engine_badge)
-                    self.lbl_engine_badge.style().polish(self.lbl_engine_badge)
+            has_err = bool(st.get("last_error")) or any(self._slot_status_kind(s) == "error" for s in ports_list)
+            if not is_running:
+                dot_state = "err"
+                dot_tip = self.t("status_stopped")
+                if st.get("last_error"):
+                    dot_tip += f"\n{str(st.get('last_error'))[:160]}"
+            elif has_err:
+                dot_state = "err"
+                dot_tip = self.t("st_error")
+            elif active_cnt == 0:
+                dot_state = "idle"
+                dot_tip = self.t("status_running", engine=st.get("engine_kind") or "core") + " · " + self.t("st_empty")
             else:
-                self.lbl_engine_badge.setText(self.t("status_stopped").upper())
-                if self.lbl_engine_badge.objectName() != "statusBadgeOff":
-                    self.lbl_engine_badge.setObjectName("statusBadgeOff")
-                    self.lbl_engine_badge.style().unpolish(self.lbl_engine_badge)
-                    self.lbl_engine_badge.style().polish(self.lbl_engine_badge)
+                dot_state = "ok"
+                dot_tip = self.t("status_running", engine=st.get("engine_kind") or "core")
+            self.status_dot.set_state(dot_state)
+            self.status_dot.setToolTip(dot_tip)
 
             any_lan = any(bool(s.get("allow_lan")) for s in ports_list)
             if any_lan:
@@ -2944,9 +3069,13 @@ def run_gui(start_minimized: bool = False) -> int:
                 self._last_profs_sig = profs_sig
                 self.render_profiles_table()
 
-            manual_cnt = sum(1 for pr in profs_list if pr.get("source_type") == "manual")
+            manual_sig = [
+                (pr.get("id"), pr.get("name"), pr.get("raw_link"))
+                for pr in profs_list
+                if pr.get("source_type") == "manual"
+            ]
             subs_sig = json.dumps(
-                [self.theme_mode, self.lang_code, manual_cnt, subs_list],
+                [self.theme_mode, self.lang_code, manual_sig, subs_list],
                 sort_keys=True,
                 default=str,
             )
@@ -3108,6 +3237,21 @@ def run_gui(start_minimized: bool = False) -> int:
             sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
             if sid == "__manual__":
                 return
+            if isinstance(sid, str) and sid.startswith("__prof__:"):
+                prof = self._profile_by_id(sid[len("__prof__:"):])
+                if not prof:
+                    return
+                link = str(item.data(1, Qt.ItemDataRole.UserRole) or "")
+                menu = self._make_menu(self)
+                a_ren = menu.addAction(self.t("sub_btn_rename"))
+                a_ren.triggered.connect(lambda: self._rename_profile(prof))
+                a_copy = menu.addAction(self.t("sub_btn_copy"))
+                a_copy.triggered.connect(lambda: self.copy_to_clipboard(link))
+                menu.addSeparator()
+                a_del = menu.addAction(self.icons["delete"], self.t("sub_btn_del"))
+                a_del.triggered.connect(self.delete_selected_subs)
+                self._exec_menu(menu, self.subs_tree.viewport().mapToGlobal(pos))
+                return
             sub = next((s for s in (self.snapshot.get("subscriptions") or []) if s["id"] == sid), None)
             if not sub:
                 return
@@ -3245,13 +3389,19 @@ def run_gui(start_minimized: bool = False) -> int:
             if not sids:
                 return
             if len(sids) == 1:
-                sub = next((s for s in (self.snapshot.get("subscriptions") or []) if s["id"] == sids[0]), None)
-                label = sub["name"] if sub else sids[0]
+                if str(sids[0]).startswith("__prof__:"):
+                    label = (self._profile_by_id(str(sids[0])[len("__prof__:"):]) or {}).get("name", sids[0])
+                else:
+                    sub = next((s for s in (self.snapshot.get("subscriptions") or []) if s["id"] == sids[0]), None)
+                    label = sub["name"] if sub else sids[0]
             else:
                 label = str(len(sids))
             if self.ask_confirm(self.t("sub_btn_del"), self.t("msg_confirm_del", name=label)):
                 for sid in sids:
-                    store.delete_subscription(sid, remove_profiles=True)
+                    if str(sid).startswith("__prof__:"):
+                        store.delete_profile(str(sid)[len("__prof__:"):])
+                    else:
+                        store.delete_subscription(sid, remove_profiles=True)
                 self.run_bg(ctrl.restart_engine_if_running)
                 self.refresh_ui()
 
