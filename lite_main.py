@@ -5,6 +5,7 @@ import ctypes
 import hashlib
 import json
 import os
+import secrets
 import subprocess
 import sys
 import threading
@@ -15,6 +16,7 @@ from typing import Any
 from app.firewall import open_lan_port_in_firewall
 from app.lite_i18n import LANGUAGES, tr
 from app.lite_icons import build_qt_icons
+from app.lite_qr import encode_qr_matrix
 from app.monitor import PortRouterController
 from app.parsers import parse_subscription_content
 from app.paths import (
@@ -455,6 +457,29 @@ QLabel#cellArrowLbl {
     color: #57606a;
     font-size: 11px;
 }
+QLabel#saveOkLbl {
+    color: #1a7f37;
+    font-weight: 600;
+}
+QLabel#hintLbl {
+    color: #57606a;
+    font-size: 11px;
+}
+QLabel#qrCard {
+    background-color: #ffffff;
+    border: 1px solid #d0d7de;
+    border-radius: 12px;
+    padding: 8px;
+}
+QLabel#qrLinkBox {
+    background-color: #ffffff;
+    color: #1f2328;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: Consolas, Menlo, monospace;
+    font-size: 11px;
+}
 """
 
 DARK_QSS = """
@@ -795,6 +820,29 @@ QLabel#cellArrowLbl {
     color: #8b949e;
     font-size: 11px;
 }
+QLabel#saveOkLbl {
+    color: #7ee787;
+    font-weight: 600;
+}
+QLabel#hintLbl {
+    color: #8b949e;
+    font-size: 11px;
+}
+QLabel#qrCard {
+    background-color: #ffffff;
+    border: 1px solid #30363d;
+    border-radius: 12px;
+    padding: 8px;
+}
+QLabel#qrLinkBox {
+    background-color: #161b22;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: Consolas, Menlo, monospace;
+    font-size: 11px;
+}
 """
 
 
@@ -807,6 +855,7 @@ def run_gui(start_minimized: bool = False) -> int:
         QDesktopServices,
         QFont,
         QIcon,
+        QImage,
         QKeySequence,
         QPainter,
         QPalette,
@@ -1381,7 +1430,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.lbl_set_fp = QLabel(self.page_settings)
             self.set_fp_cb = QComboBox(self.page_settings)
             self.set_fp_cb.setMaximumWidth(220)
-            self.set_fp_cb.addItems(["ios", "chrome", "firefox", "safari", "edge", "random", "keep"])
+            self.set_fp_cb.addItems(["ios", "chrome", "firefox", "link"])
             self.set_fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
 
             self.set_glan_cb = QCheckBox(self.page_settings)
@@ -1405,28 +1454,69 @@ def run_gui(start_minimized: bool = False) -> int:
             lay.addLayout(form)
 
             btn_row = QHBoxLayout()
+            btn_row.setSpacing(10)
             self.btn_set_save = QPushButton(self.page_settings)
             self.btn_set_save.setObjectName("btnPrimary")
             self.btn_set_save.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_set_save.clicked.connect(self._save_inline_settings)
             btn_row.addWidget(self.btn_set_save)
+            self.lbl_set_saved = QLabel(self.page_settings)
+            self.lbl_set_saved.setObjectName("saveOkLbl")
+            self.lbl_set_saved.hide()
+            btn_row.addWidget(self.lbl_set_saved)
             btn_row.addStretch(1)
             lay.addLayout(btn_row)
             lay.addStretch(1)
 
         def _save_inline_settings(self) -> None:
-            store.update_settings({
+            wanted = {
                 "core_engine": self.set_core_cb.currentText(),
                 "utls_fingerprint": self.set_fp_cb.currentText(),
                 "allow_lan": self.set_glan_cb.isChecked(),
                 "sync_enabled": self.set_sync_cb.isChecked(),
                 "autostart": self.set_autostart_cb.isChecked(),
                 "auto_check_updates": self.set_upd_cb.isChecked(),
-            })
+            }
+            self.lbl_set_saved.hide()
+            try:
+                store.update_settings(wanted)
+                saved = store.get_public_settings()
+            except Exception as exc:
+                err_msg = str(exc) or self.t("msg_error")
+                self.set_status(f"{self.t('msg_error')}: {err_msg}")
+                QMessageBox.critical(self, self.t("msg_error"), err_msg)
+                return
+
+            if bool(saved.get("autostart", False)) != bool(wanted["autostart"]):
+                self.set_autostart_cb.setChecked(bool(saved.get("autostart", False)))
+                err_msg = self.t("msg_autostart_failed")
+                self.set_status(f"{self.t('msg_error')}: {err_msg}")
+                QMessageBox.warning(self, self.t("msg_error"), err_msg)
+                self.refresh_ui()
+                return
+
+            check_keys = (
+                "core_engine",
+                "utls_fingerprint",
+                "allow_lan",
+                "sync_enabled",
+                "auto_check_updates",
+            )
+            mismatched = [k for k in check_keys if saved.get(k) != wanted[k]]
+            if mismatched:
+                err_msg = f"{self.t('msg_error')}: {', '.join(mismatched)}"
+                self.set_status(err_msg)
+                QMessageBox.critical(self, self.t("msg_error"), err_msg)
+                return
+
             if engine.is_running():
                 self.run_bg(ctrl.restart_engine_if_running)
             self.refresh_ui()
-            self.set_status(self.t("msg_done"))
+            ok_msg = self.t("msg_settings_saved")
+            self.set_status(ok_msg)
+            self.lbl_set_saved.setText(f"✓ {ok_msg}")
+            self.lbl_set_saved.show()
+            QTimer.singleShot(5000, self.lbl_set_saved.hide)
 
         def _build_tab_servers(self) -> None:
             self.page_servers = QWidget(self)
@@ -1649,6 +1739,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.set_autostart_cb.setText(self.t("set_autostart"))
             self.set_upd_cb.setText(self.t("set_auto_updates"))
             self.btn_set_save.setText(self.t("btn_save"))
+            self.lbl_set_saved.hide()
 
             self.lbl_log_title.setText(self.t("btab_logs").upper())
             self.btn_log_pause.setText(self.t("log_resume") if self.log_paused else self.t("log_pause"))
@@ -1717,6 +1808,89 @@ def run_gui(start_minimized: bool = False) -> int:
                 pw = urllib.parse.quote(str(slot["lan_pass"]).strip(), safe="")
                 return f"socks5://{u}:{pw}@{host}:{slot['port']}#{remark}"
             return f"socks5://{host}:{slot['port']}#{remark}"
+
+        def _generate_lan_password(self, length: int = 16) -> str:
+            alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+            return "".join(secrets.choice(alphabet) for _ in range(length))
+
+        def _render_qr_pixmap(self, text: str, target_px: int = 264) -> QPixmap:
+            grid = encode_qr_matrix(text)
+            n = len(grid)
+            quiet = 4
+            total = n + quiet * 2
+            dpr = 2
+            scale = max(2, (target_px * dpr) // total)
+            img_size = total * scale
+            img = QImage(img_size, img_size, QImage.Format.Format_RGB32)
+            img.fill(QColor("#ffffff"))
+            painter = QPainter(img)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#000000"))
+            for r, row in enumerate(grid):
+                for c, val in enumerate(row):
+                    if val:
+                        painter.drawRect(
+                            (c + quiet) * scale,
+                            (r + quiet) * scale,
+                            scale,
+                            scale,
+                        )
+            painter.end()
+            pm = QPixmap.fromImage(img)
+            pm.setDevicePixelRatio(float(dpr))
+            return pm
+
+        def show_lan_qr(self, slot: dict[str, Any]) -> None:
+            link = self._build_lan_link(slot)
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self.t("modal_qr_title"))
+            dlg.setMinimumWidth(390)
+            lay = QVBoxLayout(dlg)
+            lay.setContentsMargins(18, 16, 18, 14)
+            lay.setSpacing(10)
+
+            port_no = slot["port"]
+            slot_title = slot.get("label") or f"Port {port_no}"
+            title = QLabel(f"📱 {slot_title} (:{port_no})", dlg)
+            title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            title.setStyleSheet("font-weight: 600; font-size: 13px;")
+            lay.addWidget(title)
+
+            qr_lbl = QLabel(dlg)
+            qr_lbl.setObjectName("qrCard")
+            qr_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            try:
+                qr_lbl.setPixmap(self._render_qr_pixmap(link))
+            except Exception as exc:
+                qr_lbl.setText(str(exc))
+            lay.addWidget(qr_lbl, 0, Qt.AlignmentFlag.AlignHCenter)
+
+            hint = QLabel(self.t("modal_qr_hint"), dlg)
+            hint.setObjectName("hintLbl")
+            hint.setWordWrap(True)
+            hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lay.addWidget(hint)
+
+            link_lbl = QLabel(link, dlg)
+            link_lbl.setObjectName("qrLinkBox")
+            link_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            link_lbl.setWordWrap(True)
+            lay.addWidget(link_lbl)
+
+            btn_row = QHBoxLayout()
+            btn_row.setSpacing(8)
+            btn_copy = QPushButton(f"🔗 {self.t('btn_copy_link')}", dlg)
+            btn_copy.setObjectName("btnPrimary")
+            btn_copy.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_copy.clicked.connect(lambda: self.copy_to_clipboard(link))
+            btn_close = QPushButton(self.t("btn_close"), dlg)
+            btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_close.clicked.connect(dlg.accept)
+            btn_row.addStretch(1)
+            btn_row.addWidget(btn_copy)
+            btn_row.addWidget(btn_close)
+            lay.addLayout(btn_row)
+            dlg.exec()
 
         def render_filter_chips(self) -> None:
             ports = self.snapshot.get("ports") or []
@@ -1843,8 +2017,15 @@ def run_gui(start_minimized: bool = False) -> int:
                 # Column 1: separated host + bold port
                 host_color = "#6e7681" if self.theme_mode == "light" else "#8b949e"
                 port_color = "#1f2328" if self.theme_mode == "light" else "#f0f6fc"
+                lan_locked = bool(
+                    is_lan
+                    and s.get("lan_auth_enabled")
+                    and str(s.get("lan_user") or "").strip()
+                    and str(s.get("lan_pass") or "").strip()
+                )
                 lan_badge = (
-                    f" <span style='color:#0969da; font-size:10px; font-weight:600;'>[LAN]</span>"
+                    f" <span style='color:#0969da; font-size:10px; font-weight:600;'>"
+                    f"[LAN{' 🔒' if lan_locked else ''}]</span>"
                     if is_lan
                     else ""
                 )
@@ -2098,6 +2279,19 @@ def run_gui(start_minimized: bool = False) -> int:
             if global_lan or slot.get("allow_lan"):
                 a_lan = menu.addAction(self.t("ctx_copy_lan_link"))
                 a_lan.triggered.connect(lambda: self.copy_to_clipboard(self._build_lan_link(slot)))
+                a_qr = menu.addAction(self.t("ctx_show_lan_qr"))
+                a_qr.triggered.connect(lambda: self.show_lan_qr(slot))
+                lan_ip = get_local_lan_ip()
+                if lan_ip:
+                    for addr in (
+                        f"{lan_ip}:{slot['port']}",
+                        f"http://{lan_ip}:{slot['port']}",
+                        f"socks5://{lan_ip}:{slot['port']}",
+                    ):
+                        a_addr = menu.addAction(self.t("ctx_copy_addr", addr=addr))
+                        a_addr.triggered.connect(
+                            lambda _ch=False, val=addr: self.copy_to_clipboard(val)
+                        )
 
             menu.addSeparator()
             a_del = menu.addAction(self.icons["delete"], self.t("ctx_delete"))
@@ -2342,17 +2536,130 @@ def run_gui(start_minimized: bool = False) -> int:
             form.setHorizontalSpacing(12)
             form.setVerticalSpacing(8)
 
+            global_lan = bool(store.get_settings().get("allow_lan", False))
             port_ed = QLineEdit(str(slot["port"]) if slot else str(self.snapshot.get("next_free_port") or 10801), page)
             label_ed = QLineEdit(str(slot.get("label") or "") if slot else "", page)
             lan_cb = QCheckBox(self.t("dlg_allow_lan"), page)
             lan_cb.setChecked(bool(slot.get("allow_lan", False)) if slot else False)
+
+            lan_box = QWidget(page)
+            lan_box_lay = QVBoxLayout(lan_box)
+            lan_box_lay.setContentsMargins(0, 0, 0, 0)
+            lan_box_lay.setSpacing(6)
+            if global_lan:
+                lan_hint = QLabel(self.t("dlg_global_lan_on"), lan_box)
+                lan_hint.setObjectName("hintLbl")
+                lan_hint.setWordWrap(True)
+                lan_box_lay.addWidget(lan_hint)
+            lan_btn_row = QHBoxLayout()
+            lan_btn_row.setSpacing(6)
+            copy_lan_btn = QPushButton(f"🔗 {self.t('dlg_lan_link_btn')}", lan_box)
+            copy_lan_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            qr_lan_btn = QPushButton(f"📱 {self.t('dlg_lan_qr_btn')}", lan_box)
+            qr_lan_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            lan_btn_row.addWidget(copy_lan_btn)
+            lan_btn_row.addWidget(qr_lan_btn)
+            lan_btn_row.addStretch(1)
+            lan_box_lay.addLayout(lan_btn_row)
+            fw_btn = QPushButton(f"🛡️ {self.t('dlg_firewall_btn')}", lan_box)
+            fw_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            lan_box_lay.addWidget(fw_btn)
+            lan_box.setVisible(global_lan or lan_cb.isChecked())
+
             auth_cb = QCheckBox(self.t("dlg_lan_auth"), page)
             auth_cb.setChecked(bool(slot.get("lan_auth_enabled", False)) if slot else False)
-            user_ed = QLineEdit(str(slot.get("lan_user") or "nodeflow") if slot else "nodeflow", page)
-            pass_ed = QLineEdit(str(slot.get("lan_pass") or "") if slot else "", page)
-            pass_ed.setEchoMode(QLineEdit.EchoMode.Password)
 
-            fw_btn = QPushButton(self.t("dlg_firewall_btn"), page)
+            auth_box = QWidget(page)
+            auth_form = QFormLayout(auth_box)
+            auth_form.setContentsMargins(0, 2, 0, 0)
+            auth_form.setHorizontalSpacing(12)
+            auth_form.setVerticalSpacing(8)
+            user_ed = QLineEdit(str(slot.get("lan_user") or "nodeflow") if slot else "nodeflow", auth_box)
+            pass_ed = QLineEdit(str(slot.get("lan_pass") or "") if slot else "", auth_box)
+            pass_ed.setEchoMode(QLineEdit.EchoMode.Password)
+            eye_btn = QPushButton("👁", auth_box)
+            eye_btn.setFixedWidth(34)
+            eye_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            eye_btn.setToolTip(self.t("dlg_lan_pass_show"))
+            gen_btn = QPushButton("🎲", auth_box)
+            gen_btn.setFixedWidth(34)
+            gen_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            gen_btn.setToolTip(self.t("dlg_lan_pass_gen"))
+            pass_row = QWidget(auth_box)
+            pass_row_lay = QHBoxLayout(pass_row)
+            pass_row_lay.setContentsMargins(0, 0, 0, 0)
+            pass_row_lay.setSpacing(4)
+            pass_row_lay.addWidget(pass_ed, 1)
+            pass_row_lay.addWidget(eye_btn)
+            pass_row_lay.addWidget(gen_btn)
+            auth_form.addRow(self.t("dlg_lan_user"), user_ed)
+            auth_form.addRow(self.t("dlg_lan_pass"), pass_row)
+            auth_box.setVisible(auth_cb.isChecked())
+
+            def _set_pass_visible(show: bool) -> None:
+                pass_ed.setEchoMode(
+                    QLineEdit.EchoMode.Normal if show else QLineEdit.EchoMode.Password
+                )
+                eye_btn.setText("🙈" if show else "👁")
+                eye_btn.setToolTip(
+                    self.t("dlg_lan_pass_hide") if show else self.t("dlg_lan_pass_show")
+                )
+
+            def _on_eye() -> None:
+                _set_pass_visible(pass_ed.echoMode() == QLineEdit.EchoMode.Password)
+
+            def _gen_pass() -> None:
+                if not user_ed.text().strip():
+                    user_ed.setText("nodeflow")
+                pass_ed.setText(self._generate_lan_password())
+                _set_pass_visible(True)
+
+            def _on_auth_toggled(checked: bool) -> None:
+                auth_box.setVisible(checked)
+                if checked:
+                    if not user_ed.text().strip():
+                        user_ed.setText("nodeflow")
+                    if not pass_ed.text().strip():
+                        _gen_pass()
+
+            eye_btn.clicked.connect(_on_eye)
+            gen_btn.clicked.connect(_gen_pass)
+            auth_cb.toggled.connect(_on_auth_toggled)
+            lan_cb.toggled.connect(lambda checked: lan_box.setVisible(checked or global_lan))
+
+            def _read_slot_like() -> dict[str, Any] | None:
+                try:
+                    pnum = int(port_ed.text().strip())
+                except Exception:
+                    QMessageBox.warning(dlg, self.t("msg_error"), self.t("dlg_port_invalid"))
+                    return None
+                user_val = user_ed.text().strip()
+                pass_val = pass_ed.text().strip()
+                if auth_cb.isChecked() and (not user_val or not pass_val):
+                    QMessageBox.warning(dlg, self.t("msg_error"), self.t("dlg_lan_auth_required"))
+                    return None
+                return {
+                    "id": slot["id"] if slot else None,
+                    "port": pnum,
+                    "label": label_ed.text().strip() or f"Port {pnum}",
+                    "allow_lan": lan_cb.isChecked(),
+                    "lan_auth_enabled": auth_cb.isChecked(),
+                    "lan_user": user_val,
+                    "lan_pass": pass_val,
+                }
+
+            def do_copy_lan() -> None:
+                cur = _read_slot_like()
+                if cur is not None:
+                    self.copy_to_clipboard(self._build_lan_link(cur))
+
+            def do_show_qr() -> None:
+                cur = _read_slot_like()
+                if cur is not None:
+                    self.show_lan_qr(cur)
+
+            copy_lan_btn.clicked.connect(do_copy_lan)
+            qr_lan_btn.clicked.connect(do_show_qr)
 
             def do_fw() -> None:
                 try:
@@ -2373,10 +2680,9 @@ def run_gui(start_minimized: bool = False) -> int:
             form.addRow(self.t("dlg_port_num"), port_ed)
             form.addRow(self.t("dlg_port_label"), label_ed)
             form.addRow(lan_cb)
+            form.addRow(lan_box)
             form.addRow(auth_cb)
-            form.addRow(self.t("dlg_lan_user"), user_ed)
-            form.addRow(self.t("dlg_lan_pass"), pass_ed)
-            form.addRow(fw_btn)
+            form.addRow(auth_box)
 
             def do_save() -> None:
                 try:
@@ -2384,6 +2690,12 @@ def run_gui(start_minimized: bool = False) -> int:
                 except Exception:
                     QMessageBox.warning(dlg, self.t("msg_error"), self.t("dlg_port_invalid"))
                     return
+                user_val = user_ed.text().strip()
+                pass_val = pass_ed.text().strip()
+                if (lan_cb.isChecked() or global_lan) and auth_cb.isChecked():
+                    if not user_val or not pass_val:
+                        QMessageBox.warning(dlg, self.t("msg_error"), self.t("dlg_lan_auth_required"))
+                        return
                 try:
                     if slot:
                         store.update_port(
@@ -2392,8 +2704,8 @@ def run_gui(start_minimized: bool = False) -> int:
                             label=label_ed.text(),
                             allow_lan=lan_cb.isChecked(),
                             lan_auth_enabled=auth_cb.isChecked(),
-                            lan_user=user_ed.text().strip(),
-                            lan_pass=pass_ed.text().strip(),
+                            lan_user=user_val,
+                            lan_pass=pass_val,
                         )
                     else:
                         store.add_port(
@@ -2401,8 +2713,8 @@ def run_gui(start_minimized: bool = False) -> int:
                             label=label_ed.text(),
                             allow_lan=lan_cb.isChecked(),
                             lan_auth_enabled=auth_cb.isChecked(),
-                            lan_user=user_ed.text().strip(),
-                            lan_pass=pass_ed.text().strip(),
+                            lan_user=user_val,
+                            lan_pass=pass_val,
                         )
                 except Exception as exc:
                     QMessageBox.critical(dlg, self.t("msg_error"), str(exc))
