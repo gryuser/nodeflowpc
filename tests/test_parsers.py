@@ -1250,6 +1250,49 @@ class UpdaterAndVersionTests(unittest.TestCase):
             self.assertNotEqual(m_a, m_b)
             self.assertNotEqual(ev_a, ev_b)
 
+    def test_onefile_in_place_updater_preserves_custom_filename(self) -> None:
+        from app.updater import launch_apply_update_script, write_onefile_apply_update_script
+
+        if sys.platform != "win32":
+            self.skipTest("Windows-only PowerShell onefile updater test")
+
+        with tempfile.TemporaryDirectory(prefix="nfpc_onefile_") as td:
+            root = Path(td)
+            desktop = root / "Рабочий стол"
+            runtime_dir = root / "runtime"
+            stage_dir = runtime_dir / "update_stage"
+            desktop.mkdir(parents=True)
+            stage_dir.mkdir(parents=True)
+
+            # User named their file with a custom name (e.g. NodeFlowPC-v1.0.0-win64.exe)
+            current_exe = desktop / "NodeFlowPC-v1.0.0-win64.exe"
+            current_exe.write_bytes(b"OLD_ONEFILE_BYTES")
+            new_exe = stage_dir / "NodeFlowPC.exe"
+            new_exe.write_bytes(b"NEW_ONEFILE_BYTES_V102")
+            zip_path = runtime_dir / "update_pkg.zip"
+            zip_path.write_bytes(b"ZIP")
+            ps1_path = runtime_dir / "apply_update.ps1"
+            log_path = runtime_dir / "update.log"
+
+            write_onefile_apply_update_script(
+                ps1_path,
+                old_pid=99999999,
+                new_exe=new_exe,
+                current_exe=current_exe,
+                zip_path=zip_path,
+                stage_dir=stage_dir,
+                log_path=log_path,
+                wait_iterations=1,
+                launch_exe=False,
+            )
+            proc = launch_apply_update_script(ps1_path)
+            proc.wait(timeout=15)
+            self.assertEqual(proc.returncode, 0)
+            # Exact same filename updated in-place, no duplicate NodeFlowPC.exe created
+            self.assertEqual(current_exe.read_bytes(), b"NEW_ONEFILE_BYTES_V102")
+            self.assertFalse((desktop / "NodeFlowPC.exe").exists())
+            self.assertFalse(Path(str(current_exe) + ".old").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .http_client import ProxyTarget, build_http_opener
-from .paths import get_app_bundle_path
+from .paths import get_app_bundle_path, is_onefile_build
 from .version import APP_NAME, APP_VERSION, LITE_BUILD_TAG, is_newer_lite_tag, is_newer_version
 
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -143,6 +143,118 @@ def write_apply_update_script(
     ]
     ps1_path.parent.mkdir(parents=True, exist_ok=True)
     # UTF-8 with BOM so Windows PowerShell 5.1 parses Cyrillic paths accurately
+    ps1_path.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8-sig"))
+    return ps1_path
+
+
+def write_onefile_apply_update_script(
+    ps1_path: Path,
+    *,
+    old_pid: int,
+    new_exe: Path,
+    current_exe: Path,
+    zip_path: Path,
+    stage_dir: Path,
+    log_path: Path,
+    wait_iterations: int = 16,
+    launch_exe: bool = True,
+) -> Path:
+    """
+    Generate a hidden UTF-8-with-BOM PowerShell self-updater for Windows --onefile binaries.
+    Replaces `current_exe` strictly in-place (preserving exact filename & directory) via atomic rename.
+    """
+    launch_flag = "$true" if launch_exe else "$false"
+    backup_exe = str(current_exe.resolve()) + ".old"
+    lines = [
+        "$ErrorActionPreference = 'Continue'",
+        f"$OldPid = {int(old_pid)}",
+        f"$NewExe = {_ps_quote(str(new_exe.resolve()))}",
+        f"$CurrentExe = {_ps_quote(str(current_exe.resolve()))}",
+        f"$BackupExe = {_ps_quote(backup_exe)}",
+        f"$WorkDir = {_ps_quote(str(current_exe.resolve().parent))}",
+        f"$ZipPath = {_ps_quote(str(zip_path.resolve()))}",
+        f"$StageDir = {_ps_quote(str(stage_dir.resolve()))}",
+        f"$LogPath = {_ps_quote(str(log_path.resolve()))}",
+        f"$SelfPath = {_ps_quote(str(ps1_path.resolve()))}",
+        f"$WaitIters = {max(1, int(wait_iterations))}",
+        f"$LaunchExe = {launch_flag}",
+        "",
+        "function Write-UpdateLog([string]$msg) {",
+        "  try {",
+        "    $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'",
+        "    $dir = Split-Path -Parent $LogPath",
+        "    if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }",
+        "    Add-Content -Path $LogPath -Value \"[$ts] $msg\" -Encoding UTF8",
+        "  } catch {}",
+        "}",
+        "",
+        "Write-UpdateLog \"Starting onefile in-place update: OldPid=$OldPid Target=$CurrentExe\"",
+        "",
+        "# 1. Wait for old process to exit cleanly",
+        "for ($i = 1; $i -le $WaitIters; $i++) {",
+        "  $p = Get-Process -Id $OldPid -ErrorAction SilentlyContinue",
+        "  if (-not $p) { break }",
+        "  Start-Sleep -Milliseconds 350",
+        "}",
+        "if (Get-Process -Id $OldPid -ErrorAction SilentlyContinue) {",
+        "  Stop-Process -Id $OldPid -Force -ErrorAction SilentlyContinue",
+        "  Start-Sleep -Milliseconds 350",
+        "}",
+        "",
+        "# 2. Stop any lingering core binaries spawned from _MEI temp dir",
+        "try {",
+        "  $cores = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {",
+        "    ($_.Name -match '^(xray|sing-box)\\.exe$') -and (",
+        "      ($_.ParentProcessId -eq $OldPid) -or",
+        "      ($_.ExecutablePath -and ($_.ExecutablePath.ToLowerInvariant() -match '\\\\_mei[0-9a-f]+\\\\bin\\\\(xray|sing-box)\\.exe$'))",
+        "    )",
+        "  }",
+        "  foreach ($c in $cores) {",
+        "    Stop-Process -Id $c.ProcessId -Force -ErrorAction SilentlyContinue",
+        "  }",
+        "} catch {}",
+        "Start-Sleep -Milliseconds 250",
+        "",
+        "# 3. Replace current_exe strictly in-place (rename old -> .old, move new -> current)",
+        "if (Test-Path -LiteralPath $BackupExe) {",
+        "  Remove-Item -LiteralPath $BackupExe -Force -ErrorAction SilentlyContinue",
+        "}",
+        "$swapped = $false",
+        "for ($attempt = 1; $attempt -le 8; $attempt++) {",
+        "  try {",
+        "    if (Test-Path -LiteralPath $CurrentExe) {",
+        "      Move-Item -LiteralPath $CurrentExe -Destination $BackupExe -Force -ErrorAction Stop",
+        "    }",
+        "    Move-Item -LiteralPath $NewExe -Destination $CurrentExe -Force -ErrorAction Stop",
+        "    $swapped = $true",
+        "    break",
+        "  } catch {",
+        "    Write-UpdateLog \"Swap attempt $attempt failed: $_\"",
+        "    Start-Sleep -Milliseconds 400",
+        "  }",
+        "}",
+        "if (-not $swapped) {",
+        "  Write-UpdateLog 'ERROR: Could not replace executable; restoring backup if needed.'",
+        "  if ((-not (Test-Path -LiteralPath $CurrentExe)) -and (Test-Path -LiteralPath $BackupExe)) {",
+        "    Move-Item -LiteralPath $BackupExe -Destination $CurrentExe -Force -ErrorAction SilentlyContinue",
+        "  }",
+        "  exit 1",
+        "}",
+        "",
+        "# 4. Clean staging files & old backup",
+        "try { if (Test-Path -LiteralPath $BackupExe) { Remove-Item -LiteralPath $BackupExe -Force -ErrorAction SilentlyContinue } } catch {}",
+        "try { if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force -ErrorAction SilentlyContinue } } catch {}",
+        "try { if (Test-Path -LiteralPath $StageDir) { Remove-Item -LiteralPath $StageDir -Recurse -Force -ErrorAction SilentlyContinue } } catch {}",
+        "",
+        "# 5. Launch updated executable at the exact same path",
+        "if ($LaunchExe -and (Test-Path -LiteralPath $CurrentExe)) {",
+        "  Write-UpdateLog \"Launching updated $CurrentExe\"",
+        "  Start-Process -FilePath $CurrentExe -WorkingDirectory $WorkDir",
+        "}",
+        "Write-UpdateLog 'SUCCESS: Onefile update applied cleanly.'",
+        "try { if (Test-Path -LiteralPath $SelfPath) { Remove-Item -LiteralPath $SelfPath -Force -ErrorAction SilentlyContinue } } catch {}",
+    ]
+    ps1_path.parent.mkdir(parents=True, exist_ok=True)
     ps1_path.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8-sig"))
     return ps1_path
 
@@ -657,10 +769,14 @@ def stage_update_from_zip(
     if code != 200 or not payload:
         return {"ok": False, "error": f"Не удалось скачать архив обновления (HTTP {code})"}
 
-    zip_path.write_bytes(payload)
     if stage_dir.exists():
         shutil.rmtree(stage_dir, ignore_errors=True)
-    safe_extract_zip(zip_path, stage_dir)
+    if clean_url.lower().split("?")[0].endswith(".exe"):
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        (stage_dir / exe_name).write_bytes(payload)
+    else:
+        zip_path.write_bytes(payload)
+        safe_extract_zip(zip_path, stage_dir)
 
     if sys.platform == "darwin":
         dst_bundle = app_dir.resolve() if app_dir.suffix.lower() == ".app" else get_app_bundle_path()
@@ -728,22 +844,38 @@ def apply_staged_update(
         ps1_path = runtime_dir / "apply_update.ps1"
         exe_matches = list(stage_dir.rglob(exe_name))
         if not exe_matches:
+            exe_matches = list(stage_dir.rglob("*.exe"))
+        if not exe_matches:
             return {"ok": False, "error": f"В папке обновления не найден {exe_name}"}
-        src_dir = exe_matches[0].parent.resolve()
-        target_dir = app_dir.resolve()
 
-        write_apply_update_script(
-            ps1_path,
-            old_pid=pid,
-            src_dir=src_dir,
-            app_dir=target_dir,
-            zip_path=zip_path,
-            stage_dir=stage_dir,
-            log_path=log_path,
-            wait_iterations=10,
-            launch_exe=True,
-            exe_name=exe_name,
-        )
+        new_exe = exe_matches[0].resolve()
+        if is_onefile_build():
+            write_onefile_apply_update_script(
+                ps1_path,
+                old_pid=pid,
+                new_exe=new_exe,
+                current_exe=Path(sys.executable).resolve(),
+                zip_path=zip_path,
+                stage_dir=stage_dir,
+                log_path=log_path,
+                wait_iterations=16,
+                launch_exe=True,
+            )
+        else:
+            src_dir = new_exe.parent
+            target_dir = app_dir.resolve()
+            write_apply_update_script(
+                ps1_path,
+                old_pid=pid,
+                src_dir=src_dir,
+                app_dir=target_dir,
+                zip_path=zip_path,
+                stage_dir=stage_dir,
+                log_path=log_path,
+                wait_iterations=10,
+                launch_exe=True,
+                exe_name=exe_name,
+            )
         launch_apply_update_script(ps1_path)
 
     if on_before_restart:

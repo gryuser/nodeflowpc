@@ -3786,6 +3786,15 @@ def main() -> int:
     if args.smoke_test:
         return run_lite_smoke_test(args.smoke_report)
 
+    # Clean up leftover .old binary from a previous Windows onefile self-update
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        try:
+            old_bak = Path(str(Path(sys.executable).resolve()) + ".old")
+            if old_bak.exists():
+                old_bak.unlink(missing_ok=True)
+        except Exception:
+            pass
+
     try:
         import certifi
         os.environ.setdefault("SSL_CERT_FILE", certifi.where())
