@@ -8,6 +8,7 @@ APP_NAME = "NodeFlowPC"
 APP_SUBTITLE = "Proxy Client"
 APP_TITLE = "NodeFlowPC — Proxy Client"
 APP_VERSION = "1.1.10"
+LITE_BUILD_TAG = "lite-v1.1.10-6"
 DEFAULT_UPDATE_REPO = "gryuser/nodeflowpc"
 
 
@@ -50,3 +51,26 @@ def is_newer_version(latest: str, current: str) -> bool:
     a_pad = a + (0,) * (max_len - len(a))
     b_pad = b + (0,) * (max_len - len(b))
     return a_pad > b_pad
+
+
+def parse_lite_tag(tag: str) -> tuple[int, int, int, int]:
+    """Parse Lite release tag like 'lite-v1.1.10-6' into (major, minor, patch, build)."""
+    raw = str(tag or "").strip()
+    if raw.lower().startswith("lite-"):
+        raw = raw[5:]
+    if raw.lower().startswith("v"):
+        raw = raw[1:]
+    parts = raw.split("-", 1)
+    sem = parse_semver(parts[0])
+    sem3 = (sem + (0, 0, 0))[:3]
+    build_num = 0
+    if len(parts) > 1:
+        m = re.search(r"(\d+)", parts[1])
+        if m:
+            build_num = int(m.group(1))
+    return (sem3[0], sem3[1], sem3[2], build_num)
+
+
+def is_newer_lite_tag(latest_tag: str, current_tag: str) -> bool:
+    """Return True strictly when `latest_tag` > `current_tag` for Lite releases."""
+    return parse_lite_tag(latest_tag) > parse_lite_tag(current_tag)

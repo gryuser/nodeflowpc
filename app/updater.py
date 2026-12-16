@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 from .http_client import ProxyTarget, build_http_opener
 from .paths import get_app_bundle_path
-from .version import APP_NAME, APP_VERSION, is_newer_version
+from .version import APP_NAME, APP_VERSION, LITE_BUILD_TAG, is_newer_lite_tag, is_newer_version
 
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ALLOWED_DOWNLOAD_PREFIXES = (
@@ -47,6 +47,7 @@ def write_apply_update_script(
     log_path: Path,
     wait_iterations: int = 10,
     launch_exe: bool = True,
+    exe_name: str = "NodeFlowPC.exe",
 ) -> Path:
     """
     Generate a 100% hidden UTF-8-with-BOM PowerShell self-updater script.
@@ -121,9 +122,9 @@ def write_apply_update_script(
         "try { if (Test-Path $ZipPath) { Remove-Item -Path $ZipPath -Force -ErrorAction SilentlyContinue } } catch {}",
         "try { if (Test-Path $StageDir) { Remove-Item -Path $StageDir -Recurse -Force -ErrorAction SilentlyContinue } } catch {}",
         "",
-        "# 5. Launch updated NodeFlowPC.exe",
+        f"# 5. Launch updated {exe_name}",
         "if ($LaunchExe) {",
-        "  $exePath = Join-Path $AppDir 'NodeFlowPC.exe'",
+        f"  $exePath = Join-Path $AppDir {_ps_quote(exe_name)}",
         "  if (Test-Path $exePath) {",
         "    Write-UpdateLog \"Launching updated $exePath\"",
         "    Start-Process -FilePath $exePath -WorkingDirectory $AppDir",
@@ -469,6 +470,109 @@ def check_github_release(
     return parse_github_release_payload(data, repo=clean_repo, current_version=current_version, checked_at=checked_at)
 
 
+def check_github_lite_release(
+    repo: str,
+    current_tag: str = LITE_BUILD_TAG,
+    proxy_port: ProxyTarget | None = None,
+) -> dict[str, Any]:
+    """Check latest GitHub release/pre-release with tag starting with 'lite-'."""
+    clean_repo = validate_repo_slug(repo)
+    checked_at = datetime.datetime.now().strftime("%H:%M:%S")
+    url = f"https://api.github.com/repos/{clean_repo}/releases?per_page=20"
+    headers = {
+        "User-Agent": f"{APP_NAME}-Lite/{current_tag}",
+        "Accept": "application/vnd.github+json",
+    }
+
+    try:
+        code, raw = _open_url_with_fallback(url, headers=headers, timeout=8.0, proxy_port=proxy_port)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "status": "error",
+            "message": str(exc),
+            "current_version": current_tag,
+            "latest_version": None,
+            "repo": clean_repo,
+            "checked_at": checked_at,
+        }
+
+    if code != 200:
+        detail = raw.decode("utf-8", errors="replace")[:160]
+        return {
+            "ok": False,
+            "status": "error",
+            "message": f"GitHub API HTTP {code}: {detail}",
+            "current_version": current_tag,
+            "latest_version": None,
+            "repo": clean_repo,
+            "checked_at": checked_at,
+        }
+
+    try:
+        releases = json.loads(raw.decode("utf-8", errors="replace"))
+    except Exception as exc:
+        return {
+            "ok": False,
+            "status": "error",
+            "message": f"Invalid JSON from GitHub API: {exc}",
+            "current_version": current_tag,
+            "latest_version": None,
+            "repo": clean_repo,
+            "checked_at": checked_at,
+        }
+
+    lite_releases = [
+        r
+        for r in (releases if isinstance(releases, list) else [])
+        if isinstance(r, dict)
+        and not r.get("draft")
+        and str(r.get("tag_name") or "").strip().lower().startswith("lite-")
+    ]
+    if not lite_releases:
+        return {
+            "ok": True,
+            "status": "not_published",
+            "message": "Lite releases not published yet",
+            "current_version": current_tag,
+            "latest_version": current_tag,
+            "html_url": f"https://github.com/{clean_repo}/releases",
+            "repo": clean_repo,
+            "checked_at": checked_at,
+        }
+
+    # Pick highest Lite tag by numeric comparison
+    best = max(lite_releases, key=lambda r: parse_lite_tag_safe(str(r.get("tag_name") or "")))
+    tag = str(best.get("tag_name") or "").strip()
+    asset = select_release_asset(best.get("assets") or [])
+    newer = bool(tag and is_newer_lite_tag(tag, current_tag))
+    return {
+        "ok": True,
+        "status": "update_available" if newer else "up_to_date",
+        "message": (
+            f"Доступно обновление {tag}!"
+            if newer
+            else f"Установлена актуальная версия {current_tag}"
+        ),
+        "current_version": current_tag,
+        "latest_version": tag or current_tag,
+        "tag_name": tag,
+        "release_name": str(best.get("name") or tag or ""),
+        "changelog": str(best.get("body") or "").strip(),
+        "html_url": str(best.get("html_url") or f"https://github.com/{clean_repo}/releases"),
+        "download_url": str(asset.get("browser_download_url")) if asset else None,
+        "asset_name": str(asset.get("name")) if asset else None,
+        "asset_size": int(asset.get("size") or 0) if asset else 0,
+        "repo": clean_repo,
+        "checked_at": checked_at,
+    }
+
+
+def parse_lite_tag_safe(tag: str) -> tuple[int, int, int, int]:
+    from .version import parse_lite_tag
+    return parse_lite_tag(tag)
+
+
 def _verify_zip_paths_safe(zip_path: Path, dest_dir: Path) -> None:
     dest_root = dest_dir.resolve()
     with zipfile.ZipFile(zip_path, "r") as zf:
@@ -512,6 +616,8 @@ def stage_update_from_zip(
     runtime_dir: Path,
     proxy_port: ProxyTarget | None = None,
     version: str | None = None,
+    exe_name: str = "NodeFlowPC.exe",
+    app_bundle_name: str = "NodeFlowPC.app",
 ) -> dict[str, Any]:
     """Download and extract update archive into runtime/update_stage without stopping VPN or closing the app."""
     if not getattr(sys, "frozen", False):
@@ -553,14 +659,14 @@ def stage_update_from_zip(
     if sys.platform == "darwin":
         dst_bundle = app_dir.resolve() if app_dir.suffix.lower() == ".app" else get_app_bundle_path()
         if not dst_bundle or not dst_bundle.exists():
-            return {"ok": False, "error": "Не найден пакет NodeFlowPC.app для автообновления."}
-        app_matches = list(stage_dir.rglob("NodeFlowPC.app"))
+            return {"ok": False, "error": f"Не найден пакет {app_bundle_name} для автообновления."}
+        app_matches = list(stage_dir.rglob(app_bundle_name))
         if not app_matches:
-            return {"ok": False, "error": "В архиве обновления не найден NodeFlowPC.app"}
+            return {"ok": False, "error": f"В архиве обновления не найден {app_bundle_name}"}
     else:
-        exe_matches = list(stage_dir.rglob("NodeFlowPC.exe"))
+        exe_matches = list(stage_dir.rglob(exe_name))
         if not exe_matches:
-            return {"ok": False, "error": "В архиве обновления не найден NodeFlowPC.exe"}
+            return {"ok": False, "error": f"В архиве обновления не найден {exe_name}"}
 
     return {
         "ok": True,
@@ -574,6 +680,8 @@ def apply_staged_update(
     app_dir: Path,
     runtime_dir: Path,
     on_before_restart: Callable[[], None] | None = None,
+    exe_name: str = "NodeFlowPC.exe",
+    app_bundle_name: str = "NodeFlowPC.app",
 ) -> dict[str, Any]:
     """Launch apply_update script for an already staged update and restart the application."""
     if not getattr(sys, "frozen", False):
@@ -593,10 +701,10 @@ def apply_staged_update(
     if sys.platform == "darwin":
         dst_bundle = app_dir.resolve() if app_dir.suffix.lower() == ".app" else get_app_bundle_path()
         if not dst_bundle or not dst_bundle.exists():
-            return {"ok": False, "error": "Не найден пакет NodeFlowPC.app для автообновления."}
-        app_matches = list(stage_dir.rglob("NodeFlowPC.app"))
+            return {"ok": False, "error": f"Не найден пакет {app_bundle_name} для автообновления."}
+        app_matches = list(stage_dir.rglob(app_bundle_name))
         if not app_matches:
-            return {"ok": False, "error": "В папке обновления не найден NodeFlowPC.app"}
+            return {"ok": False, "error": f"В папке обновления не найден {app_bundle_name}"}
         sh_path = runtime_dir / "apply_update.sh"
         write_macos_apply_update_script(
             sh_path,
@@ -612,9 +720,9 @@ def apply_staged_update(
         launch_macos_apply_update_script(sh_path)
     else:
         ps1_path = runtime_dir / "apply_update.ps1"
-        exe_matches = list(stage_dir.rglob("NodeFlowPC.exe"))
+        exe_matches = list(stage_dir.rglob(exe_name))
         if not exe_matches:
-            return {"ok": False, "error": "В папке обновления не найден NodeFlowPC.exe"}
+            return {"ok": False, "error": f"В папке обновления не найден {exe_name}"}
         src_dir = exe_matches[0].parent.resolve()
         target_dir = app_dir.resolve()
 
@@ -628,6 +736,7 @@ def apply_staged_update(
             log_path=log_path,
             wait_iterations=10,
             launch_exe=True,
+            exe_name=exe_name,
         )
         launch_apply_update_script(ps1_path)
 

@@ -20,7 +20,8 @@ from app.parsers import parse_subscription_content
 from app.paths import get_app_home_dir, get_data_dir, get_runtime_dir, get_singbox_bin, get_xray_bin
 from app.singbox import SingBoxManager
 from app.state import StateStore, get_local_lan_ip
-from app.version import APP_VERSION
+from app.updater import apply_staged_update, check_github_lite_release, stage_update_from_zip
+from app.version import APP_VERSION, DEFAULT_UPDATE_REPO, LITE_BUILD_TAG
 
 LITE_MUTEX_PREFIX = "Local\\NodeFlowPCLiteMutex"
 ERROR_ALREADY_EXISTS = 183
@@ -288,6 +289,17 @@ QPushButton:hover {
 QPushButton:pressed {
     background-color: #cce4f7;
 }
+QPushButton#updatePill {
+    background-color: #0078d7;
+    color: #ffffff;
+    border: 1px solid #005a9e;
+    border-radius: 11px;
+    padding: 3px 10px;
+    font-weight: 600;
+}
+QPushButton#updatePill:hover {
+    background-color: #106ebe;
+}
 QPlainTextEdit {
     background-color: #ffffff;
     color: #1e1e1e;
@@ -526,6 +538,17 @@ QPushButton:hover {
 QPushButton:pressed {
     background-color: #264f78;
 }
+QPushButton#updatePill {
+    background-color: #0078d7;
+    color: #ffffff;
+    border: 1px solid #3794ff;
+    border-radius: 11px;
+    padding: 3px 10px;
+    font-weight: 600;
+}
+QPushButton#updatePill:hover {
+    background-color: #1a85e0;
+}
 QPlainTextEdit {
     background-color: #141414;
     color: #dcdcdc;
@@ -577,8 +600,8 @@ QComboBox QAbstractItemView {
 
 
 def run_gui() -> int:
-    from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
-    from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPalette
+    from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal
+    from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QPalette
     from PySide6.QtWidgets import (
         QApplication,
         QCheckBox,
@@ -601,6 +624,7 @@ def run_gui() -> int:
         QSizePolicy,
         QSplitter,
         QStatusBar,
+        QSystemTrayIcon,
         QTabWidget,
         QToolBar,
         QTreeWidget,
@@ -613,6 +637,7 @@ def run_gui() -> int:
     app.setApplicationName("NodeFlowPC Lite")
     app.setApplicationVersion(APP_VERSION)
     app.setStyle("Fusion")
+    app.setQuitOnLastWindowClosed(False)
 
     # App icon
     for icon_cand in (
@@ -670,11 +695,16 @@ def run_gui() -> int:
             self.log_paused = False
             self.last_log_seq = 0
             self._updating_sidebar = False
+            self._force_quit = False
+            self._tray_hint_shown = False
+            self.update_info: dict[str, Any] | None = None
+            self.staged_update_tag: str | None = None
 
             self._build_menus()
             self._build_toolbar()
             self._build_workspace()
             self._build_statusbar()
+            self._build_tray()
 
             self._apply_theme()
             self._apply_texts()
@@ -683,6 +713,11 @@ def run_gui() -> int:
             self.poll_timer = QTimer(self)
             self.poll_timer.timeout.connect(self.refresh_ui)
             self.poll_timer.start(2200)
+
+            self.update_timer = QTimer(self)
+            self.update_timer.timeout.connect(lambda: self.check_updates_bg(silent=True))
+            self.update_timer.start(1800 * 1000)  # 30 minutes
+            QTimer.singleShot(3000, lambda: self.check_updates_bg(silent=True))
 
         def t(self, key: str, **kw: object) -> str:
             return tr(self.lang_code, key, **kw)
@@ -735,7 +770,7 @@ def run_gui() -> int:
             self.act_m_sync = QAction(self.icons["sync"], "", self)
             self.act_m_sync.triggered.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
             self.act_m_exit = QAction("", self)
-            self.act_m_exit.triggered.connect(self.close)
+            self.act_m_exit.triggered.connect(self.quit_app)
 
             self.m_ports.addAction(self.act_m_add_port)
             self.m_ports.addAction(self.act_m_add_links)
@@ -801,10 +836,14 @@ def run_gui() -> int:
             self.m_tools.addAction(self.act_m_open_data)
             self.m_tools.addAction(self.act_m_copy_lan)
 
+            self.act_m_check_updates = QAction(self.icons["sync"], "", self)
+            self.act_m_check_updates.triggered.connect(self.open_updates_dialog)
             self.act_m_about = QAction(self.icons["info"], "", self)
             self.act_m_about.triggered.connect(
-                lambda: QMessageBox.information(self, self.t("app_title"), self.t("about_text", ver=APP_VERSION))
+                lambda: QMessageBox.information(self, self.t("app_title"), self.t("about_text", ver=f"{APP_VERSION} ({LITE_BUILD_TAG})"))
             )
+            self.m_help.addAction(self.act_m_check_updates)
+            self.m_help.addSeparator()
             self.m_help.addAction(self.act_m_about)
 
         # ------------------------------------------------------------------
@@ -842,6 +881,13 @@ def run_gui() -> int:
             spacer = QWidget(self)
             spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             tb.addWidget(spacer)
+
+            self.btn_update_pill = QPushButton("", self)
+            self.btn_update_pill.setObjectName("updatePill")
+            self.btn_update_pill.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_update_pill.clicked.connect(self.open_updates_dialog)
+            self.btn_update_pill_act = tb.addWidget(self.btn_update_pill)
+            self.btn_update_pill_act.setVisible(False)
 
             self.search_input = QLineEdit(self)
             self.search_input.setFixedWidth(235)
@@ -1239,7 +1285,9 @@ def run_gui() -> int:
             self.act_m_settings.setText(self.t("menu_settings"))
             self.act_m_open_data.setText(self.t("menu_open_data"))
             self.act_m_copy_lan.setText(self.t("menu_copy_lan_ip"))
+            self.act_m_check_updates.setText(self.t("menu_check_updates"))
             self.act_m_about.setText(self.t("menu_about"))
+            self._refresh_update_pill()
 
             self.tb_start.setToolTip(self.t("btn_start"))
             self.tb_stop.setToolTip(self.t("btn_stop"))
@@ -2180,10 +2228,14 @@ def run_gui() -> int:
             sync_cb = QCheckBox(self.t("set_sync"), dlg)
             sync_cb.setChecked(bool(cur.get("sync_enabled", True)))
 
+            upd_cb = QCheckBox(self.t("set_auto_updates"), dlg)
+            upd_cb.setChecked(bool(cur.get("auto_check_updates", True)))
+
             form.addRow(self.t("set_core"), core_cb)
             form.addRow(self.t("set_fp"), fp_cb)
             form.addRow(glan_cb)
             form.addRow(sync_cb)
+            form.addRow(upd_cb)
 
             btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, dlg)
             btns.accepted.connect(dlg.accept)
@@ -2196,14 +2248,322 @@ def run_gui() -> int:
                     "utls_fingerprint": fp_cb.currentText(),
                     "allow_lan": glan_cb.isChecked(),
                     "sync_enabled": sync_cb.isChecked(),
+                    "auto_check_updates": upd_cb.isChecked(),
                 })
                 if engine.is_running():
                     self.run_bg(ctrl.restart_engine_if_running)
                 self.refresh_ui()
                 self.set_status(self.t("msg_done"))
 
-        def closeEvent(self, event: Any) -> None:  # noqa: N802
+        # ------------------------------------------------------------------
+        # SYSTEM TRAY
+        # ------------------------------------------------------------------
+        def _build_tray(self) -> None:
+            self.tray_icon: QSystemTrayIcon | None = None
+            if not QSystemTrayIcon.isSystemTrayAvailable():
+                return
+            icon = app.windowIcon()
+            if icon.isNull():
+                icon = self.icons["dot_blue"]
+            self.tray_icon = QSystemTrayIcon(icon, self)
+            self.tray_icon.setToolTip(f"NodeFlowPC Lite v{APP_VERSION}")
+            self.tray_menu = QMenu(self)
+            self.tray_menu.aboutToShow.connect(self._rebuild_tray_menu)
+            self.tray_icon.setContextMenu(self.tray_menu)
+            self.tray_icon.activated.connect(self._on_tray_activated)
+            self.tray_icon.show()
+
+        def _on_tray_activated(self, reason: Any) -> None:
+            if reason in (
+                QSystemTrayIcon.ActivationReason.Trigger,
+                QSystemTrayIcon.ActivationReason.DoubleClick,
+            ):
+                if self.isVisible() and not self.isMinimized():
+                    self.raise_()
+                    self.activateWindow()
+                else:
+                    self.show_window()
+
+        def show_window(self) -> None:
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+
+        def _rebuild_tray_menu(self) -> None:
+            if self.tray_icon is None:
+                return
+            self.tray_menu.clear()
+
+            if self.isVisible():
+                a_vis = self.tray_menu.addAction(self.t("tray_hide"))
+                a_vis.triggered.connect(self.hide)
+            else:
+                a_vis = self.tray_menu.addAction(self.t("tray_show"))
+                a_vis.triggered.connect(self.show_window)
+
+            self.tray_menu.addSeparator()
+            st = engine.status()
+            if st.get("running"):
+                a_stop = self.tray_menu.addAction(self.icons["stop"], self.t("menu_stop"))
+                a_stop.triggered.connect(self.stop_engine_action)
+            else:
+                a_start = self.tray_menu.addAction(self.icons["play"], self.t("menu_start"))
+                a_start.triggered.connect(self.start_engine_action)
+
+            ports = self.snapshot.get("ports") or []
+            if ports:
+                self.tray_menu.addSeparator()
+                m_ports = self.tray_menu.addMenu(self.t("menu_ports"))
+                for s in ports:
+                    srv = s.get("profile_name") or self.t("empty_slot")
+                    lbl = f":{s['port']} ({s.get('label') or srv})"
+                    pm = m_ports.addMenu(lbl)
+                    self._populate_pick_server_menu(pm, s)
+
+            self.tray_menu.addSeparator()
+            a_upd = self.tray_menu.addAction(self.icons["sync"], self.t("menu_check_updates"))
+            a_upd.triggered.connect(self.open_updates_dialog)
+            self.tray_menu.addSeparator()
+            a_quit = self.tray_menu.addAction(self.t("menu_exit"))
+            a_quit.triggered.connect(self.quit_app)
+
+        # ------------------------------------------------------------------
+        # AUTO-UPDATE & UPDATES DIALOG
+        # ------------------------------------------------------------------
+        def _refresh_update_pill(self) -> None:
+            info = self.update_info
+            if isinstance(info, dict) and info.get("status") == "update_available":
+                ver = str(info.get("tag_name") or info.get("latest_version") or "")
+                self.btn_update_pill.setText(self.t("upd_pill", ver=ver))
+                self.btn_update_pill_act.setVisible(True)
+            else:
+                self.btn_update_pill_act.setVisible(False)
+
+        def check_updates_bg(self, *, silent: bool = True, on_done: Any = None) -> None:
+            if silent and not bool(store.get_settings().get("auto_check_updates", True)):
+                return
+
+            def _work() -> dict[str, Any]:
+                targets = ctrl.get_active_proxy_targets()
+                proxy_target = targets[0] if targets else None
+                return check_github_lite_release(
+                    repo=DEFAULT_UPDATE_REPO,
+                    current_tag=LITE_BUILD_TAG,
+                    proxy_port=proxy_target,
+                )
+
+            def _finish(res: Any, err: Any) -> None:
+                if err or not isinstance(res, dict):
+                    info = {
+                        "ok": False,
+                        "status": "error",
+                        "message": str(err or "Unknown error"),
+                        "current_version": LITE_BUILD_TAG,
+                    }
+                else:
+                    info = res
+
+                if info.get("status") == "error" and silent:
+                    # Preserve previously found update and retry in 3 minutes
+                    QTimer.singleShot(180 * 1000, lambda: self.check_updates_bg(silent=True))
+                    if isinstance(self.update_info, dict) and self.update_info.get("status") == "update_available":
+                        info = dict(self.update_info)
+                else:
+                    if (
+                        self.staged_update_tag
+                        and info.get("status") == "update_available"
+                        and str(info.get("tag_name") or "") == self.staged_update_tag
+                    ):
+                        info["staged"] = True
+                    self.update_info = info
+
+                self._refresh_update_pill()
+                if on_done:
+                    on_done(info)
+
+            self.run_bg(_work, _finish)
+
+        def open_updates_dialog(self) -> None:
+            self.show_window()
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self.t("upd_title"))
+            dlg.resize(500, 340)
+            lay = QVBoxLayout(dlg)
+            lay.setSpacing(8)
+
+            info_grid = QGridLayout()
+            k_cur = QLabel(self.t("upd_current"), dlg)
+            v_cur = QLabel(f"{APP_VERSION} ({LITE_BUILD_TAG})", dlg)
+            k_lat = QLabel(self.t("upd_latest"), dlg)
+            v_lat = QLabel("—", dlg)
+            bf = QFont()
+            bf.setBold(True)
+            k_cur.setFont(bf)
+            k_lat.setFont(bf)
+            info_grid.addWidget(k_cur, 0, 0)
+            info_grid.addWidget(v_cur, 0, 1)
+            info_grid.addWidget(k_lat, 1, 0)
+            info_grid.addWidget(v_lat, 1, 1)
+            info_grid.setColumnStretch(1, 1)
+            lay.addLayout(info_grid)
+
+            status_lbl = QLabel(self.t("upd_checking"), dlg)
+            status_lbl.setWordWrap(True)
+            lay.addWidget(status_lbl)
+
+            changelog_box = QPlainTextEdit(dlg)
+            changelog_box.setReadOnly(True)
+            lay.addWidget(changelog_box, 1)
+
+            btn_row = QHBoxLayout()
+            btn_check = QPushButton(self.t("upd_btn_check"), dlg)
+            btn_dl = QPushButton(self.t("upd_btn_download"), dlg)
+            btn_apply = QPushButton(self.t("upd_btn_apply"), dlg)
+            btn_gh = QPushButton(self.t("upd_btn_github"), dlg)
+            btn_close = QPushButton(self.t("upd_btn_later"), dlg)
+
+            btn_dl.hide()
+            btn_apply.hide()
+
+            btn_row.addWidget(btn_check)
+            btn_row.addWidget(btn_dl)
+            btn_row.addWidget(btn_apply)
+            btn_row.addStretch(1)
+            btn_row.addWidget(btn_gh)
+            btn_row.addWidget(btn_close)
+            lay.addLayout(btn_row)
+
+            state_ref: dict[str, Any] = {"info": self.update_info}
+
+            def render_info(info: dict[str, Any] | None) -> None:
+                state_ref["info"] = info
+                if not info:
+                    status_lbl.setText(self.t("upd_checking"))
+                    return
+                v_lat.setText(str(info.get("tag_name") or info.get("latest_version") or "—"))
+                status_lbl.setText(str(info.get("message") or ""))
+                changelog_box.setPlainText(str(info.get("changelog") or ""))
+
+                is_avail = info.get("status") == "update_available"
+                is_staged = bool(info.get("staged")) or (
+                    bool(self.staged_update_tag) and str(info.get("tag_name") or "") == self.staged_update_tag
+                )
+                has_dl = bool(info.get("download_url"))
+                btn_dl.setVisible(is_avail and has_dl and not is_staged)
+                btn_dl.setEnabled(True)
+                btn_dl.setText(self.t("upd_btn_download"))
+                btn_apply.setVisible(is_avail and is_staged)
+                if is_staged:
+                    status_lbl.setText(self.t("upd_staged_warn"))
+
+            def do_check() -> None:
+                status_lbl.setText(self.t("upd_checking"))
+                btn_check.setEnabled(False)
+
+                def _cb(info: dict[str, Any]) -> None:
+                    if not dlg.isVisible():
+                        return
+                    btn_check.setEnabled(True)
+                    render_info(info)
+
+                self.check_updates_bg(silent=False, on_done=_cb)
+
+            def do_download() -> None:
+                info = state_ref.get("info") or {}
+                url = str(info.get("download_url") or "").strip()
+                tag = str(info.get("tag_name") or "")
+                if not url:
+                    return
+                btn_dl.setEnabled(False)
+                btn_dl.setText(self.t("upd_btn_downloading"))
+
+                def _work() -> dict[str, Any]:
+                    targets = ctrl.get_active_proxy_targets()
+                    proxy_target = targets[0] if targets else None
+                    return stage_update_from_zip(
+                        download_url=url,
+                        app_dir=get_app_home_dir(),
+                        runtime_dir=get_runtime_dir(),
+                        proxy_port=proxy_target,
+                        version=tag,
+                        exe_name="NodeFlowPC-Lite.exe",
+                        app_bundle_name="NodeFlowPC-Lite.app",
+                    )
+
+                def _done(res: Any, err: Any) -> None:
+                    if not dlg.isVisible():
+                        return
+                    if err or not (isinstance(res, dict) and res.get("ok")):
+                        msg = str(err or (res or {}).get("error") or "Download failed")
+                        btn_dl.setEnabled(True)
+                        btn_dl.setText(self.t("upd_btn_download"))
+                        QMessageBox.warning(dlg, self.t("msg_error"), msg)
+                        return
+                    self.staged_update_tag = tag or "staged"
+                    if isinstance(self.update_info, dict):
+                        self.update_info["staged"] = True
+                    render_info(self.update_info)
+
+                self.run_bg(_work, _done)
+
+            def do_apply() -> None:
+                res = apply_staged_update(
+                    app_dir=get_app_home_dir(),
+                    runtime_dir=get_runtime_dir(),
+                    on_before_restart=lambda: QTimer.singleShot(0, self.quit_app),
+                    exe_name="NodeFlowPC-Lite.exe",
+                    app_bundle_name="NodeFlowPC-Lite.app",
+                )
+                if not res.get("ok"):
+                    QMessageBox.warning(dlg, self.t("msg_error"), str(res.get("error") or "Apply failed"))
+                else:
+                    dlg.accept()
+
+            def do_github() -> None:
+                info = state_ref.get("info") or {}
+                url = str(info.get("html_url") or f"https://github.com/{DEFAULT_UPDATE_REPO}/releases")
+                QDesktopServices.openUrl(QUrl(url))
+
+            btn_check.clicked.connect(do_check)
+            btn_dl.clicked.connect(do_download)
+            btn_apply.clicked.connect(do_apply)
+            btn_gh.clicked.connect(do_github)
+            btn_close.clicked.connect(dlg.reject)
+
+            if self.update_info:
+                render_info(self.update_info)
+            else:
+                QTimer.singleShot(50, do_check)
+            dlg.exec()
+
+        def quit_app(self) -> None:
+            self._force_quit = True
             self.poll_timer.stop()
+            self.update_timer.stop()
+            if self.tray_icon is not None:
+                self.tray_icon.hide()
+            ctrl.stop_background_tasks()
+            engine.stop()
+            self.close()
+            app.quit()
+
+        def closeEvent(self, event: Any) -> None:  # noqa: N802
+            if not self._force_quit and self.tray_icon is not None and self.tray_icon.isVisible():
+                event.ignore()
+                self.hide()
+                if not self._tray_hint_shown:
+                    self._tray_hint_shown = True
+                    self.tray_icon.showMessage(
+                        "NodeFlowPC Lite",
+                        self.t("tray_minimized_msg"),
+                        self.tray_icon.icon(),
+                        2500,
+                    )
+                return
+            self.poll_timer.stop()
+            self.update_timer.stop()
+            if self.tray_icon is not None:
+                self.tray_icon.hide()
             ctrl.stop_background_tasks()
             engine.stop()
             event.accept()
