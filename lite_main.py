@@ -281,45 +281,47 @@ QPushButton:disabled {
     border-color: #e1e6eb;
 }
 QPushButton#btnStart {
-    background-color: #1f883d;
-    color: #ffffff;
-    border: 1px solid #1a7f37;
+    background-color: #e3f5ec;
+    color: #186a42;
+    border: 1px solid #9cd4b5;
     font-weight: 600;
-    padding: 6px 14px;
+    padding: 5px 12px;
 }
 QPushButton#btnStart:hover {
-    background-color: #1a7f37;
+    background-color: #d1eee0;
+    border-color: #7cc49d;
 }
 QPushButton#btnStart:disabled {
-    background-color: #94d3a2;
-    border-color: #86c995;
-    color: #ffffff;
+    background-color: #f3f7f5;
+    border-color: #dce6e0;
+    color: #8fb39f;
 }
 QPushButton#btnPrimary {
-    background-color: #0969da;
-    color: #ffffff;
-    border: 1px solid #0860ca;
+    background-color: #e3f0fd;
+    color: #14539a;
+    border: 1px solid #9ec5f0;
     font-weight: 600;
-    padding: 6px 14px;
+    padding: 5px 12px;
 }
 QPushButton#btnPrimary:hover {
-    background-color: #0860ca;
+    background-color: #d0e5fb;
+    border-color: #7ab1ec;
 }
 QPushButton#btnDanger {
-    background-color: #fff1f2;
-    color: #cf222e;
+    background-color: #fdecef;
+    color: #b4232c;
     border: 1px solid #f0b8be;
     font-weight: 600;
-    padding: 6px 14px;
+    padding: 5px 12px;
 }
 QPushButton#btnDanger:hover {
-    background-color: #ffe4e6;
-    border-color: #cf222e;
+    background-color: #fbdce1;
+    border-color: #e2929b;
 }
 QPushButton#btnDanger:disabled {
-    background-color: #f6f8fa;
-    color: #9aa3af;
-    border-color: #e1e6eb;
+    background-color: #f8f5f5;
+    color: #c79ea2;
+    border-color: #eadfe0;
 }
 QPushButton#btnUpdateAvail {
     background-color: #0969da;
@@ -438,7 +440,19 @@ QComboBox QAbstractItemView {
     selection-background-color: #ddf4ff;
     selection-color: #0969da;
 }
-"""
+QComboBox#cellCombo {
+    background-color: #ffffff;
+    color: #1f2328;
+    border: 1px solid #d8dee4;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-weight: 500;
+    min-height: 20px;
+}
+QComboBox#cellCombo:hover {
+    background-color: #f6f8fa;
+    border-color: #afb8c1;
+}
 
 DARK_QSS = """
 QMainWindow, QDialog {
@@ -604,44 +618,46 @@ QPushButton:disabled {
     border-color: #21262d;
 }
 QPushButton#btnStart {
-    background-color: #1e823c;
-    color: #ffffff;
-    border: 1px solid #238636;
+    background-color: #163324;
+    color: #6dd49e;
+    border: 1px solid #25593e;
     font-weight: 600;
-    padding: 6px 14px;
+    padding: 5px 12px;
 }
 QPushButton#btnStart:hover {
-    background-color: #239646;
+    background-color: #1c422e;
+    border-color: #2f7350;
 }
 QPushButton#btnStart:disabled {
-    background-color: #15311e;
-    border-color: #1c3f27;
-    color: #547960;
+    background-color: #14221a;
+    border-color: #1b3024;
+    color: #466956;
 }
 QPushButton#btnPrimary {
-    background-color: #1f6feb;
-    color: #ffffff;
-    border: 1px solid #388bfd;
+    background-color: #162b47;
+    color: #79b8ff;
+    border: 1px solid #274c7d;
     font-weight: 600;
-    padding: 6px 14px;
+    padding: 5px 12px;
 }
 QPushButton#btnPrimary:hover {
-    background-color: #2f81f7;
+    background-color: #1c375c;
+    border-color: #3666a6;
 }
 QPushButton#btnDanger {
-    background-color: #2b1c1f;
-    color: #f85149;
-    border: 1px solid #5c282b;
+    background-color: #361b1f;
+    color: #f48787;
+    border: 1px solid #5e2c32;
     font-weight: 600;
-    padding: 6px 14px;
+    padding: 5px 12px;
 }
 QPushButton#btnDanger:hover {
-    background-color: #3d2226;
-    border-color: #f85149;
+    background-color: #472328;
+    border-color: #7d3942;
 }
 QPushButton#btnDanger:disabled {
-    background-color: #1a1618;
-    color: #5c3a3c;
+    background-color: #1d1617;
+    color: #5c3e42;
     border-color: #2b2022;
 }
 QPushButton#btnUpdateAvail {
@@ -761,11 +777,31 @@ QComboBox QAbstractItemView {
     selection-background-color: #1f6feb;
     selection-color: #ffffff;
 }
+QComboBox QAbstractItemView {
+    background-color: #ffffff;
+    color: #1f2328;
+    border: 1px solid #d0d7de;
+    selection-background-color: #ddf4ff;
+    selection-color: #0969da;
+}
+QComboBox#cellCombo {
+    background-color: #161b22;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-weight: 500;
+    min-height: 20px;
+}
+QComboBox#cellCombo:hover {
+    background-color: #21262d;
+    border-color: #484f58;
+}
 """
 
 
 def run_gui() -> int:
-    from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal
+    from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
     from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QPalette
     from PySide6.QtWidgets import (
         QApplication,
@@ -781,6 +817,7 @@ def run_gui() -> int:
         QHeaderView,
         QInputDialog,
         QLabel,
+        QLayout,
         QLineEdit,
         QMainWindow,
         QMenu,
@@ -822,6 +859,70 @@ def run_gui() -> int:
 
     class BgDispatcher(QObject):
         done = Signal(object, object, object)  # callback, result, error
+
+    class FlowLayout(QLayout):
+        """Responsive horizontal layout that wraps buttons to the next line on narrow windows."""
+
+        def __init__(self, parent: QWidget | None = None, spacing: int = 6) -> None:
+            super().__init__(parent)
+            self._items: list[Any] = []
+            self.setSpacing(spacing)
+            self.setContentsMargins(0, 0, 0, 0)
+
+        def addItem(self, item: Any) -> None:
+            self._items.append(item)
+
+        def count(self) -> int:
+            return len(self._items)
+
+        def itemAt(self, index: int) -> Any:
+            return self._items[index] if 0 <= index < len(self._items) else None
+
+        def takeAt(self, index: int) -> Any:
+            return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+        def expandingDirections(self) -> Qt.Orientation:
+            return Qt.Orientation(0)
+
+        def hasHeightForWidth(self) -> bool:
+            return True
+
+        def heightForWidth(self, width: int) -> int:
+            return self._do_layout(QRect(0, 0, width, 0), test_only=True)
+
+        def setGeometry(self, rect: QRect) -> None:
+            super().setGeometry(rect)
+            self._do_layout(rect, test_only=False)
+
+        def sizeHint(self) -> QSize:
+            return self.minimumSize()
+
+        def minimumSize(self) -> QSize:
+            sz = QSize()
+            for item in self._items:
+                sz = sz.expandedTo(item.minimumSize())
+            m = self.contentsMargins()
+            sz += QSize(m.left() + m.right(), m.top() + m.bottom())
+            return sz
+
+        def _do_layout(self, rect: QRect, *, test_only: bool) -> int:
+            m = self.contentsMargins()
+            eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
+            x, y, line_h = eff.x(), eff.y(), 0
+            sp = max(0, self.spacing())
+            for item in self._items:
+                isz = item.sizeHint()
+                next_x = x + isz.width() + sp
+                if next_x - sp > eff.right() and line_h > 0:
+                    x = eff.x()
+                    y += line_h + sp
+                    next_x = x + isz.width() + sp
+                    line_h = 0
+                if not test_only:
+                    item.setGeometry(QRect(QPoint(x, y), isz))
+                x = next_x
+                line_h = max(line_h, isz.height())
+            return y + line_h - rect.y() + m.bottom()
 
     class NumericTreeItem(QTreeWidgetItem):
         """Tree item supporting numeric sorting via Qt.UserRole."""
@@ -1036,7 +1137,8 @@ def run_gui() -> int:
             card_hdr.addStretch(1)
 
             self.search_input = QLineEdit(self.main_card)
-            self.search_input.setFixedWidth(210)
+            self.search_input.setMinimumWidth(115)
+            self.search_input.setMaximumWidth(205)
             self.search_input.setClearButtonEnabled(True)
             self.search_input.textChanged.connect(self._on_filter_text_changed)
             card_hdr.addWidget(self.search_input)
@@ -1063,8 +1165,8 @@ def run_gui() -> int:
             hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
             self.ports_tree.setColumnWidth(0, 86)
             self.ports_tree.setColumnWidth(1, 155)
-            self.ports_tree.setColumnWidth(2, 125)
-            self.ports_tree.setColumnWidth(3, 210)
+            self.ports_tree.setColumnWidth(2, 115)
+            self.ports_tree.setColumnWidth(3, 240)
             self.ports_tree.setColumnWidth(4, 125)
             self.ports_tree.setColumnWidth(5, 72)
             self.ports_tree.sortByColumn(1, Qt.SortOrder.AscendingOrder)
@@ -1081,52 +1183,58 @@ def run_gui() -> int:
 
             top_lay.addWidget(self.main_card, 1)
 
-            # --- ACTION BUTTONS ROW (Agy Unlock style) ---
-            act_row = QHBoxLayout()
-            act_row.setSpacing(8)
+            # --- ACTION BUTTONS ROW (Responsive FlowLayout so text never clips) ---
+            act_wrap = QWidget(top_wrap)
+            act_row = FlowLayout(act_wrap, spacing=6)
 
-            self.btn_start = QPushButton("", top_wrap)
+            self.btn_start = QPushButton("", act_wrap)
             self.btn_start.setObjectName("btnStart")
             self.btn_start.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_start.clicked.connect(self.start_engine_action)
 
-            self.btn_stop = QPushButton("", top_wrap)
+            self.btn_stop = QPushButton("", act_wrap)
             self.btn_stop.setObjectName("btnDanger")
             self.btn_stop.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_stop.clicked.connect(self.stop_engine_action)
 
-            self.btn_add_port = QPushButton("", top_wrap)
+            self.btn_add_port = QPushButton("", act_wrap)
             self.btn_add_port.setObjectName("btnPrimary")
             self.btn_add_port.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_add_port.clicked.connect(lambda: self.open_port_dialog(None))
 
-            self.btn_add_link = QPushButton("", top_wrap)
+            self.btn_add_link = QPushButton("", act_wrap)
             self.btn_add_link.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_add_link.clicked.connect(self.open_links_dialog)
 
-            self.btn_sync = QPushButton("", top_wrap)
+            self.btn_sync = QPushButton("", act_wrap)
             self.btn_sync.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_sync.clicked.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
 
-            self.btn_ping = QPushButton("", top_wrap)
+            self.btn_ping = QPushButton("", act_wrap)
             self.btn_ping.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_ping.clicked.connect(self.smart_ping)
 
-            self.btn_del = QPushButton("", top_wrap)
+            self.btn_del = QPushButton("", act_wrap)
             self.btn_del.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_del.clicked.connect(self.delete_selected_port)
 
-            self.btn_settings = QPushButton("", top_wrap)
+            self.btn_settings = QPushButton("", act_wrap)
             self.btn_settings.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_settings.clicked.connect(self.open_settings_dialog)
 
-            for b in (self.btn_start, self.btn_add_port, self.btn_stop, self.btn_add_link, self.btn_sync, self.btn_ping):
+            for b in (
+                self.btn_start,
+                self.btn_add_port,
+                self.btn_stop,
+                self.btn_add_link,
+                self.btn_sync,
+                self.btn_ping,
+                self.btn_del,
+                self.btn_settings,
+            ):
                 act_row.addWidget(b)
-            act_row.addStretch(1)
-            act_row.addWidget(self.btn_del)
-            act_row.addWidget(self.btn_settings)
 
-            top_lay.addLayout(act_row)
+            top_lay.addWidget(act_wrap)
             self.v_splitter.addWidget(top_wrap)
 
             # --- BOTTOM CARD: LOG CONSOLE (ЖУРНАЛ) ---
@@ -1589,8 +1697,21 @@ def run_gui() -> int:
             self.render_ports_table()
             self.render_profiles_table()
 
+        def _is_ports_combo_open(self) -> bool:
+            for i in range(self.ports_tree.topLevelItemCount()):
+                it = self.ports_tree.topLevelItem(i)
+                if it is None:
+                    continue
+                w = self.ports_tree.itemWidget(it, 3)
+                if isinstance(w, QComboBox) and w.view().isVisible():
+                    return True
+            return False
+
         def render_ports_table(self) -> None:
+            if self._is_ports_combo_open():
+                return
             ports = list(self.snapshot.get("ports") or [])
+            profiles = list(self.snapshot.get("profiles") or [])
             global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
             q = self.search_input.text().strip().lower()
 
@@ -1674,16 +1795,51 @@ def run_gui() -> int:
                 else:
                     info_txt = "—"
 
-                item = NumericTreeItem([st_txt, port_txt, s.get("label") or "", srv_txt, grp_txt, ping_txt, info_txt])
+                item = NumericTreeItem([st_txt, "", s.get("label") or "", "", grp_txt, ping_txt, info_txt])
                 item.setIcon(0, self.icons[st_icon])
                 item.setData(0, Qt.ItemDataRole.UserRole + 1, s["id"])
                 item.setData(1, Qt.ItemDataRole.UserRole, int(s.get("port") or 0))
                 item.setData(5, Qt.ItemDataRole.UserRole, int(ms_val) if ms_val is not None else 999999)
                 item.setTextAlignment(5, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                item.setSizeHint(0, QSize(0, 30))
                 for col in range(7):
                     item.setForeground(col, fg)
 
                 self.ports_tree.addTopLevelItem(item)
+
+                # Column 1: separated host + bold port
+                host_color = "#6e7681" if self.theme_mode == "light" else "#8b949e"
+                port_color = "#1f2328" if self.theme_mode == "light" else "#f0f6fc"
+                lan_badge = (
+                    f" <span style='color:#0969da; font-size:10px; font-weight:600;'>[LAN]</span>"
+                    if is_lan
+                    else ""
+                )
+                port_lbl = QLabel(
+                    f"<span style='color:{host_color};'>{host} :</span> "
+                    f"<b style='color:{port_color};'>{s['port']}</b>{lan_badge}",
+                    self.ports_tree,
+                )
+                port_lbl.setContentsMargins(4, 0, 4, 0)
+                port_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+                self.ports_tree.setItemWidget(item, 1, port_lbl)
+
+                # Column 3: inline server dropdown (like language selector)
+                srv_combo = QComboBox(self.ports_tree)
+                srv_combo.setObjectName("cellCombo")
+                srv_combo.setCursor(Qt.CursorShape.PointingHandCursor)
+                srv_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+                srv_combo.addItem(self.t("empty_slot"), None)
+                for pr in profiles:
+                    srv_combo.addItem(str(pr.get("name") or ""), pr["id"])
+                cur_pid = s.get("profile_id")
+                cur_idx = srv_combo.findData(cur_pid)
+                srv_combo.setCurrentIndex(cur_idx if cur_idx >= 0 else 0)
+                srv_combo.currentIndexChanged.connect(
+                    lambda idx, sid=s["id"], sp=s["port"], cb=srv_combo: self._on_port_server_combo(sid, sp, cb, idx)
+                )
+                self.ports_tree.setItemWidget(item, 3, srv_combo)
+
                 if first_item is None:
                     first_item = item
                 if s["id"] == keep_id:
@@ -1852,6 +2008,16 @@ def run_gui() -> int:
             items = self.ports_tree.selectedItems()
             self.selected_port_id = items[0].data(0, Qt.ItemDataRole.UserRole + 1) if items else None
             self.render_general_inspector()
+
+        def _on_port_server_combo(self, slot_id: str, port_num: Any, combo: QComboBox, idx: int) -> None:
+            pid = combo.itemData(idx)
+            if pid:
+                store.update_port(slot_id, profile_id=pid, enabled=True)
+                self.set_status(self.t("msg_assigned", srv=combo.itemText(idx), port=port_num))
+            else:
+                store.update_port(slot_id, profile_id=None)
+            self.run_bg(ctrl.restart_engine_if_running)
+            self.refresh_ui()
 
         def _on_ports_double_click(self, item: QTreeWidgetItem, _col: int) -> None:
             sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
