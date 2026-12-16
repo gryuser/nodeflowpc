@@ -52,10 +52,14 @@ class SingBoxManager:
         self._engine_kind: str = "xray"
         self._version_cache: dict[str, str] = {}
         self._on_status_change = on_status_change
+        self._on_unexpected_exit: Callable[[str, int | None], None] | None = None
         self._singbox_bin = get_singbox_bin()
         self._xray_bin = get_xray_bin()
         self._config_path = get_config_path()
         atexit.register(self.stop)
+
+    def set_on_unexpected_exit(self, cb: Callable[[str, int | None], None] | None) -> None:
+        self._on_unexpected_exit = cb
 
     def _get_bin(self, engine_kind: str) -> Path:
         if engine_kind == "xray" and self._xray_bin.exists():
@@ -185,15 +189,28 @@ class SingBoxManager:
         except Exception:
             pass
         finally:
-            code = proc.poll()
+            try:
+                code = proc.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                code = proc.poll()
+            unexpected = False
             with self._lock:
                 if self._proc is proc:
+                    unexpected = True
+                    self._proc = None
+                    self._active_ports = []
+                    self._started_at = None
                     if code is not None and code != 0:
                         self._last_error = f"{kind} завершился с кодом {code}"
                     self._append_log(f"[NodeFlowPC] {kind} exited (code={code})")
             if self._on_status_change:
                 try:
                     self._on_status_change()
+                except Exception:
+                    pass
+            if unexpected and self._on_unexpected_exit:
+                try:
+                    self._on_unexpected_exit(kind, code)
                 except Exception:
                     pass
 

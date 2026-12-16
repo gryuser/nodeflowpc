@@ -246,6 +246,15 @@ class PortRouterController:
         self._update_check_lock = threading.Lock()
         self._fail_counts: dict[str, int] = {}
         self._alerted_down: dict[str, bool] = {}
+        self._user_stopped = False
+        self._watchdog_lock = threading.Lock()
+        self._watchdog_attempts = 0
+        self._watchdog_max_attempts = 3
+        self._watchdog_delay_sec = 1.5
+        self._watchdog_last_start_ts = 0.0
+        self._watchdog_timer: threading.Timer | None = None
+        if hasattr(self.engine, "set_on_unexpected_exit"):
+            self.engine.set_on_unexpected_exit(self._on_engine_unexpected_exit)
         self._update_info: dict[str, Any] | None = None
         self._staged_update_version: str | None = None
         self._last_sync_ts: float = time.monotonic()
@@ -397,7 +406,55 @@ class PortRouterController:
                     return "degraded"
         return "ok"
 
+    def _cancel_watchdog(self) -> None:
+        with self._watchdog_lock:
+            t = self._watchdog_timer
+            self._watchdog_timer = None
+        if t is not None:
+            t.cancel()
+
+    def _on_engine_unexpected_exit(self, kind: str, code: int | None) -> None:
+        with self._watchdog_lock:
+            if self._user_stopped or self._stop_event.is_set():
+                return
+            now = time.monotonic()
+            if self._watchdog_last_start_ts and (now - self._watchdog_last_start_ts) > 30.0:
+                self._watchdog_attempts = 0
+            if self._watchdog_attempts >= self._watchdog_max_attempts:
+                self.engine._append_log(
+                    f"[NodeFlowPC] Watchdog: достигнут лимит автоперезапусков ({self._watchdog_max_attempts}), ядро остановлено."
+                )
+                return
+            self._watchdog_attempts += 1
+            attempt = self._watchdog_attempts
+            delay = self._watchdog_delay_sec
+            if self._watchdog_timer is not None:
+                self._watchdog_timer.cancel()
+
+            def _do_restart() -> None:
+                with self._watchdog_lock:
+                    self._watchdog_timer = None
+                    if self._user_stopped or self._stop_event.is_set():
+                        return
+                if self.engine.is_running():
+                    return
+                try:
+                    self.start_engine()
+                except Exception as exc:
+                    self.engine._append_log(f"[NodeFlowPC] Watchdog: ошибка автоперезапуска: {exc}")
+
+            self.engine._append_log(
+                f"[NodeFlowPC] Watchdog: неожиданный выход {kind} (code={code}), автоперезапуск через {delay:.1f}с ({attempt}/{self._watchdog_max_attempts})..."
+            )
+            timer = threading.Timer(delay, _do_restart)
+            timer.daemon = True
+            self._watchdog_timer = timer
+            timer.start()
+
     def start_engine(self) -> dict[str, Any]:
+        with self._watchdog_lock:
+            self._user_stopped = False
+        self._cancel_watchdog()
         ports = self.store.get_ports()
         profiles = self.store.get_profiles()
         settings = self.store.get_settings()
@@ -414,10 +471,16 @@ class PortRouterController:
         else:
             cfg = build_singbox_config_from_ports(ports, profiles, allow_lan=global_allow_lan)
         res = self.engine.start(cfg, engine_kind=engine_kind)
+        with self._watchdog_lock:
+            self._watchdog_last_start_ts = time.monotonic()
         self._notify_change()
         return res
 
     def stop_engine(self) -> dict[str, Any]:
+        with self._watchdog_lock:
+            self._user_stopped = True
+            self._watchdog_attempts = 0
+        self._cancel_watchdog()
         res = self.engine.stop()
         self._notify_change()
         return res
@@ -736,6 +799,9 @@ class PortRouterController:
 
     def stop_background_tasks(self) -> None:
         self._stop_event.set()
+        with self._watchdog_lock:
+            self._user_stopped = True
+        self._cancel_watchdog()
 
     def _scheduler_loop(self) -> None:
         while not self._stop_event.wait(2.0):

@@ -364,7 +364,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
     def test_brand_constants_and_semver_comparison(self) -> None:
         self.assertEqual(APP_NAME, "NodeFlowPC")
         self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
-        self.assertEqual(APP_VERSION, "1.0.1")
+        self.assertEqual(APP_VERSION, "1.0.2")
         self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
 
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
@@ -1292,6 +1292,61 @@ class UpdaterAndVersionTests(unittest.TestCase):
             self.assertEqual(current_exe.read_bytes(), b"NEW_ONEFILE_BYTES_V102")
             self.assertFalse((desktop / "NodeFlowPC.exe").exists())
             self.assertFalse(Path(str(current_exe) + ".old").exists())
+
+    def test_singbox_reader_captures_exit_code_and_watchdog_restarts(self) -> None:
+        import time
+        from app.monitor import PortRouterController
+        from app.singbox import SingBoxManager
+
+        # 1. Verify _reader_loop uses proc.wait() and captures real non-None exit code
+        mgr = SingBoxManager()
+        captured: list[tuple[str, int | None]] = []
+        mgr.set_on_unexpected_exit(lambda kind, code: captured.append((kind, code)))
+
+        proc = subprocess.Popen(
+            [sys.executable, "-c", "import sys; print('boom'); sys.stdout.flush(); sys.exit(42)"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        mgr._proc = proc
+        mgr._reader_loop(proc, "xray")
+
+        self.assertEqual(captured, [("xray", 42)])
+        self.assertIn("42", str(mgr._last_error or ""))
+        self.assertIsNone(mgr._proc)
+
+        # 2. Verify watchdog auto-restarts up to max_attempts and respects user stop_engine()
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td) / "state.json")
+            ctrl = PortRouterController(store, mgr)
+            ctrl._watchdog_delay_sec = 0.05
+            ctrl._watchdog_max_attempts = 2
+
+            restarts: list[int] = []
+            def fake_start() -> dict[str, Any]:
+                restarts.append(1)
+                return {"running": False}
+
+            ctrl.start_engine = fake_start  # type: ignore[method-assign]
+            ctrl._on_engine_unexpected_exit("xray", 42)
+            time.sleep(0.15)
+            self.assertEqual(len(restarts), 1)
+
+            ctrl._on_engine_unexpected_exit("xray", 42)
+            time.sleep(0.15)
+            self.assertEqual(len(restarts), 2)
+
+            # 3rd crash exceeds max_attempts (2) -> no more auto-restarts
+            ctrl._on_engine_unexpected_exit("xray", 42)
+            time.sleep(0.15)
+            self.assertEqual(len(restarts), 2)
+
+            # After manual stop_engine(), watchdog stays silent
+            ctrl.stop_engine()
+            ctrl._on_engine_unexpected_exit("xray", 42)
+            time.sleep(0.15)
+            self.assertEqual(len(restarts), 2)
 
 
 if __name__ == "__main__":
