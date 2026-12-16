@@ -159,9 +159,9 @@ QLabel#verBadge {
     font-size: 11px;
 }
 QLabel#statusBadgeOn {
-    background-color: #dafbe1;
-    color: #1a7f37;
-    border: 1px solid #aceebb;
+    background-color: #e3f5ec;
+    color: #186a42;
+    border: 1px solid #9cd4b5;
     border-radius: 4px;
     padding: 2px 8px;
     font-size: 11px;
@@ -185,6 +185,18 @@ QLabel#sectionTitle {
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.6px;
+}
+QPushButton#logTitleBtn {
+    background: transparent;
+    color: #57606a;
+    border: none;
+    padding: 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+QPushButton#logTitleBtn:hover {
+    color: #0969da;
 }
 QLabel#footerStatus {
     color: #57606a;
@@ -212,36 +224,6 @@ QCheckBox::indicator:hover {
 QCheckBox::indicator:checked {
     background-color: #0969da;
     border-color: #0860ca;
-}
-QMenu {
-    background-color: #ffffff;
-    color: #1c1c1e;
-    border: 1px solid #d1d1d6;
-    border-radius: 12px;
-    padding: 6px;
-    font-size: 13px;
-}
-QMenu::item {
-    background-color: transparent;
-    padding: 7px 18px 7px 12px;
-    margin: 1px 0;
-    border-radius: 8px;
-}
-QMenu::item:selected {
-    background-color: #007aff;
-    color: #ffffff;
-}
-QMenu::item:disabled {
-    color: #8e8e93;
-}
-QMenu::separator {
-    height: 1px;
-    background: #e5e5ea;
-    margin: 5px 8px;
-}
-QMenu::indicator {
-    width: 0;
-    height: 0;
 }
 QLineEdit {
     background-color: #ffffff;
@@ -455,64 +437,18 @@ QScrollBar::add-line, QScrollBar::sub-line {
     width: 0;
     height: 0;
 }
-QPushButton#macComboBtn {
-    background-color: #f2f2f7;
-    color: #1c1c1e;
-    border: 1px solid #c7c7cc;
-    border-radius: 7px;
-    padding: 5px 12px;
-    font-weight: 500;
+QPushButton#cellQrBtn {
+    background-color: #e3f0fd;
+    color: #14539a;
+    border: 1px solid #9ec5f0;
+    border-radius: 5px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
 }
-QPushButton#macComboBtn:hover {
-    background-color: #e5e5ea;
-    border-color: #aeaeb2;
-}
-QPushButton#macComboBtn:pressed {
-    background-color: #dcdce1;
-}
-QComboBox {
-    combobox-popup: 0;
-    background-color: #f2f2f7;
-    color: #1c1c1e;
-    border: 1px solid #c7c7cc;
-    border-radius: 7px;
-    padding: 5px 10px;
-    font-weight: 500;
-}
-QComboBox:hover {
-    background-color: #e5e5ea;
-    border-color: #aeaeb2;
-}
-QComboBox:focus {
-    border-color: #007aff;
-}
-QComboBox::drop-down {
-    border: none;
-    width: 22px;
-}
-QComboBox QAbstractItemView {
-    background-color: #ffffff;
-    color: #1c1c1e;
-    border: 1px solid #d1d1d6;
-    border-radius: 12px;
-    padding: 6px;
-    outline: 0;
-    selection-background-color: transparent;
-}
-QComboBox QAbstractItemView::item {
-    min-height: 28px;
-    padding: 4px 12px;
-    margin: 1px 0;
-    border-radius: 8px;
-    color: #1c1c1e;
-    background-color: transparent;
-}
-QComboBox QAbstractItemView::item:hover {
-    background-color: rgba(0, 0, 0, 18);
-}
-QComboBox QAbstractItemView::item:selected {
-    background-color: #007aff;
-    color: #ffffff;
+QPushButton#cellQrBtn:hover {
+    background-color: #d0e5fb;
+    border-color: #7ab1ec;
 }
 QPushButton#cellServerBtn {
     background: transparent;
@@ -528,7 +464,7 @@ QLabel#cellArrowLbl {
     font-size: 11px;
 }
 QLabel#saveOkLbl {
-    color: #1a7f37;
+    color: #186a42;
     font-weight: 600;
 }
 QLabel#hintLbl {
@@ -578,9 +514,9 @@ QLabel#verBadge {
     font-size: 11px;
 }
 QLabel#statusBadgeOn {
-    background-color: #122b1d;
-    color: #3fb950;
-    border: 1px solid #1f4d2e;
+    background-color: #1a2b22;
+    color: #8ab79f;
+    border: 1px solid #2c473a;
     border-radius: 4px;
     padding: 2px 8px;
     font-size: 11px;
@@ -604,6 +540,18 @@ QLabel#sectionTitle {
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.6px;
+}
+QPushButton#logTitleBtn {
+    background: transparent;
+    color: #8b949e;
+    border: none;
+    padding: 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+QPushButton#logTitleBtn:hover {
+    color: #58a6ff;
 }
 QLabel#footerStatus {
     color: #8b949e;
@@ -631,36 +579,6 @@ QCheckBox::indicator:hover {
 QCheckBox::indicator:checked {
     background-color: #1f6feb;
     border-color: #388bfd;
-}
-QMenu {
-    background-color: #2c2c2e;
-    color: #f5f5f7;
-    border: 1px solid #48484a;
-    border-radius: 12px;
-    padding: 6px;
-    font-size: 13px;
-}
-QMenu::item {
-    background-color: transparent;
-    padding: 7px 18px 7px 12px;
-    margin: 1px 0;
-    border-radius: 8px;
-}
-QMenu::item:selected {
-    background-color: #2f6bea;
-    color: #ffffff;
-}
-QMenu::item:disabled {
-    color: #8e8e93;
-}
-QMenu::separator {
-    height: 1px;
-    background: #48484a;
-    margin: 5px 8px;
-}
-QMenu::indicator {
-    width: 0;
-    height: 0;
 }
 QLineEdit {
     background-color: #0d1117;
@@ -874,64 +792,18 @@ QScrollBar::add-line, QScrollBar::sub-line {
     width: 0;
     height: 0;
 }
-QPushButton#macComboBtn {
-    background-color: #3a3a3c;
-    color: #f5f5f7;
-    border: 1px solid #48484a;
-    border-radius: 7px;
-    padding: 5px 12px;
-    font-weight: 500;
+QPushButton#cellQrBtn {
+    background-color: #1a2838;
+    color: #93b1d1;
+    border: 1px solid #2d445e;
+    border-radius: 5px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
 }
-QPushButton#macComboBtn:hover {
-    background-color: #48484a;
-    border-color: #636366;
-}
-QPushButton#macComboBtn:pressed {
-    background-color: #2c2c2e;
-}
-QComboBox {
-    combobox-popup: 0;
-    background-color: #3a3a3c;
-    color: #f5f5f7;
-    border: 1px solid #48484a;
-    border-radius: 7px;
-    padding: 5px 10px;
-    font-weight: 500;
-}
-QComboBox:hover {
-    background-color: #48484a;
-    border-color: #636366;
-}
-QComboBox:focus {
-    border-color: #2f6bea;
-}
-QComboBox::drop-down {
-    border: none;
-    width: 22px;
-}
-QComboBox QAbstractItemView {
-    background-color: #2c2c2e;
-    color: #f5f5f7;
-    border: 1px solid #48484a;
-    border-radius: 12px;
-    padding: 6px;
-    outline: 0;
-    selection-background-color: transparent;
-}
-QComboBox QAbstractItemView::item {
-    min-height: 28px;
-    padding: 4px 12px;
-    margin: 1px 0;
-    border-radius: 8px;
-    color: #f5f5f7;
-    background-color: transparent;
-}
-QComboBox QAbstractItemView::item:hover {
-    background-color: rgba(255, 255, 255, 22);
-}
-QComboBox QAbstractItemView::item:selected {
-    background-color: #2f6bea;
-    color: #ffffff;
+QPushButton#cellQrBtn:hover {
+    background-color: #213247;
+    border-color: #3a5878;
 }
 QPushButton#cellServerBtn {
     background: transparent;
@@ -947,7 +819,7 @@ QLabel#cellArrowLbl {
     font-size: 11px;
 }
 QLabel#saveOkLbl {
-    color: #7ee787;
+    color: #8ab79f;
     font-weight: 600;
 }
 QLabel#hintLbl {
@@ -1018,6 +890,7 @@ def run_gui(start_minimized: bool = False) -> int:
         QSplitter,
         QSplitterHandle,
         QStackedWidget,
+        QStyleFactory,
         QSystemTrayIcon,
         QToolButton,
         QTreeWidget,
@@ -1045,7 +918,13 @@ def run_gui(start_minimized: bool = False) -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("NodeFlowPC Lite")
     app.setApplicationVersion(APP_VERSION)
-    app.setStyle("Fusion")
+    available_styles = QStyleFactory.keys()
+    native_style = None
+    if sys.platform == "darwin":
+        native_style = next((s for s in ("macOS", "macos") if s in available_styles), None)
+    elif sys.platform == "win32":
+        native_style = next((s for s in ("windows11", "windowsvista") if s in available_styles), None)
+    app.setStyle(native_style or "Fusion")
     app.setQuitOnLastWindowClosed(False)
     hand_cursor_filter = HandCursorFilter(app)
     app.installEventFilter(hand_cursor_filter)
@@ -1217,6 +1096,8 @@ def run_gui(start_minimized: bool = False) -> int:
             self.last_log_seq = 0
             self._log_lines: list[str] = []
             self.log_font_size = 12
+            self._logs_fullscreen = False
+            self._splitter_saved_sizes = [410, 175]
             self._force_quit = False
             self._tray_hint_shown = False
             self.update_info: dict[str, Any] | None = None
@@ -1357,11 +1238,14 @@ def run_gui(start_minimized: bool = False) -> int:
             right_hdr.setSpacing(8)
             right_hdr.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
-            self.btn_lang = QPushButton("En / 中文  ▾", self)
-            self.btn_lang.setObjectName("macComboBtn")
-            self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_lang.clicked.connect(self._open_lang_menu)
-            right_hdr.addWidget(self.btn_lang)
+            self.lang_cb = QComboBox(self)
+            self.lang_cb.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.lang_cb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.lang_cb.setMinimumWidth(118)
+            for code, _short in LANGUAGES:
+                self.lang_cb.addItem(LANG_DISPLAY_NAMES.get(code, code), code)
+            self.lang_cb.currentIndexChanged.connect(self._on_lang_combo_changed)
+            right_hdr.addWidget(self.lang_cb)
 
             self.btn_update = QPushButton("", self)
             self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1376,11 +1260,15 @@ def run_gui(start_minimized: bool = False) -> int:
             hdr_row.addLayout(right_hdr)
             root.addLayout(hdr_row)
 
-            # --- VIEW STACK: MAIN PAGE (Ports/Servers/Subs/Settings) + FULL-PAGE LOGS VIEW ---
-            self.view_stack = QStackedWidget(self)
+            # --- VERTICAL SPLITTER: TOP (MAIN CARD + ACTION ROW) + BOTTOM LOG CARD ---
+            self.v_splitter = ThemedSplitter(Qt.Orientation.Vertical, self)
+            self.v_splitter.setHandleWidth(12)
+            self.v_splitter.setChildrenCollapsible(False)
+            self.v_splitter.setOpaqueResize(True)
 
             # Main page container (Main Card + Action Row)
-            top_wrap = QWidget(self.view_stack)
+            top_wrap = QWidget(self)
+            self.top_wrap = top_wrap
             top_lay = QVBoxLayout(top_wrap)
             top_lay.setContentsMargins(0, 0, 0, 0)
             top_lay.setSpacing(10)
@@ -1464,7 +1352,7 @@ def run_gui(start_minimized: bool = False) -> int:
             hdr.setStretchLastSection(True)
             hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
             self.ports_tree.setColumnWidth(0, 86)
-            self.ports_tree.setColumnWidth(1, 155)
+            self.ports_tree.setColumnWidth(1, 205)
             self.ports_tree.setColumnWidth(2, 115)
             self.ports_tree.setColumnWidth(3, 240)
             self.ports_tree.setColumnWidth(4, 125)
@@ -1510,27 +1398,23 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_ping.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_ping.clicked.connect(self.smart_ping)
 
-            self.btn_logs = QPushButton("", act_wrap)
-            self.btn_logs.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_logs.clicked.connect(self.show_logs_view)
-
             for b in (
                 self.btn_start,
                 self.btn_add_port,
                 self.btn_stop,
                 self.btn_sync,
                 self.btn_ping,
-                self.btn_logs,
             ):
                 act_row.addWidget(b)
 
             top_lay.addWidget(act_wrap)
-            self.view_stack.addWidget(top_wrap)
+            self.v_splitter.addWidget(top_wrap)
 
-            # --- FULL-PAGE LOGS VIEW ---
+            # --- BOTTOM CARD: LOG CONSOLE (visible in every tab; click title for full-screen) ---
             self._build_log_card()
-            self.view_stack.addWidget(self.log_card)
-            root.addWidget(self.view_stack, 1)
+            self.v_splitter.addWidget(self.log_card)
+            self.v_splitter.setSizes([410, 175])
+            root.addWidget(self.v_splitter, 1)
 
             # --- FOOTER BAR (Settings path + live status) ---
             footer = QHBoxLayout()
@@ -1549,16 +1433,10 @@ def run_gui(start_minimized: bool = False) -> int:
             footer.addWidget(self.status_msg_lbl)
 
             root.addLayout(footer)
+            self._apply_hand_cursors(self)
 
         def _style_menu_tree(self, menu: QMenu) -> None:
-            if not bool(menu.property("macMenuStyled")):
-                menu.setWindowFlags(
-                    Qt.WindowType.Popup
-                    | Qt.WindowType.FramelessWindowHint
-                    | Qt.WindowType.NoDropShadowWindowHint
-                )
-                menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-                menu.setProperty("macMenuStyled", True)
+            # Keep native OS menus (macOS NSMenu / Windows 11 menu) untouched.
             menu.setCursor(Qt.CursorShape.PointingHandCursor)
             for act in menu.actions():
                 sub = act.menu()
@@ -1566,9 +1444,7 @@ def run_gui(start_minimized: bool = False) -> int:
                     self._style_menu_tree(sub)
 
         def _make_menu(self, parent: QWidget | None = None) -> QMenu:
-            menu = QMenu(parent or self)
-            self._style_menu_tree(menu)
-            return menu
+            return QMenu(parent or self)
 
         def _exec_menu(self, menu: QMenu, global_pos: Any) -> None:
             self._style_menu_tree(menu)
@@ -1581,31 +1457,18 @@ def run_gui(start_minimized: bool = False) -> int:
                 view.setCursor(Qt.CursorShape.PointingHandCursor)
                 if view.viewport() is not None:
                     view.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
-                popup = view.window()
-                if popup is not None:
-                    popup.setWindowFlags(
-                        Qt.WindowType.Popup
-                        | Qt.WindowType.FramelessWindowHint
-                        | Qt.WindowType.NoDropShadowWindowHint
-                    )
-                    popup.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
-        def _open_lang_menu(self) -> None:
-            menu = self._make_menu(self)
-            menu.setMinimumWidth(self.btn_lang.width())
-            current_act = None
-            for code, _short in LANGUAGES:
-                name = LANG_DISPLAY_NAMES.get(code, code)
-                act = menu.addAction(name)
-                if code == self.lang_code:
-                    current_act = act
-                    f = act.font()
-                    f.setBold(True)
-                    act.setFont(f)
-                act.triggered.connect(lambda _ch=False, c=code: self.set_language(c))
-            if current_act is not None:
-                menu.setActiveAction(current_act)
-            menu.exec(self.btn_lang.mapToGlobal(self.btn_lang.rect().bottomLeft()))
+        def _on_lang_combo_changed(self, idx: int) -> None:
+            code = self.lang_cb.itemData(idx)
+            if isinstance(code, str) and code and code != self.lang_code:
+                self.set_language(code)
+
+        def _apply_hand_cursors(self, root: QWidget) -> None:
+            """Same hand cursor behaviour as Agy Unlock (cursor='hand2')."""
+            for widget in root.findChildren(QAbstractButton):
+                widget.setCursor(Qt.CursorShape.PointingHandCursor)
+            for widget in root.findChildren(QComboBox):
+                widget.setCursor(Qt.CursorShape.PointingHandCursor)
 
         def _switch_main_tab(self, idx: int) -> None:
             self.main_stack.setCurrentIndex(idx)
@@ -1802,18 +1665,25 @@ def run_gui(start_minimized: bool = False) -> int:
             lay.addWidget(self.subs_tree)
 
         def _build_log_card(self) -> None:
-            self.log_card = QFrame(self.view_stack)
+            self.log_card = QFrame(self)
             self.log_card.setObjectName("card")
             lay = QVBoxLayout(self.log_card)
-            lay.setContentsMargins(14, 10, 14, 12)
-            lay.setSpacing(8)
+            lay.setContentsMargins(12, 8, 12, 10)
+            lay.setSpacing(6)
 
             bar = QHBoxLayout()
             bar.setSpacing(8)
+
             self.btn_logs_back = QPushButton("", self.log_card)
             self.btn_logs_back.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_logs_back.clicked.connect(self.show_main_view)
             bar.addWidget(self.btn_logs_back)
+
+            self.btn_log_title = QPushButton("", self.log_card)
+            self.btn_log_title.setObjectName("logTitleBtn")
+            self.btn_log_title.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_log_title.clicked.connect(self.show_logs_view)
+            bar.addWidget(self.btn_log_title)
 
             self.lbl_log_title = QLabel("", self.log_card)
             self.lbl_log_title.setObjectName("sectionTitle")
@@ -1847,24 +1717,26 @@ def run_gui(start_minimized: bool = False) -> int:
             bar.addWidget(self.btn_log_clear)
             lay.addLayout(bar)
 
-            bar2 = QHBoxLayout()
+            self.log_full_tools = QWidget(self.log_card)
+            bar2 = QHBoxLayout(self.log_full_tools)
+            bar2.setContentsMargins(0, 0, 0, 0)
             bar2.setSpacing(6)
-            self.btn_log_font_dec = QPushButton("A-", self.log_card)
+            self.btn_log_font_dec = QPushButton("A-", self.log_full_tools)
             self.btn_log_font_dec.setFixedWidth(38)
             self.btn_log_font_dec.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_log_font_inc = QPushButton("A+", self.log_card)
+            self.btn_log_font_inc = QPushButton("A+", self.log_full_tools)
             self.btn_log_font_inc.setFixedWidth(38)
             self.btn_log_font_inc.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_log_font_dec.clicked.connect(lambda: self._set_log_font_size(-1))
             self.btn_log_font_inc.clicked.connect(lambda: self._set_log_font_size(1))
-            self.chk_log_wrap = QCheckBox(self.log_card)
+            self.chk_log_wrap = QCheckBox(self.log_full_tools)
             self.chk_log_wrap.toggled.connect(self._toggle_log_wrap)
             bar2.addWidget(self.btn_log_font_dec)
             bar2.addWidget(self.btn_log_font_inc)
             bar2.addSpacing(8)
             bar2.addWidget(self.chk_log_wrap)
             bar2.addStretch(1)
-            lay.addLayout(bar2)
+            lay.addWidget(self.log_full_tools)
 
             self.log_box = QPlainTextEdit(self.log_card)
             self.log_box.setObjectName("logBox")
@@ -1877,15 +1749,42 @@ def run_gui(start_minimized: bool = False) -> int:
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(self.show_main_view)
 
+        def _apply_logs_mode(self) -> None:
+            if not hasattr(self, "btn_log_title"):
+                return
+            full = bool(getattr(self, "_logs_fullscreen", False))
+            self.btn_logs_back.setVisible(full)
+            self.lbl_log_title.setVisible(full)
+            self.btn_log_title.setVisible(not full)
+            self.lbl_log_count.setVisible(full)
+            self.log_search.setVisible(full)
+            self.log_full_tools.setVisible(full)
+            if hasattr(self, "top_wrap"):
+                self.top_wrap.setVisible(not full)
+            if not full and hasattr(self, "v_splitter"):
+                try:
+                    self.v_splitter.setSizes(self._splitter_saved_sizes or [410, 175])
+                except Exception:
+                    pass
+
         def show_logs_view(self) -> None:
-            self.view_stack.setCurrentIndex(1)
+            if not self._logs_fullscreen:
+                try:
+                    sizes = self.v_splitter.sizes()
+                    if len(sizes) == 2 and sizes[0] > 40:
+                        self._splitter_saved_sizes = sizes
+                except Exception:
+                    pass
+            self._logs_fullscreen = True
+            self._apply_logs_mode()
             sb = self.log_box.verticalScrollBar()
             if sb is not None:
                 sb.setValue(sb.maximum())
             self.log_box.setFocus()
 
         def show_main_view(self) -> None:
-            self.view_stack.setCurrentIndex(0)
+            self._logs_fullscreen = False
+            self._apply_logs_mode()
 
         def _apply_log_font(self) -> None:
             mono = QFont("Consolas" if sys.platform == "win32" else "Menlo", self.log_font_size)
@@ -1947,6 +1846,12 @@ def run_gui(start_minimized: bool = False) -> int:
                 pal.setColor(QPalette.ColorRole.ToolTipText, QColor("#1f2328"))
             app.setPalette(pal)
             app.setStyleSheet(DARK_QSS if self.theme_mode == "dark" else LIGHT_QSS)
+            if hasattr(self, "v_splitter"):
+                self.v_splitter.dark_mode = self.theme_mode == "dark"
+                self.v_splitter.update()
+                handle = self.v_splitter.handle(0)
+                if handle is not None:
+                    handle.update()
             if hasattr(self, "log_box"):
                 self._render_logs()
 
@@ -1970,7 +1875,12 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_add_port.setText(f"+ {self.t('btn_add')}")
             self.btn_sync.setText(self.t("btn_sync_subs"))
             self.btn_ping.setText(self.t("btn_ping"))
-            self.btn_logs.setText(self.t("btab_logs"))
+
+            self.lang_cb.blockSignals(True)
+            lang_idx = self.lang_cb.findData(self.lang_code)
+            if lang_idx >= 0:
+                self.lang_cb.setCurrentIndex(lang_idx)
+            self.lang_cb.blockSignals(False)
 
             self.search_input.setPlaceholderText(self.t("filter_placeholder"))
             self.srv_search.setPlaceholderText(self.t("srv_filter_ph"))
@@ -2012,6 +1922,8 @@ def run_gui(start_minimized: bool = False) -> int:
             self.lbl_set_saved.hide()
 
             self.btn_logs_back.setText(f"← {self.t('btn_back')}")
+            self.btn_log_title.setText(self.t("btab_logs").upper())
+            self.btn_log_title.setToolTip(self.t("log_open_full"))
             self.lbl_log_title.setText(self.t("btab_logs").upper())
             self.log_search.setPlaceholderText(self.t("log_search_ph"))
             self.chk_log_wrap.setText(self.t("log_wrap"))
@@ -2021,6 +1933,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_log_copy.setText(self.t("log_copy"))
             self.btn_log_clear.setText(self.t("log_clear"))
             self._update_log_count()
+            self._apply_logs_mode()
 
             self.btn_footer_path.setText(f"{self.t('btn_settings')}: {get_state_path()}")
             self.btn_footer_path.setToolTip(self.t("menu_open_data"))
@@ -2155,17 +2068,32 @@ def run_gui(start_minimized: bool = False) -> int:
 
             btn_row = QHBoxLayout()
             btn_row.setSpacing(8)
+            copy_ok_lbl = QLabel("", dlg)
+            copy_ok_lbl.setObjectName("saveOkLbl")
+            copy_ok_lbl.hide()
             btn_copy = QPushButton(f"🔗 {self.t('btn_copy_link')}", dlg)
             btn_copy.setObjectName("btnPrimary")
             btn_copy.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_copy.clicked.connect(lambda: self.copy_to_clipboard(link))
+
+            def do_copy_link() -> None:
+                self.copy_to_clipboard(link)
+                copy_ok_lbl.setText(f"✓ {self.t('msg_copied_short')}")
+                copy_ok_lbl.show()
+                t = QTimer(copy_ok_lbl)
+                t.setSingleShot(True)
+                t.timeout.connect(copy_ok_lbl.hide)
+                t.start(2500)
+
+            btn_copy.clicked.connect(do_copy_link)
             btn_close = QPushButton(self.t("btn_close"), dlg)
             btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_close.clicked.connect(dlg.accept)
             btn_row.addStretch(1)
+            btn_row.addWidget(copy_ok_lbl)
             btn_row.addWidget(btn_copy)
             btn_row.addWidget(btn_close)
             lay.addLayout(btn_row)
+            self._apply_hand_cursors(dlg)
             dlg.exec()
 
         def render_filter_chips(self) -> None:
@@ -2303,14 +2231,29 @@ def run_gui(start_minimized: bool = False) -> int:
                     if is_lan
                     else ""
                 )
+                port_wrap = QWidget(self.ports_tree)
+                port_wrap.setStyleSheet("background: transparent;")
+                port_row = QHBoxLayout(port_wrap)
+                port_row.setContentsMargins(4, 0, 4, 0)
+                port_row.setSpacing(5)
                 port_lbl = QLabel(
                     f"<span style='color:{host_color};'>{host} :</span> "
                     f"<b style='color:{port_color};'>{s['port']}</b>{lan_badge}",
-                    self.ports_tree,
+                    port_wrap,
                 )
-                port_lbl.setContentsMargins(4, 0, 4, 0)
                 port_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-                self.ports_tree.setItemWidget(item, 1, port_lbl)
+                port_row.addWidget(port_lbl)
+                if is_lan:
+                    qr_btn = QPushButton("QR", port_wrap)
+                    qr_btn.setObjectName("cellQrBtn")
+                    qr_btn.setFixedHeight(19)
+                    qr_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                    qr_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                    qr_btn.setToolTip(self.t("ctx_show_lan_qr"))
+                    qr_btn.clicked.connect(lambda _ch=False, sl=s: self.show_lan_qr(sl))
+                    port_row.addWidget(qr_btn)
+                port_row.addStretch(1)
+                self.ports_tree.setItemWidget(item, 1, port_wrap)
 
                 # Column 3: full-cell transparent dropdown button (blends seamlessly with row)
                 srv_btn = QPushButton(self.ports_tree)
@@ -2819,7 +2762,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 sb = self.log_box.verticalScrollBar()
                 at_bottom = sb is None or sb.value() >= sb.maximum() - 4
                 self._insert_log_lines(shown)
-                if self.view_stack.currentIndex() != 1 or at_bottom:
+                if not self._logs_fullscreen or at_bottom:
                     if sb is not None:
                         sb.setValue(sb.maximum())
             self._update_log_count()
@@ -3058,6 +3001,7 @@ def run_gui(start_minimized: bool = False) -> int:
             lay = QVBoxLayout(dlg)
             lay.setContentsMargins(16, 14, 16, 14)
             lay.addWidget(self._build_port_form_page(dlg, slot))
+            self._apply_hand_cursors(dlg)
             dlg.exec()
 
         def _build_sub_form_page(self, dlg: QDialog) -> QWidget:
@@ -3198,6 +3142,7 @@ def run_gui(start_minimized: bool = False) -> int:
             btn_port.clicked.connect(lambda _ch=False: switch_tab(0))
             btn_sub.clicked.connect(lambda _ch=False: switch_tab(1))
             switch_tab(1 if initial_tab == "sub" else 0)
+            self._apply_hand_cursors(dlg)
             dlg.exec()
 
         def open_add_sub_dialog(self) -> None:
@@ -3528,6 +3473,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 render_info(self.update_info)
             else:
                 QTimer.singleShot(50, do_check)
+            self._apply_hand_cursors(dlg)
             dlg.exec()
 
         def quit_app(self) -> None:

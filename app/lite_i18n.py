@@ -222,6 +222,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "log_wrap": "Перенос строк",
         "log_font_dec": "Уменьшить шрифт",
         "log_font_inc": "Увеличить шрифт",
+        "msg_copied_short": "Скопировано",
+        "log_open_full": "Открыть логи на весь экран",
     },
     "en": {
         "app_title": "NodeFlowPC Lite",
@@ -420,6 +422,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "log_wrap": "Wrap lines",
         "log_font_dec": "Smaller font",
         "log_font_inc": "Larger font",
+        "msg_copied_short": "Copied",
+        "log_open_full": "Open full-screen logs",
     },
     "zh-CN": {
         "app_title": "NodeFlowPC Lite",
@@ -618,6 +622,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "log_wrap": "自动换行",
         "log_font_dec": "减小字体",
         "log_font_inc": "增大字体",
+        "msg_copied_short": "已复制",
+        "log_open_full": "全屏查看日志",
     },
     "zh-TW": {
         "app_title": "NodeFlowPC Lite",
@@ -816,6 +822,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "log_wrap": "自動換行",
         "log_font_dec": "縮小字體",
         "log_font_inc": "放大字體",
+        "msg_copied_short": "已複製",
+        "log_open_full": "全螢幕檢視日誌",
     },
     "fa": {
         "app_title": "NodeFlowPC Lite",
@@ -1014,6 +1022,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "log_wrap": "شکستن خطوط",
         "log_font_dec": "کوچک‌تر کردن فونت",
         "log_font_inc": "بزرگ‌تر کردن فونت",
+        "msg_copied_short": "کپی شد",
+        "log_open_full": "نمایش تمام‌صفحه لاگ‌ها",
     },
 }
 
