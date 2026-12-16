@@ -143,22 +143,22 @@ def get_config_path() -> Path:
     return get_runtime_dir() / "config.json"
 
 
-def get_executable_args() -> list[str]:
+def get_executable_args(entry_script: str = "main.py") -> list[str]:
     """Argument list for OS autostart (Windows registry & macOS LaunchAgent)."""
     if is_frozen():
         return [str(Path(sys.executable).resolve()), "--minimized"]
     if IS_WINDOWS:
-        pythonw = Path(sys.executable).resolve().parent / "pythonw.exe"
-        exe = pythonw if pythonw.exists() else Path(sys.executable).resolve()
+        pythonw = Path(sys.executable).absolute().parent / "pythonw.exe"
+        exe = pythonw if pythonw.exists() else Path(sys.executable).absolute()
     else:
-        exe = Path(sys.executable).resolve()
-    main_py = Path(__file__).resolve().parent.parent / "main.py"
+        exe = Path(sys.executable).absolute()
+    main_py = Path(__file__).resolve().parent.parent / entry_script
     return [str(exe), str(main_py), "--minimized"]
 
 
-def get_executable_command() -> str:
+def get_executable_command(entry_script: str = "main.py") -> str:
     """Command string used for Windows autostart registry entry."""
-    args = get_executable_args()
+    args = get_executable_args(entry_script)
     if len(args) == 2:
         return f'"{args[0]}" {args[1]}'
     return f'"{args[0]}" "{args[1]}" {args[2]}'

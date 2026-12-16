@@ -36,7 +36,7 @@ ERROR_ALREADY_EXISTS = 183
 
 
 def run_lite_smoke_test(report_path: str | None = None) -> int:
-    store = StateStore()
+    store = StateStore(autostart_lite=True)
     engine = SingBoxManager()
     ctrl = PortRouterController(store, engine)
     snap = store.get_public_snapshot(engine.status(), engine.get_logs())
@@ -798,9 +798,24 @@ QLabel#cellArrowLbl {
 """
 
 
-def run_gui() -> int:
+def run_gui(start_minimized: bool = False) -> int:
     from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
-    from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPalette, QShortcut
+    from PySide6.QtGui import (
+        QAction,
+        QActionGroup,
+        QColor,
+        QDesktopServices,
+        QFont,
+        QIcon,
+        QKeySequence,
+        QPainter,
+        QPalette,
+        QPen,
+        QPixmap,
+        QShortcut,
+        QTextCharFormat,
+        QTextCursor,
+    )
     from PySide6.QtWidgets import (
         QAbstractItemView,
         QApplication,
@@ -825,6 +840,7 @@ def run_gui() -> int:
         QPushButton,
         QSizePolicy,
         QSplitter,
+        QSplitterHandle,
         QStackedWidget,
         QSystemTrayIcon,
         QToolButton,
@@ -851,7 +867,7 @@ def run_gui() -> int:
             app.setWindowIcon(QIcon(str(icon_cand)))
             break
 
-    store = StateStore()
+    store = StateStore(autostart_lite=True)
     engine = SingBoxManager()
     ctrl = PortRouterController(store, engine)
     ctrl.auto_start_if_enabled()
@@ -924,6 +940,45 @@ def run_gui() -> int:
                 line_h = max(line_h, isz.height())
             return y + line_h - rect.y() + m.bottom()
 
+    class ThemedSplitterHandle(QSplitterHandle):
+        def __init__(self, orientation: Any, parent: Any) -> None:
+            super().__init__(orientation, parent)
+            self.setCursor(Qt.CursorShape.SplitVCursor)
+
+        def enterEvent(self, event: Any) -> None:
+            self.update()
+            super().enterEvent(event)
+
+        def leaveEvent(self, event: Any) -> None:
+            self.update()
+            super().leaveEvent(event)
+
+        def paintEvent(self, _event: Any) -> None:
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            dark = bool(getattr(self.parent(), "dark_mode", False))
+            hovered = self.underMouse()
+            w, h = self.width(), self.height()
+            line_col = QColor("#262c36" if dark else "#e1e6eb")
+            pill_col = QColor(
+                ("#58a6ff" if hovered else "#484f58") if dark
+                else ("#0969da" if hovered else "#afb8c1")
+            )
+            painter.fillRect(0, max(0, h // 2), w, 1, line_col)
+            pill_w, pill_h = 46, 4
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(pill_col)
+            painter.drawRoundedRect((w - pill_w) // 2, (h - pill_h) // 2, pill_w, pill_h, 2, 2)
+            painter.end()
+
+    class ThemedSplitter(QSplitter):
+        def __init__(self, orientation: Any, parent: Any = None) -> None:
+            super().__init__(orientation, parent)
+            self.dark_mode = False
+
+        def createHandle(self) -> QSplitterHandle:
+            return ThemedSplitterHandle(self.orientation(), self)
+
     class NumericTreeItem(QTreeWidgetItem):
         """Tree item supporting numeric sorting via Qt.UserRole."""
 
@@ -980,6 +1035,41 @@ def run_gui() -> int:
             self.update_timer.start(1800 * 1000)  # 30 minutes
             QTimer.singleShot(3000, lambda: self.check_updates_bg(silent=True))
             QTimer.singleShot(1500, lambda: self.run_bg(ctrl.check_ports) if engine.is_running() else None)
+
+        def _question_pixmap(self) -> QPixmap:
+            size = 40
+            pm = QPixmap(size, size)
+            pm.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pm)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if self.theme_mode == "dark":
+                fill = QColor("#161b22")
+                border = QColor("#484f58")
+                mark = QColor("#8b949e")
+            else:
+                fill = QColor("#f6f8fa")
+                border = QColor("#c8d1da")
+                mark = QColor("#6e7781")
+            painter.setPen(QPen(border, 1.4))
+            painter.setBrush(fill)
+            painter.drawEllipse(3, 3, size - 6, size - 6)
+            font = QFont("Segoe UI", 18)
+            font.setBold(True)
+            painter.setFont(font)
+            painter.setPen(mark)
+            painter.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, "?")
+            painter.end()
+            return pm
+
+        def ask_confirm(self, title: str, text: str) -> bool:
+            box = QMessageBox(self)
+            box.setWindowTitle(title)
+            box.setText(text)
+            box.setIcon(QMessageBox.Icon.NoIcon)
+            box.setIconPixmap(self._question_pixmap())
+            box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+            box.setDefaultButton(QMessageBox.StandardButton.No)
+            return box.exec() == QMessageBox.StandardButton.Yes
 
         def t(self, key: str, **kw: object) -> str:
             return tr(self.lang_code, key, **kw)
@@ -1073,9 +1163,10 @@ def run_gui() -> int:
             root.addLayout(hdr_row)
 
             # --- VERTICAL SPLITTER: TOP CARD (Ports/Servers/Subs/Details) + BOTTOM LOG CARD ---
-            self.v_splitter = QSplitter(Qt.Orientation.Vertical, self)
-            self.v_splitter.setHandleWidth(6)
+            self.v_splitter = ThemedSplitter(Qt.Orientation.Vertical, self)
+            self.v_splitter.setHandleWidth(12)
             self.v_splitter.setChildrenCollapsible(False)
+            self.v_splitter.setOpaqueResize(True)
 
             # Top Container (Main Card + Action Row)
             top_wrap = QWidget(self)
@@ -1299,6 +1390,9 @@ def run_gui() -> int:
             self.set_sync_cb = QCheckBox(self.page_settings)
             self.set_sync_cb.setChecked(bool(cur.get("sync_enabled", True)))
 
+            self.set_autostart_cb = QCheckBox(self.page_settings)
+            self.set_autostart_cb.setChecked(bool(cur.get("autostart", False)))
+
             self.set_upd_cb = QCheckBox(self.page_settings)
             self.set_upd_cb.setChecked(bool(cur.get("auto_check_updates", True)))
 
@@ -1306,6 +1400,7 @@ def run_gui() -> int:
             form.addRow(self.lbl_set_fp, self.set_fp_cb)
             form.addRow(self.set_glan_cb)
             form.addRow(self.set_sync_cb)
+            form.addRow(self.set_autostart_cb)
             form.addRow(self.set_upd_cb)
             lay.addLayout(form)
 
@@ -1325,6 +1420,7 @@ def run_gui() -> int:
                 "utls_fingerprint": self.set_fp_cb.currentText(),
                 "allow_lan": self.set_glan_cb.isChecked(),
                 "sync_enabled": self.set_sync_cb.isChecked(),
+                "autostart": self.set_autostart_cb.isChecked(),
                 "auto_check_updates": self.set_upd_cb.isChecked(),
             })
             if engine.is_running():
@@ -1430,7 +1526,7 @@ def run_gui() -> int:
             self.btn_log_clear.setCursor(Qt.CursorShape.PointingHandCursor)
 
             self.btn_log_pause.clicked.connect(self.toggle_log_pause)
-            self.btn_log_copy.clicked.connect(lambda: self.copy_to_clipboard(self.log_box.toPlainText().strip()))
+            self.btn_log_copy.clicked.connect(self.copy_logs)
             self.btn_log_clear.clicked.connect(self.clear_logs)
             bar.addWidget(self.btn_log_pause)
             bar.addWidget(self.btn_log_copy)
@@ -1488,6 +1584,11 @@ def run_gui() -> int:
                 pal.setColor(QPalette.ColorRole.ToolTipText, QColor("#1f2328"))
             app.setPalette(pal)
             app.setStyleSheet(DARK_QSS if self.theme_mode == "dark" else LIGHT_QSS)
+            self.v_splitter.dark_mode = self.theme_mode == "dark"
+            self.v_splitter.update()
+            handle = self.v_splitter.handle(0)
+            if handle is not None:
+                handle.update()
 
         def _apply_texts(self) -> None:
             self.setWindowTitle(f"{self.t('app_title')} v{APP_VERSION}")
@@ -1545,6 +1646,7 @@ def run_gui() -> int:
             self.lbl_set_fp.setText(self.t("set_fp"))
             self.set_glan_cb.setText(self.t("set_global_lan"))
             self.set_sync_cb.setText(self.t("set_sync"))
+            self.set_autostart_cb.setText(self.t("set_autostart"))
             self.set_upd_cb.setText(self.t("set_auto_updates"))
             self.btn_set_save.setText(self.t("btn_save"))
 
@@ -1900,7 +2002,7 @@ def run_gui() -> int:
                 new_entries = log_payload.get("items") or []
                 if new_entries:
                     lines = [str(e.get("text", "") if isinstance(e, dict) else e) for e in new_entries]
-                    self.log_box.appendPlainText("\n".join(lines))
+                    self._append_log_lines(lines)
                     self.last_log_seq = int(log_payload.get("seq", self.last_log_seq))
                     sb = self.log_box.verticalScrollBar()
                     if sb is not None:
@@ -2068,7 +2170,7 @@ def run_gui() -> int:
                 if len(pids) == 1
                 else str(len(pids))
             )
-            if QMessageBox.question(self, self.t("ctx_delete"), self.t("msg_confirm_del", name=label)) == QMessageBox.StandardButton.Yes:
+            if self.ask_confirm(self.t("ctx_delete"), self.t("msg_confirm_del", name=label)):
                 for pid in pids:
                     store.delete_profile(pid)
                 self.run_bg(ctrl.restart_engine_if_running)
@@ -2100,7 +2202,7 @@ def run_gui() -> int:
                 label = f":{slot['port']}" if slot else sids[0]
             else:
                 label = str(len(sids))
-            if QMessageBox.question(self, self.t("ctx_delete"), self.t("msg_confirm_del", name=label)) == QMessageBox.StandardButton.Yes:
+            if self.ask_confirm(self.t("ctx_delete"), self.t("msg_confirm_del", name=label)):
                 for sid in sids:
                     store.delete_port(sid)
                 self.run_bg(ctrl.restart_engine_if_running)
@@ -2169,13 +2271,59 @@ def run_gui() -> int:
                 label = sub["name"] if sub else sids[0]
             else:
                 label = str(len(sids))
-            if QMessageBox.question(self, self.t("sub_btn_del"), self.t("msg_confirm_del", name=label)) == QMessageBox.StandardButton.Yes:
+            if self.ask_confirm(self.t("sub_btn_del"), self.t("msg_confirm_del", name=label)):
                 for sid in sids:
                     store.delete_subscription(sid, remove_profiles=True)
                 self.run_bg(ctrl.restart_engine_if_running)
                 self.refresh_ui()
 
         # --- Logs ---
+        def _log_line_color(self, line: str) -> str | None:
+            low = line.lower()
+            if self.theme_mode == "dark":
+                c_error, c_warn, c_ok = "#c59a9e", "#c9b48a", "#8ab79f"
+            else:
+                c_error, c_warn, c_ok = "#b05a63", "#9a7b3a", "#3d8a68"
+            if any(tok in low for tok in (
+                "[error]", " error", "fatal", "panic", "failed", "failure",
+                "exception", "traceback", "refused", "timed out", "timeout",
+                "rejected", "ошибка", "unavailable",
+            )):
+                return c_error
+            if any(tok in low for tok in ("[warning]", " warning", "warn:", "deprecated")):
+                return c_warn
+            if any(tok in low for tok in (
+                "[info]", "accepted", "started", "запуск", "listening",
+                "tunneling", "dialing", "success",
+            )):
+                return c_ok
+            return None
+
+        def _append_log_lines(self, lines: list[str]) -> None:
+            if not lines:
+                return
+            cursor = self.log_box.textCursor()
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            if not self.log_box.document().isEmpty():
+                cursor.insertBlock()
+            for idx, line in enumerate(lines):
+                if idx > 0:
+                    cursor.insertBlock()
+                fmt = QTextCharFormat()
+                color = self._log_line_color(line)
+                if color:
+                    fmt.setForeground(QColor(color))
+                cursor.insertText(line, fmt)
+            self.log_box.setTextCursor(cursor)
+
+        def copy_logs(self) -> None:
+            text = self.log_box.toPlainText().strip()
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(text)
+            line_count = len(text.splitlines()) if text else 0
+            self.set_status(self.t("msg_logs_copied", n=line_count))
+
         def toggle_log_pause(self) -> None:
             self.log_paused = not self.log_paused
             self._apply_texts()
@@ -2705,13 +2853,15 @@ def run_gui() -> int:
             event.accept()
 
     win = NodeFlowLiteWindow()
-    win.show()
+    if not start_minimized or win.tray_icon is None:
+        win.show()
     return app.exec()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="NodeFlowPC Lite (Qt 6 / PySide6)")
     parser.add_argument("--allow-multiple", action="store_true")
+    parser.add_argument("--minimized", action="store_true")
     parser.add_argument("--smoke-test", action="store_true")
     parser.add_argument("--smoke-report", type=str, default=None)
     args = parser.parse_args()
@@ -2729,7 +2879,7 @@ def main() -> int:
     if not args.allow_multiple and not guard.acquire():
         return 0
     try:
-        return run_gui()
+        return run_gui(start_minimized=args.minimized)
     finally:
         guard.release()
 

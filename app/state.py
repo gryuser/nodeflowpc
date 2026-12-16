@@ -24,7 +24,9 @@ except ImportError:  # pragma: no cover
 
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_REG_NAME = "NodeFlowPC"
+LITE_RUN_REG_NAME = "NodeFlowPC Lite"
 MACOS_LAUNCH_AGENT_LABEL = "com.nodeflowpc.app"
+LITE_MACOS_LAUNCH_AGENT_LABEL = "com.nodeflowpc.lite"
 
 DEFAULT_REGION_PORTS: dict[str, int] = {
     "usa": 10801,
@@ -102,17 +104,27 @@ def mask_token(token: str) -> str:
     return f"{s[:4]}...{s[-4:]}"
 
 
-def set_windows_autostart(enabled: bool) -> bool:
+def set_windows_autostart(
+    enabled: bool,
+    reg_name: str = RUN_REG_NAME,
+    entry_script: str = "main.py",
+) -> bool:
     if winreg is None:
         return False
     try:
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_REG_PATH, 0, winreg.KEY_SET_VALUE)
         try:
             if enabled:
-                winreg.SetValueEx(key, RUN_REG_NAME, 0, winreg.REG_SZ, get_executable_command())
+                winreg.SetValueEx(
+                    key,
+                    reg_name,
+                    0,
+                    winreg.REG_SZ,
+                    get_executable_command(entry_script),
+                )
             else:
                 try:
-                    winreg.DeleteValue(key, RUN_REG_NAME)
+                    winreg.DeleteValue(key, reg_name)
                 except FileNotFoundError:
                     pass
         finally:
@@ -122,13 +134,13 @@ def set_windows_autostart(enabled: bool) -> bool:
         return False
 
 
-def get_windows_autostart() -> bool:
+def get_windows_autostart(reg_name: str = RUN_REG_NAME) -> bool:
     if winreg is None:
         return False
     try:
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_REG_PATH, 0, winreg.KEY_READ)
         try:
-            val, _ = winreg.QueryValueEx(key, RUN_REG_NAME)
+            val, _ = winreg.QueryValueEx(key, reg_name)
             return bool(val)
         except FileNotFoundError:
             return False
@@ -138,21 +150,36 @@ def get_windows_autostart() -> bool:
         return False
 
 
-def get_macos_launch_agent_path() -> Path:
-    return Path.home() / "Library" / "LaunchAgents" / f"{MACOS_LAUNCH_AGENT_LABEL}.plist"
+def get_macos_launch_agent_path(label: str = MACOS_LAUNCH_AGENT_LABEL) -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
 
 
-def set_macos_autostart(enabled: bool, plist_path: Path | None = None) -> bool:
-    target = plist_path or get_macos_launch_agent_path()
+def set_macos_autostart(
+    enabled: bool,
+    plist_path: Path | None = None,
+    *,
+    label: str = MACOS_LAUNCH_AGENT_LABEL,
+    entry_script: str = "main.py",
+) -> bool:
+    target = plist_path or get_macos_launch_agent_path(label)
     try:
         if enabled:
             target.parent.mkdir(parents=True, exist_ok=True)
-            payload = {
-                "Label": MACOS_LAUNCH_AGENT_LABEL,
-                "ProgramArguments": get_executable_args(),
+            payload: dict[str, Any] = {
+                "Label": label,
+                "ProgramArguments": get_executable_args(entry_script),
                 "RunAtLoad": True,
                 "ProcessType": "Interactive",
             }
+            env_home = (
+                os.environ.get("NODEFLOWPC_HOME")
+                or os.environ.get("NODEFLOW_HOME")
+                or os.environ.get("PORTROUTER_HOME")
+            )
+            if env_home:
+                payload["EnvironmentVariables"] = {
+                    "NODEFLOWPC_HOME": env_home,
+                }
             with open(target, "wb") as f:
                 plistlib.dump(payload, f)
         else:
@@ -162,30 +189,46 @@ def set_macos_autostart(enabled: bool, plist_path: Path | None = None) -> bool:
         return False
 
 
-def get_macos_autostart(plist_path: Path | None = None) -> bool:
-    target = plist_path or get_macos_launch_agent_path()
+def get_macos_autostart(
+    plist_path: Path | None = None,
+    *,
+    label: str = MACOS_LAUNCH_AGENT_LABEL,
+) -> bool:
+    target = plist_path or get_macos_launch_agent_path(label)
     return target.is_file()
 
 
-def set_autostart(enabled: bool) -> bool:
+def set_autostart(enabled: bool, *, lite: bool = False) -> bool:
+    entry = "lite_main.py" if lite else "main.py"
     if sys.platform == "win32":
-        return set_windows_autostart(enabled)
+        return set_windows_autostart(
+            enabled,
+            reg_name=LITE_RUN_REG_NAME if lite else RUN_REG_NAME,
+            entry_script=entry,
+        )
     if sys.platform == "darwin":
-        return set_macos_autostart(enabled)
+        return set_macos_autostart(
+            enabled,
+            label=LITE_MACOS_LAUNCH_AGENT_LABEL if lite else MACOS_LAUNCH_AGENT_LABEL,
+            entry_script=entry,
+        )
     return False
 
 
-def get_autostart() -> bool | None:
+def get_autostart(*, lite: bool = False) -> bool | None:
     if sys.platform == "win32" and winreg is not None:
-        return get_windows_autostart()
+        return get_windows_autostart(LITE_RUN_REG_NAME if lite else RUN_REG_NAME)
     if sys.platform == "darwin":
-        return get_macos_autostart()
+        return get_macos_autostart(
+            label=LITE_MACOS_LAUNCH_AGENT_LABEL if lite else MACOS_LAUNCH_AGENT_LABEL
+        )
     return None
 
 
 class StateStore:
-    def __init__(self, state_path: Path | None = None) -> None:
+    def __init__(self, state_path: Path | None = None, *, autostart_lite: bool = False) -> None:
         self._lock = threading.RLock()
+        self._autostart_lite = bool(autostart_lite)
         self._path = state_path or get_state_path()
         self._state: dict[str, Any] = default_state()
         self.load()
@@ -254,7 +297,7 @@ class StateStore:
             if not str(self._state["settings"].get("device_hwid") or "").strip():
                 self._state["settings"]["device_hwid"] = secrets.token_hex(16)
 
-            detected_autostart = get_autostart()
+            detected_autostart = get_autostart(lite=self._autostart_lite)
             if detected_autostart is not None:
                 self._state["settings"]["autostart"] = detected_autostart
             if migrated:
@@ -893,8 +936,8 @@ class StateStore:
             s = self._state["settings"]
             if "autostart" in patch:
                 want = bool(patch["autostart"])
-                set_autostart(want)
-                detected = get_autostart()
+                set_autostart(want, lite=self._autostart_lite)
+                detected = get_autostart(lite=self._autostart_lite)
                 s["autostart"] = detected if detected is not None else want
             if "theme" in patch and patch["theme"] in ("neon", "light", "dark", "classic", "system"):
                 s["theme"] = patch["theme"]
