@@ -1043,6 +1043,82 @@ def run_gui(start_minimized: bool = False) -> int:
                 line_h = max(line_h, isz.height())
             return y + line_h - rect.y() + m.bottom()
 
+    class PortToggleSwitch(QAbstractButton):
+        """OS-native toggle switch (macOS pill / Windows 11 track) in muted Start-Core green."""
+
+        def __init__(
+            self,
+            checked: bool = False,
+            *,
+            dark_mode: bool = False,
+            parent: QWidget | None = None,
+        ) -> None:
+            super().__init__(parent)
+            self.dark_mode = dark_mode
+            self.setCheckable(True)
+            self.setChecked(checked)
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.setFixedSize(36, 20)
+
+        def sizeHint(self) -> QSize:
+            return QSize(36, 20)
+
+        def paintEvent(self, _event: Any) -> None:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if not self.isEnabled():
+                p.setOpacity(0.42)
+
+            w, h = self.width(), self.height()
+            is_mac = sys.platform == "darwin"
+            checked = self.isChecked()
+            hovered = self.underMouse() and self.isEnabled()
+
+            if is_mac:
+                rect = QRect(1, 1, w - 2, h - 2)
+                r = rect.height() / 2.0
+                if checked:
+                    track = QColor("#296846" if hovered else "#23593d") if self.dark_mode else QColor("#7bc79e" if hovered else "#8fd4b0")
+                    border = QColor("#36855a") if self.dark_mode else QColor("#6eb992")
+                else:
+                    track = QColor("#434b57" if hovered else "#363d47") if self.dark_mode else QColor("#c5cdd6" if hovered else "#d0d7de")
+                    border = QColor("#4d5562") if self.dark_mode else QColor("#bcc5cf")
+                p.setPen(border)
+                p.setBrush(track)
+                p.drawRoundedRect(rect, r, r)
+
+                # macOS thumb: slightly elongated pill
+                tw, th = 18, 14
+                tx = (w - tw - 3) if checked else 3
+                ty = (h - th) // 2
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor("#f0f6fc") if self.dark_mode else QColor("#ffffff"))
+                p.drawRoundedRect(QRect(tx, ty, tw, th), th / 2.0, th / 2.0)
+            else:
+                # Windows 11 style switch: outline track when off, muted green fill when on
+                rect = QRect(1, 2, w - 2, h - 4)
+                r = rect.height() / 2.0
+                if checked:
+                    track = QColor("#296846" if hovered else "#23593d") if self.dark_mode else QColor("#7bc79e" if hovered else "#8fd4b0")
+                    border = QColor("#36855a") if self.dark_mode else QColor("#6eb992")
+                    thumb = QColor("#f0f6fc") if self.dark_mode else QColor("#ffffff")
+                else:
+                    track = QColor("#1c222b" if hovered else "#0d1117") if self.dark_mode else QColor("#eaeef2" if hovered else "#f6f8fa")
+                    border = QColor("#8b949e" if hovered else "#6e7681") if self.dark_mode else QColor("#6e7681" if hovered else "#8c959f")
+                    thumb = QColor("#c9d1d9" if hovered else "#8b949e") if self.dark_mode else QColor("#424a53" if hovered else "#57606a")
+                p.setPen(border)
+                p.setBrush(track)
+                p.drawRoundedRect(rect, r, r)
+
+                d = 10
+                tx = (w - d - 4) if checked else 4
+                ty = (h - d) // 2
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(thumb)
+                p.drawEllipse(tx, ty, d, d)
+            p.end()
+
     class ThemedSplitterHandle(QSplitterHandle):
         def __init__(self, orientation: Any, parent: Any) -> None:
             super().__init__(orientation, parent)
@@ -1602,9 +1678,11 @@ def run_gui(start_minimized: bool = False) -> int:
             self._bind_delete_shortcuts(self.ports_tree, self.delete_selected_ports)
 
             hdr = self.ports_tree.header()
+            hdr.setSectionsMovable(False)
             hdr.setStretchLastSection(True)
             hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-            self.ports_tree.setColumnWidth(0, 86)
+            hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+            self.ports_tree.setColumnWidth(0, 62)
             self.ports_tree.setColumnWidth(1, 205)
             self.ports_tree.setColumnWidth(2, 115)
             self.ports_tree.setColumnWidth(3, 240)
@@ -2462,8 +2540,8 @@ def run_gui(start_minimized: bool = False) -> int:
                 else:
                     info_txt = "—"
 
-                item = NumericTreeItem([st_txt, "", s.get("label") or "", "", grp_txt, ping_txt, info_txt])
-                item.setIcon(0, self.icons[st_icon])
+                item = NumericTreeItem(["", "", s.get("label") or "", "", grp_txt, ping_txt, info_txt])
+                item.setData(0, Qt.ItemDataRole.UserRole, 1 if (s.get("enabled") and s.get("profile_id")) else 0)
                 item.setData(0, Qt.ItemDataRole.UserRole + 1, s["id"])
                 item.setData(1, Qt.ItemDataRole.UserRole, int(s.get("port") or 0))
                 item.setData(5, Qt.ItemDataRole.UserRole, int(ms_val) if ms_val is not None else 999999)
@@ -2473,6 +2551,21 @@ def run_gui(start_minimized: bool = False) -> int:
                     item.setForeground(col, fg)
 
                 self.ports_tree.addTopLevelItem(item)
+
+                # Column 0: fixed toggle switch (per-port independent on/off)
+                sw_wrap = QWidget(self.ports_tree)
+                sw_wrap.setStyleSheet("background: transparent;")
+                sw_lay = QHBoxLayout(sw_wrap)
+                sw_lay.setContentsMargins(0, 0, 0, 0)
+                sw_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                has_prof = bool(s.get("profile_id"))
+                is_on = bool(s.get("enabled")) and has_prof
+                sw = PortToggleSwitch(is_on, dark_mode=(self.theme_mode == "dark"), parent=sw_wrap)
+                sw.setEnabled(has_prof)
+                sw.setToolTip(st_txt)
+                sw.clicked.connect(lambda checked, sid=s["id"]: self._toggle_port_switch(sid, checked))
+                sw_lay.addWidget(sw)
+                self.ports_tree.setItemWidget(item, 0, sw_wrap)
 
                 # Column 1: separated host + bold port
                 host_color = "#6e7681" if self.theme_mode == "light" else "#8b949e"
@@ -2668,6 +2761,11 @@ def run_gui(start_minimized: bool = False) -> int:
             menu = self._make_menu(self)
             self._populate_pick_server_menu(menu, slot)
             self._exec_menu(menu, anchor_btn.mapToGlobal(anchor_btn.rect().bottomLeft()))
+
+        def _toggle_port_switch(self, slot_id: str, checked: bool) -> None:
+            store.update_port(slot_id, enabled=bool(checked))
+            self.run_bg(ctrl.restart_engine_if_running)
+            self.refresh_ui()
 
         def _on_ports_double_click(self, item: QTreeWidgetItem, _col: int) -> None:
             sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
