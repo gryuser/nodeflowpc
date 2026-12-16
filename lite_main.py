@@ -339,14 +339,20 @@ QPushButton#btnDanger:disabled {
     color: #c79ea2;
     border-color: #eadfe0;
 }
+QPushButton#btnUpdateIdle, QPushButton#btnUpdateIdle:disabled {
+    background-color: transparent;
+    border: none;
+    border-radius: 15px;
+    padding: 0;
+}
 QPushButton#btnUpdateAvail {
-    background-color: #0969da;
-    color: #ffffff;
-    border: 1px solid #0860ca;
-    font-weight: 600;
+    background-color: transparent;
+    border: none;
+    border-radius: 15px;
+    padding: 0;
 }
 QPushButton#btnUpdateAvail:hover {
-    background-color: #0860ca;
+    background-color: #edf4fc;
 }
 QPushButton#tabBtn {
     background-color: transparent;
@@ -719,14 +725,20 @@ QPushButton#btnDanger:disabled {
     color: #6a5558;
     border-color: #2e2325;
 }
+QPushButton#btnUpdateIdle, QPushButton#btnUpdateIdle:disabled {
+    background-color: transparent;
+    border: none;
+    border-radius: 15px;
+    padding: 0;
+}
 QPushButton#btnUpdateAvail {
-    background-color: #1f6feb;
-    color: #ffffff;
-    border: 1px solid #388bfd;
-    font-weight: 600;
+    background-color: transparent;
+    border: none;
+    border-radius: 15px;
+    padding: 0;
 }
 QPushButton#btnUpdateAvail:hover {
-    background-color: #2f81f7;
+    background-color: #1a2838;
 }
 QPushButton#tabBtn {
     background-color: transparent;
@@ -1480,8 +1492,11 @@ def run_gui(start_minimized: bool = False) -> int:
             right_hdr.addWidget(self.btn_lang)
 
             self.btn_update = QPushButton("", self)
-            self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_update.setFixedHeight(30)
+            self.btn_update.setObjectName("btnUpdateIdle")
+            self.btn_update.setFixedSize(30, 30)
+            self.btn_update.setIconSize(QSize(22, 22))
+            self.btn_update.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_update.setEnabled(False)
             self.btn_update.clicked.connect(self.open_updates_dialog)
             right_hdr.addWidget(self.btn_update)
 
@@ -3568,17 +3583,24 @@ def run_gui(start_minimized: bool = False) -> int:
         # ------------------------------------------------------------------
         def _refresh_update_pill(self) -> None:
             info = self.update_info
+            self.btn_update.setText("")
             if isinstance(info, dict) and info.get("status") == "update_available":
                 ver = str(info.get("tag_name") or info.get("latest_version") or "")
-                self.btn_update.setText(f"↑ {self.t('upd_pill', ver=ver)}")
+                self.btn_update.setIcon(self.icons["update_avail"])
+                self.btn_update.setEnabled(True)
+                self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
+                self.btn_update.setToolTip(self.t("upd_pill", ver=ver))
                 if self.btn_update.objectName() != "btnUpdateAvail":
                     self.btn_update.setObjectName("btnUpdateAvail")
                     self.btn_update.style().unpolish(self.btn_update)
                     self.btn_update.style().polish(self.btn_update)
             else:
-                self.btn_update.setText(f"↑ {self.t('menu_check_updates')}")
-                if self.btn_update.objectName() != "":
-                    self.btn_update.setObjectName("")
+                self.btn_update.setIcon(self.icons["update_idle"])
+                self.btn_update.setEnabled(False)
+                self.btn_update.setCursor(Qt.CursorShape.ArrowCursor)
+                self.btn_update.setToolTip(self.t("upd_up_to_date", ver=f"v{APP_VERSION}"))
+                if self.btn_update.objectName() != "btnUpdateIdle":
+                    self.btn_update.setObjectName("btnUpdateIdle")
                     self.btn_update.style().unpolish(self.btn_update)
                     self.btn_update.style().polish(self.btn_update)
 

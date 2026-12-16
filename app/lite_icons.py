@@ -123,6 +123,16 @@ _SVG_DEFS: dict[str, str] = {
       <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"
             fill="#57606a" stroke="#57606a" stroke-width="1.2" stroke-linejoin="round"/>
     </svg>""",
+    "update_idle": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.5" fill="none" stroke="#8b949e" stroke-width="1.6"/>
+      <path d="M12 16V8.2M8.5 11.5L12 8l3.5 3.5"
+            fill="none" stroke="#8b949e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>""",
+    "update_avail": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.5" fill="#1a2838" fill-opacity="0.35" stroke="#79b8ff" stroke-width="1.7"/>
+      <path d="M12 16V8.2M8.5 11.5L12 8l3.5 3.5"
+            fill="none" stroke="#79b8ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>""",
 }
 
 
