@@ -621,47 +621,47 @@ QPushButton:disabled {
     border-color: #21262d;
 }
 QPushButton#btnStart {
-    background-color: #163324;
-    color: #6dd49e;
-    border: 1px solid #25593e;
+    background-color: #1a2b22;
+    color: #8ab79f;
+    border: 1px solid #2c473a;
     font-weight: 600;
     padding: 5px 12px;
 }
 QPushButton#btnStart:hover {
-    background-color: #1c422e;
-    border-color: #2f7350;
+    background-color: #20362b;
+    border-color: #385a49;
 }
 QPushButton#btnStart:disabled {
-    background-color: #14221a;
-    border-color: #1b3024;
-    color: #466956;
+    background-color: #18231d;
+    border-color: #213128;
+    color: #4d6a5b;
 }
 QPushButton#btnPrimary {
-    background-color: #162b47;
-    color: #79b8ff;
-    border: 1px solid #274c7d;
+    background-color: #1a2838;
+    color: #93b1d1;
+    border: 1px solid #2d445e;
     font-weight: 600;
     padding: 5px 12px;
 }
 QPushButton#btnPrimary:hover {
-    background-color: #1c375c;
-    border-color: #3666a6;
+    background-color: #213247;
+    border-color: #3a5878;
 }
 QPushButton#btnDanger {
-    background-color: #361b1f;
-    color: #f48787;
-    border: 1px solid #5e2c32;
+    background-color: #2c1e21;
+    color: #c59a9e;
+    border: 1px solid #4a3237;
     font-weight: 600;
     padding: 5px 12px;
 }
 QPushButton#btnDanger:hover {
-    background-color: #472328;
-    border-color: #7d3942;
+    background-color: #37262a;
+    border-color: #5c4147;
 }
 QPushButton#btnDanger:disabled {
-    background-color: #1d1617;
-    color: #5c3e42;
-    border-color: #2b2022;
+    background-color: #1f1819;
+    color: #6a5558;
+    border-color: #2e2325;
 }
 QPushButton#btnUpdateAvail {
     background-color: #1f6feb;
