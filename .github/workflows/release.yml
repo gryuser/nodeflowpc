@@ -5,6 +5,12 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      skip_macos:
+        description: 'Skip macOS builds (Windows only)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -156,6 +162,7 @@ jobs:
 
   build-macos:
     name: Build macOS (${{ matrix.arch }})
+    if: ${{ inputs.skip_macos != true }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -338,8 +345,37 @@ jobs:
           path: ${{ steps.pack.outputs.out_dir }}
           retention-days: 14
 
+  publish-windows:
+    name: Publish Windows Release Immediately
+    needs: [build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-win64
+          path: artifacts/dist-win64
+
+      - name: Publish Windows assets right away
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          FILES=$(find artifacts -type f \( -name '*.exe' -o -name '*.zip' \) | sort)
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber --repo "$REPO"
+          else
+            gh release create "$TAG" $FILES \
+              --repo "$REPO" \
+              --title "NodeFlowPC $TAG" \
+              --notes "NodeFlowPC $TAG — Windows x64 single-file build is ready. macOS builds will be attached automatically when Actions finishes."
+          fi
+
   publish-release:
-    name: Publish GitHub Release
+    name: Attach macOS Assets & Finalize Release Notes
     needs: [build-windows, build-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -407,7 +443,14 @@ jobs:
           print(notes)
           PY
 
-          gh release create '${{ github.ref_name }}' upload_assets/* \
-            --repo '${{ github.repository }}' \
-            --title 'NodeFlowPC ${{ github.ref_name }}' \
-            --notes-file release_notes.md
+          TAG="${{ github.ref_name }}"
+          REPO="${{ github.repository }}"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" upload_assets/* --clobber --repo "$REPO"
+            gh release edit "$TAG" --notes-file release_notes.md --repo "$REPO"
+          else
+            gh release create "$TAG" upload_assets/* \
+              --repo "$REPO" \
+              --title "NodeFlowPC $TAG" \
+              --notes-file release_notes.md
+          fi
