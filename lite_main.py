@@ -2442,11 +2442,14 @@ def run_gui() -> int:
             self.show_window()
             dlg = QDialog(self)
             dlg.setWindowTitle(self.t("upd_title"))
-            dlg.resize(500, 340)
+            dlg.resize(450, 165)
             lay = QVBoxLayout(dlg)
-            lay.setSpacing(8)
+            lay.setContentsMargins(16, 14, 16, 14)
+            lay.setSpacing(10)
 
             info_grid = QGridLayout()
+            info_grid.setHorizontalSpacing(12)
+            info_grid.setVerticalSpacing(6)
             k_cur = QLabel(self.t("upd_current"), dlg)
             v_cur = QLabel(f"{APP_VERSION} ({LITE_BUILD_TAG})", dlg)
             k_lat = QLabel(self.t("upd_latest"), dlg)
@@ -2468,13 +2471,19 @@ def run_gui() -> int:
 
             changelog_box = QPlainTextEdit(dlg)
             changelog_box.setReadOnly(True)
+            changelog_box.setVisible(False)
             lay.addWidget(changelog_box, 1)
 
             btn_row = QHBoxLayout()
+            btn_row.setSpacing(6)
             btn_check = QPushButton(self.t("upd_btn_check"), dlg)
             btn_dl = QPushButton(self.t("upd_btn_download"), dlg)
+            btn_dl.setObjectName("btnPrimary")
             btn_apply = QPushButton(self.t("upd_btn_apply"), dlg)
-            btn_gh = QPushButton(self.t("upd_btn_github"), dlg)
+            btn_apply.setObjectName("btnStart")
+            btn_credits = QPushButton("Credits", dlg)
+            btn_credits.setCheckable(True)
+            btn_gh = QPushButton("GitHub", dlg)
             btn_close = QPushButton(self.t("upd_btn_later"), dlg)
 
             btn_dl.hide()
@@ -2484,9 +2493,19 @@ def run_gui() -> int:
             btn_row.addWidget(btn_dl)
             btn_row.addWidget(btn_apply)
             btn_row.addStretch(1)
+            btn_row.addWidget(btn_credits)
             btn_row.addWidget(btn_gh)
             btn_row.addWidget(btn_close)
             lay.addLayout(btn_row)
+
+            def toggle_credits(checked: bool) -> None:
+                changelog_box.setVisible(checked)
+                if checked:
+                    dlg.resize(500, 360)
+                else:
+                    dlg.resize(450, 165)
+
+            btn_credits.toggled.connect(toggle_credits)
 
             state_ref: dict[str, Any] = {"info": self.update_info}
 
