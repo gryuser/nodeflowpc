@@ -1484,13 +1484,6 @@ def run_gui(start_minimized: bool = False) -> int:
             right_hdr.setSpacing(8)
             right_hdr.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
-            self.btn_lang = QPushButton("En / 中文  ▾", self)
-            self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_lang.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            self.btn_lang.setFixedHeight(30)
-            self.btn_lang.clicked.connect(self._open_lang_menu)
-            right_hdr.addWidget(self.btn_lang)
-
             self.btn_update = QPushButton("", self)
             self.btn_update.setObjectName("btnUpdateIdle")
             self.btn_update.setFixedSize(30, 30)
@@ -1499,6 +1492,13 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_update.setEnabled(False)
             self.btn_update.clicked.connect(self.open_updates_dialog)
             right_hdr.addWidget(self.btn_update)
+
+            self.btn_lang = QPushButton("En / 中文  ▾", self)
+            self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_lang.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_lang.setFixedHeight(30)
+            self.btn_lang.clicked.connect(self._open_lang_menu)
+            right_hdr.addWidget(self.btn_lang)
 
             self.btn_theme = QPushButton("", self)
             self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
