@@ -207,7 +207,7 @@ jobs:
           XRAY_DIR="${RUNNER_TEMP}/xray_ext"
           curl -fsSL -o "$XRAY_ZIP" "https://github.com/XTLS/Xray-core/releases/download/v26.7.28/${{ matrix.xray_asset }}"
           unzip -q -o "$XRAY_ZIP" -d "$XRAY_DIR"
-          XRAY_BIN="$(find "$XRAY_DIR" -type f -name 'xray' | head -n 1)"
+          XRAY_BIN="$(find "$XRAY_DIR" -type f -name 'xray' | sed -n '1p')"
           if [ -z "$XRAY_BIN" ]; then echo "xray binary not found"; exit 1; fi
           cp "$XRAY_BIN" bin/xray
           chmod +x bin/xray
@@ -217,13 +217,13 @@ jobs:
           mkdir -p "$SB_DIR"
           curl -fsSL -o "$SB_TAR" "https://github.com/SagerNet/sing-box/releases/download/v1.12.12/${{ matrix.singbox_asset }}"
           tar -xzf "$SB_TAR" -C "$SB_DIR"
-          SB_BIN="$(find "$SB_DIR" -type f -name 'sing-box' | head -n 1)"
+          SB_BIN="$(find "$SB_DIR" -type f -name 'sing-box' | sed -n '1p')"
           if [ -z "$SB_BIN" ]; then echo "sing-box binary not found"; exit 1; fi
           cp "$SB_BIN" bin/sing-box
           chmod +x bin/sing-box
 
-          ./bin/xray version | head -n 1
-          ./bin/sing-box version | head -n 1
+          ./bin/xray version | sed -n '1p'
+          ./bin/sing-box version | sed -n '1p'
 
       - name: Verify JS syntax and run unit tests
         run: |
