@@ -13,6 +13,28 @@ def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
+def is_onefile_build() -> bool:
+    """True when running from a PyInstaller --onefile binary (extracted to temp _MEIPASS)."""
+    if not is_frozen():
+        return False
+    meipass = getattr(sys, "_MEIPASS", None)
+    if not meipass:
+        return False
+    try:
+        exe_dir = Path(sys.executable).resolve().parent
+        mei_dir = Path(meipass).resolve()
+        return mei_dir != exe_dir and mei_dir.parent != exe_dir
+    except Exception:
+        return False
+
+
+def get_app_install_dir() -> Path:
+    """Directory where the application executable resides."""
+    if is_frozen():
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
 def get_app_bundle_path() -> Path | None:
     """Return path to `NodeFlowPC.app` when running as a frozen macOS app bundle."""
     if not (IS_MACOS and is_frozen()):
@@ -43,7 +65,16 @@ def get_app_home_dir() -> Path:
         if IS_MACOS:
             # macOS .app bundles in /Applications must not be written to; store user state in Application Support
             return Path.home() / "Library" / "Application Support" / "NodeFlowPC"
-        return Path(sys.executable).resolve().parent
+        exe_dir = Path(sys.executable).resolve().parent
+        if is_onefile_build():
+            # Portable override: if user explicitly placed data/ or portable.flag next to the .exe, use exe_dir
+            if (exe_dir / "data").is_dir() or (exe_dir / "portable.flag").exists():
+                return exe_dir
+            base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+            if base:
+                return Path(base) / "NodeFlowPC"
+            return Path.home() / ".nodeflowpc"
+        return exe_dir
     return Path(__file__).resolve().parent.parent
 
 

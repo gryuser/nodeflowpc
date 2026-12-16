@@ -56,9 +56,9 @@ jobs:
         run: |
           python -m unittest discover -s tests -v
 
-      - name: Build NodeFlowPC-Lite.exe with PyInstaller (Qt 6)
+      - name: Build NodeFlowPC-Lite.exe with PyInstaller (Qt 6, single-file)
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --noconsole `
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole `
             --name NodeFlowPC-Lite --icon ui/nodeflow.ico `
             --add-data "ui/nodeflow.ico;ui" --add-data "ui/nodeflow.png;ui" --add-data "bin;bin" `
             --collect-data certifi lite_main.py
@@ -68,16 +68,16 @@ jobs:
           $smokeHome = Join-Path $env:RUNNER_TEMP 'nfpc_lite_smoke_home'
           $smokeReport = Join-Path $env:RUNNER_TEMP 'nfpc_lite_smoke.json'
           $env:NODEFLOWPC_HOME = $smokeHome
-          $proc = Start-Process -FilePath (Resolve-Path 'dist\NodeFlowPC-Lite\NodeFlowPC-Lite.exe') `
+          $proc = Start-Process -FilePath (Resolve-Path 'dist\NodeFlowPC-Lite.exe') `
             -ArgumentList @('--smoke-test', '--smoke-report', $smokeReport) -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "Lite smoke test failed with exit code $($proc.ExitCode)" }
           Get-Content $smokeReport -Raw
 
-          foreach ($dir in @('dist\NodeFlowPC-Lite\data', 'dist\NodeFlowPC-Lite\runtime')) {
+          foreach ($dir in @('dist\data', 'dist\runtime')) {
             if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
           }
 
-      - name: Package sterile ZIP + SHA-256
+      - name: Package single-file EXE + ZIP + SHA-256
         id: pack
         run: |
           $isTag = '${{ github.ref }}'.StartsWith('refs/tags/lite-')
@@ -90,9 +90,15 @@ jobs:
           }
           $outDir = Join-Path $env:RUNNER_TEMP 'release_win_lite'
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $exeName = "NodeFlowPC-Lite-$ver-win64.exe"
+          $exePath = Join-Path $outDir $exeName
           $zipName = "NodeFlowPC-Lite-$ver-win64.zip"
           $zipPath = Join-Path $outDir $zipName
 
+          Copy-Item 'dist\NodeFlowPC-Lite.exe' $exePath -Force
+
+          $env:PACK_EXE_NAME = $exeName
+          $env:PACK_EXE_PATH = $exePath
           $env:PACK_ZIP_NAME = $zipName
           $env:PACK_ZIP_PATH = $zipPath
           $env:PACK_OUT_DIR = $outDir
@@ -101,26 +107,26 @@ jobs:
           import hashlib, json, os, zipfile
           from pathlib import Path
 
+          def sha256_file(p: Path) -> str:
+              h = hashlib.sha256()
+              with p.open("rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          exe_name = os.environ["PACK_EXE_NAME"]
+          out_exe = Path(os.environ["PACK_EXE_PATH"])
           zip_name = os.environ["PACK_ZIP_NAME"]
           out_zip = Path(os.environ["PACK_ZIP_PATH"])
           out_dir = Path(os.environ["PACK_OUT_DIR"])
-          dist_dir = Path("dist/NodeFlowPC-Lite")
-          excluded_top = {"data", "runtime"}
 
           with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-              for path in sorted(dist_dir.rglob("*")):
-                  rel = path.relative_to(dist_dir)
-                  if rel.parts and rel.parts[0].lower() in excluded_top:
-                      continue
-                  if path.is_file():
-                      zf.write(path, arcname=(Path("NodeFlowPC-Lite") / rel).as_posix())
+              zf.write(out_exe, arcname="NodeFlowPC-Lite.exe")
 
-          h = hashlib.sha256()
-          with out_zip.open("rb") as f:
-              for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                  h.update(chunk)
-          sha256 = h.hexdigest()
-          manifest = [{"file": zip_name, "sha256": sha256, "platform": "Windows x64 Lite (.zip)"}]
+          manifest = [
+              {"file": exe_name, "sha256": sha256_file(out_exe), "platform": "Windows x64 Lite (single .exe)"},
+              {"file": zip_name, "sha256": sha256_file(out_zip), "platform": "Windows x64 Lite (.zip)"},
+          ]
           (out_dir / "checksums-win64-lite.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
           print(json.dumps(manifest, indent=2))
           '@
@@ -330,10 +336,10 @@ jobs:
               f"## NodeFlowPC Lite — Test Pre-release (`{tag}`)",
               "",
               "Native desktop Qt 6 (`PySide6-Essentials`) edition without WebView / browser engine:",
-              "- **Classic 3-pane desktop layout:** filter sidebar, sortable ports table, bottom inspector dock (General, Servers, Subscriptions, Core Logs).",
-              "- **Retina-crisp vector SVG icons** & 2 clean themes (Light & Dark).",
+              "- **Clean minimalist card UI** (Dark & Light themes, header with language/update/theme switcher, action bar, live log console, clickable settings path).",
+              "- **Single-file Windows `.exe` (`--onefile`):** drop it anywhere — zero folders created next to the executable (settings stored in `%LOCALAPPDATA%\\NodeFlowPC`; optional portable mode if `data/` or `portable.flag` is placed beside it).",
               "- **5 languages:** RU, EN, 简体中文, 繁體中文, فارسی.",
-              "- **100% compatible** with existing `data/state.json`, Xray-core `v26.7.28` & sing-box `v1.12.12`.",
+              "- **100% compatible** with existing `state.json`, Xray-core `v26.7.28` & sing-box `v1.12.12`.",
               "- Published as a **Pre-release** so the main `NodeFlowPC` release stays untouched.",
               "",
               "| Platform | File | SHA-256 | Scan |",
@@ -343,7 +349,7 @@ jobs:
           Path("release_notes.md").write_text(notes, encoding="utf-8")
           PY
 
-          FILES=$(find release_assets -type f \( -name '*.zip' -o -name '*.dmg' \) | sort)
+          FILES=$(find release_assets -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.dmg' \) | sort)
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber --repo "$REPO"
             gh release edit "$TAG" --notes-file release_notes.md --prerelease --repo "$REPO"
