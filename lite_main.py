@@ -155,7 +155,7 @@ QLabel#verBadge {
     border: 1px solid #d0d7de;
     border-radius: 4px;
     padding: 2px 7px;
-    font-family: Consolas, Menlo, monospace;
+    font-family: monospace;
     font-size: 11px;
 }
 QLabel#statusBadgeOn {
@@ -483,7 +483,7 @@ QLabel#qrLinkBox {
     border: 1px solid #d0d7de;
     border-radius: 6px;
     padding: 8px 10px;
-    font-family: Consolas, Menlo, monospace;
+    font-family: monospace;
     font-size: 11px;
 }
 """
@@ -510,7 +510,7 @@ QLabel#verBadge {
     border: 1px solid #30363d;
     border-radius: 4px;
     padding: 2px 7px;
-    font-family: Consolas, Menlo, monospace;
+    font-family: monospace;
     font-size: 11px;
 }
 QLabel#statusBadgeOn {
@@ -838,7 +838,7 @@ QLabel#qrLinkBox {
     border: 1px solid #30363d;
     border-radius: 6px;
     padding: 8px 10px;
-    font-family: Consolas, Menlo, monospace;
+    font-family: monospace;
     font-size: 11px;
 }
 """
