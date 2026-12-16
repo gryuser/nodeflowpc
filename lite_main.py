@@ -885,8 +885,10 @@ def run_gui(start_minimized: bool = False) -> int:
         QMenu,
         QMessageBox,
         QPlainTextEdit,
+        QProxyStyle,
         QPushButton,
         QSizePolicy,
+        QStyle,
         QSplitter,
         QSplitterHandle,
         QStackedWidget,
@@ -919,12 +921,33 @@ def run_gui(start_minimized: bool = False) -> int:
     app.setApplicationName("NodeFlowPC Lite")
     app.setApplicationVersion(APP_VERSION)
     available_styles = QStyleFactory.keys()
-    native_style = None
     if sys.platform == "darwin":
-        native_style = next((s for s in ("macOS", "macos") if s in available_styles), None)
-    elif sys.platform == "win32":
-        native_style = next((s for s in ("windows11", "windowsvista") if s in available_styles), None)
-    app.setStyle(native_style or "Fusion")
+        class NativeMacStyle(QProxyStyle):
+            """Force QComboBox to use the real Cocoa NSMenu popup on macOS."""
+
+            def styleHint(self, hint, option=None, widget=None, returnData=None):  # noqa: N802
+                if hint == QStyle.StyleHint.SH_ComboBox_UseNativePopup:
+                    return 1
+                return super().styleHint(hint, option, widget, returnData)
+
+        mac_base = None
+        for style_name in ("macOS", "macos"):
+            if style_name in available_styles:
+                mac_base = QStyleFactory.create(style_name)
+                if mac_base is not None:
+                    break
+        if mac_base is not None:
+            mac_style = NativeMacStyle(mac_base)
+            app._nf_mac_base_style = mac_base  # keep base style alive
+            app._nf_mac_style = mac_style
+            app.setStyle(mac_style)
+        else:
+            app.setStyle("Fusion")
+    else:
+        native_style = None
+        if sys.platform == "win32":
+            native_style = next((s for s in ("windows11", "windowsvista") if s in available_styles), None)
+        app.setStyle(native_style or "Fusion")
     app.setQuitOnLastWindowClosed(False)
     hand_cursor_filter = HandCursorFilter(app)
     app.installEventFilter(hand_cursor_filter)
