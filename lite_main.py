@@ -979,6 +979,7 @@ def run_gui() -> int:
             self.update_timer.timeout.connect(lambda: self.check_updates_bg(silent=True))
             self.update_timer.start(1800 * 1000)  # 30 minutes
             QTimer.singleShot(3000, lambda: self.check_updates_bg(silent=True))
+            QTimer.singleShot(1500, lambda: self.run_bg(ctrl.check_ports) if engine.is_running() else None)
 
         def t(self, key: str, **kw: object) -> str:
             return tr(self.lang_code, key, **kw)
@@ -1923,23 +1924,47 @@ def run_gui() -> int:
             if slot:
                 self.open_port_dialog(slot)
 
+        def _set_port_profile(self, slot: dict[str, Any], prof: dict[str, Any] | None) -> None:
+            self._maybe_restart_engine_after_port_change(
+                slot["id"],
+                lambda: store.update_port(slot["id"], profile_id=None),
+            ) if prof is None else self._maybe_restart_engine_after_port_change(
+                slot["id"],
+                lambda: store.update_port(slot["id"], profile_id=prof["id"], enabled=True),
+                status=self.t("msg_assigned", srv=prof["name"], port=slot["port"]),
+            )
+
+        def _maybe_restart_engine_after_port_change(
+            self,
+            slot_id: str,
+            apply_change: Any,
+            status: str | None = None,
+        ) -> None:
+            apply_change()
+            self.refresh_ui()
+            if status:
+                self.set_status(status)
+
+            def _after_restart(_res: Any, err: Any) -> None:
+                self.refresh_ui()
+                if err:
+                    self.set_status(f"{self.t('msg_error')}: {err}")
+                    return
+                if engine.is_running():
+                    self.run_bg(lambda: ctrl.check_ports(slot_id=slot_id))
+
+            self.run_bg(ctrl.restart_engine_if_running, _after_restart)
+
         def _populate_pick_server_menu(self, menu: QMenu, slot: dict[str, Any]) -> None:
             act_empty = menu.addAction(self.t("empty_slot"))
-            act_empty.triggered.connect(
-                lambda: (store.update_port(slot["id"], profile_id=None), self.run_bg(ctrl.restart_engine_if_running), self.refresh_ui())
-            )
+            act_empty.triggered.connect(lambda _ch=False, s=slot: self._set_port_profile(s, None))
             menu.addSeparator()
             for pr in self.snapshot.get("profiles") or []:
                 grp = self.t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "")
                 lbl = f"{pr['name']}  [{grp}]" if grp else pr["name"]
                 act = menu.addAction(lbl)
                 act.triggered.connect(
-                    lambda _ch=False, pid=pr["id"], pn=pr["name"]: (
-                        store.update_port(slot["id"], profile_id=pid, enabled=True),
-                        self.run_bg(ctrl.restart_engine_if_running),
-                        self.refresh_ui(),
-                        self.set_status(self.t("msg_assigned", srv=pn, port=slot["port"])),
-                    )
+                    lambda _ch=False, s=slot, p=pr: self._set_port_profile(s, p)
                 )
 
         def _on_ports_context_menu(self, pos: Any) -> None:
@@ -1991,12 +2016,7 @@ def run_gui() -> int:
             for s in self.snapshot.get("ports") or []:
                 act = assign_menu.addAction(f":{s['port']} ({s.get('label') or ''})")
                 act.triggered.connect(
-                    lambda _ch=False, sid=s["id"], sp=s["port"]: (
-                        store.update_port(sid, profile_id=prof["id"], enabled=True),
-                        self.run_bg(ctrl.restart_engine_if_running),
-                        self.refresh_ui(),
-                        self.set_status(self.t("msg_assigned", srv=prof["name"], port=sp)),
-                    )
+                    lambda _ch=False, s=s, p=prof: self._set_port_profile(s, p)
                 )
 
             a_ping = menu.addAction(self.t("ctx_ping_prof"))
@@ -2065,10 +2085,7 @@ def run_gui() -> int:
             prof = self._profile_by_id(items[0].data(0, Qt.ItemDataRole.UserRole + 1))
             if not prof:
                 return
-            store.update_port(slot["id"], profile_id=prof["id"], enabled=True)
-            self.run_bg(ctrl.restart_engine_if_running)
-            self.refresh_ui()
-            self.set_status(self.t("msg_assigned", srv=prof["name"], port=slot["port"]))
+            self._set_port_profile(slot, prof)
 
         def delete_selected_ports(self) -> None:
             items = self.ports_tree.selectedItems()
@@ -2107,6 +2124,7 @@ def run_gui() -> int:
                     QMessageBox.warning(self, self.t("msg_error"), str(res["last_error"]))
                 elif isinstance(res, dict) and res.get("running"):
                     self.set_status(self.t("status_running", engine=res.get("engine_kind") or "core"))
+                    self.run_bg(ctrl.check_ports)
                 else:
                     self.set_status(self.t("status_stopped"))
 
