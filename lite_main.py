@@ -845,7 +845,7 @@ QLabel#qrLinkBox {
 
 
 def run_gui(start_minimized: bool = False) -> int:
-    from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
+    from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QSize, Qt, QTimer, QUrl, Signal
     from PySide6.QtGui import (
         QAction,
         QActionGroup,
@@ -1082,6 +1082,77 @@ def run_gui(start_minimized: bool = False) -> int:
         def createHandle(self) -> QSplitterHandle:
             return ThemedSplitterHandle(self.orientation(), self)
 
+    class MacStyleComboBox(QComboBox):
+        """macOS-looking popup button: gray rounded, muted chevrons, no blue highlight."""
+
+        def __init__(self, parent: Any = None) -> None:
+            super().__init__(parent)
+            self._hover = False
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        def enterEvent(self, event: Any) -> None:
+            self._hover = True
+            self.update()
+            super().enterEvent(event)
+
+        def leaveEvent(self, event: Any) -> None:
+            self._hover = False
+            self.update()
+            super().leaveEvent(event)
+
+        def sizeHint(self) -> QSize:
+            sz = super().sizeHint()
+            sz.setHeight(max(sz.height(), 28))
+            sz.setWidth(max(sz.width(), 112) + 16)
+            return sz
+
+        def paintEvent(self, _event: Any) -> None:
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            dark = self.palette().color(QPalette.ColorRole.Window).lightness() < 128
+            if dark:
+                bg = QColor("#48484a" if self._hover else "#3a3a3c")
+                border = QColor("#636366" if self._hover else "#48484a")
+                fg = QColor("#f5f5f7")
+                arrow = QColor("#aeaeb2")
+            else:
+                bg = QColor("#e5e5ea" if self._hover else "#f2f2f7")
+                border = QColor("#aeaeb2" if self._hover else "#c7c7cc")
+                fg = QColor("#1c1c1e")
+                arrow = QColor("#6e6e73")
+            rect = self.rect().adjusted(0.5, 0.5, -0.5, -0.5)
+            painter.setPen(QPen(border, 1))
+            painter.setBrush(bg)
+            painter.drawRoundedRect(rect, 7, 7)
+
+            painter.setPen(fg)
+            painter.setFont(self.font())
+            text_rect = self.rect().adjusted(10, 0, -28, 0)
+            txt = painter.fontMetrics().elidedText(
+                self.currentText(), Qt.TextElideMode.ElideRight, max(0, text_rect.width())
+            )
+            painter.drawText(
+                text_rect,
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                txt,
+            )
+
+            cx = self.width() - 15.0
+            cy = self.height() / 2.0
+            pen = QPen(arrow, 1.5)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for sign in (-1, 1):
+                base_y = cy + sign * 1.4
+                tip_y = cy + sign * 5.0
+                painter.drawLine(QPointF(cx - 4.0, base_y), QPointF(cx, tip_y))
+                painter.drawLine(QPointF(cx, tip_y), QPointF(cx + 4.0, base_y))
+            painter.end()
+
+    LiteComboBox = MacStyleComboBox if sys.platform == "darwin" else QComboBox
+
     class NumericTreeItem(QTreeWidgetItem):
         """Tree item supporting numeric sorting via Qt.UserRole."""
 
@@ -1261,7 +1332,7 @@ def run_gui(start_minimized: bool = False) -> int:
             right_hdr.setSpacing(8)
             right_hdr.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
-            self.lang_cb = QComboBox(self)
+            self.lang_cb = LiteComboBox(self)
             self.lang_cb.setCursor(Qt.CursorShape.PointingHandCursor)
             self.lang_cb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self.lang_cb.setMinimumWidth(118)
@@ -1522,14 +1593,14 @@ def run_gui(start_minimized: bool = False) -> int:
             form.setVerticalSpacing(8)
 
             self.lbl_set_core = QLabel(self.page_settings)
-            self.set_core_cb = QComboBox(self.page_settings)
+            self.set_core_cb = LiteComboBox(self.page_settings)
             self.set_core_cb.setMaximumWidth(220)
             self.set_core_cb.addItems(["xray", "sing-box"])
             self.set_core_cb.setCurrentText(str(cur.get("core_engine") or "xray"))
             self._style_combo(self.set_core_cb)
 
             self.lbl_set_fp = QLabel(self.page_settings)
-            self.set_fp_cb = QComboBox(self.page_settings)
+            self.set_fp_cb = LiteComboBox(self.page_settings)
             self.set_fp_cb.setMaximumWidth(220)
             self.set_fp_cb.addItems(["ios", "chrome", "firefox", "link"])
             self.set_fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
