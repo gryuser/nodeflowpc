@@ -1490,22 +1490,23 @@ def run_gui(start_minimized: bool = False) -> int:
             right_hdr.setSpacing(8)
             right_hdr.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
-            self.lang_cb = LiteComboBox(self)
-            self.lang_cb.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.lang_cb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            self.lang_cb.setMinimumWidth(118)
-            for code, _short in LANGUAGES:
-                self.lang_cb.addItem(LANG_DISPLAY_NAMES.get(code, code), code)
-            self.lang_cb.currentIndexChanged.connect(self._on_lang_combo_changed)
-            right_hdr.addWidget(self.lang_cb)
+            self.btn_lang = QPushButton("En / 中文  ▾", self)
+            self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_lang.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_lang.setFixedHeight(30)
+            self.btn_lang.clicked.connect(self._open_lang_menu)
+            right_hdr.addWidget(self.btn_lang)
 
             self.btn_update = QPushButton("", self)
             self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_update.setFixedHeight(30)
             self.btn_update.clicked.connect(self.open_updates_dialog)
             right_hdr.addWidget(self.btn_update)
 
             self.btn_theme = QPushButton("", self)
             self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_theme.setFixedSize(36, 30)
+            self.btn_theme.setIconSize(QSize(16, 16))
             self.btn_theme.clicked.connect(self.toggle_theme)
             right_hdr.addWidget(self.btn_theme)
 
@@ -1716,10 +1717,14 @@ def run_gui(start_minimized: bool = False) -> int:
                 if view.viewport() is not None:
                     view.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
 
-        def _on_lang_combo_changed(self, idx: int) -> None:
-            code = self.lang_cb.itemData(idx)
-            if isinstance(code, str) and code and code != self.lang_code:
-                self.set_language(code)
+        def _open_lang_menu(self) -> None:
+            menu = QMenu(self)
+            for code, _short in LANGUAGES:
+                act = menu.addAction(LANG_DISPLAY_NAMES.get(code, code))
+                act.setCheckable(True)
+                act.setChecked(code == self.lang_code)
+                act.triggered.connect(lambda _ch=False, c=code: self.set_language(c))
+            self._exec_menu(menu, self.btn_lang.mapToGlobal(self.btn_lang.rect().bottomLeft()))
 
         def _apply_hand_cursors(self, root: QWidget) -> None:
             """Same hand cursor behaviour as Agy Unlock (cursor='hand2')."""
@@ -2117,9 +2122,10 @@ def run_gui(start_minimized: bool = False) -> int:
             self.setWindowTitle(f"{self.t('app_title')} v{APP_VERSION}")
             self.lbl_app_title.setText(self.t("app_title"))
 
-            # Theme button shows the target theme name (like Agy Unlock: "Светлая" in dark mode, "Тёмная" in light mode)
-            theme_lbl = self.t("theme_light") if self.theme_mode == "dark" else self.t("theme_dark")
-            self.btn_theme.setText(theme_lbl.split()[0] if " " in theme_lbl else theme_lbl)
+            # Theme button shows sun/moon icon only (no text)
+            self.btn_theme.setText("")
+            self.btn_theme.setIcon(self.icons["theme_sun"] if self.theme_mode == "dark" else self.icons["theme_moon"])
+            self.btn_theme.setToolTip(self.t("theme_light") if self.theme_mode == "dark" else self.t("theme_dark"))
 
             self._refresh_update_pill()
 
@@ -2133,12 +2139,6 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_add_port.setText(f"+ {self.t('btn_add')}")
             self.btn_sync.setText(self.t("btn_sync_subs"))
             self.btn_ping.setText(self.t("btn_ping"))
-
-            self.lang_cb.blockSignals(True)
-            lang_idx = self.lang_cb.findData(self.lang_code)
-            if lang_idx >= 0:
-                self.lang_cb.setCurrentIndex(lang_idx)
-            self.lang_cb.blockSignals(False)
 
             self.search_input.setPlaceholderText(self.t("filter_placeholder"))
             self.srv_search.setPlaceholderText(self.t("srv_filter_ph"))
@@ -2542,9 +2542,6 @@ def run_gui(start_minimized: bool = False) -> int:
                 for item in selected_items:
                     item.setSelected(True)
                 target = selected_items[0]
-            elif first_item is not None:
-                first_item.setSelected(True)
-                target = first_item
             else:
                 target = None
             if target is not None:
