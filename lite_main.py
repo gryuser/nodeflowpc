@@ -98,6 +98,20 @@ class LiteSingleInstance:
             self._mutex = None
 
 
+def _lite_trigger_path() -> Path:
+    return get_runtime_dir() / "nodeflowpc_lite_show.trigger"
+
+
+def _signal_existing_lite() -> None:
+    """Ask the already-running Lite instance to show its window."""
+    try:
+        trigger = _lite_trigger_path()
+        trigger.parent.mkdir(parents=True, exist_ok=True)
+        trigger.write_text(secrets.token_hex(8), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def _open_folder_in_os(path: Path) -> None:
     try:
         path.mkdir(parents=True, exist_ok=True)
@@ -1083,6 +1097,16 @@ def run_gui(start_minimized: bool = False) -> int:
             self._apply_theme()
             self._apply_texts()
             self.refresh_ui()
+
+            self.show_trigger_path = _lite_trigger_path()
+            try:
+                if self.show_trigger_path.exists():
+                    self.show_trigger_path.unlink()
+            except Exception:
+                pass
+            self.show_trigger_timer = QTimer(self)
+            self.show_trigger_timer.timeout.connect(self._poll_show_trigger)
+            self.show_trigger_timer.start(500)
 
             self.poll_timer = QTimer(self)
             self.poll_timer.timeout.connect(self.refresh_ui)
@@ -3031,6 +3055,14 @@ def run_gui(start_minimized: bool = False) -> int:
                 else:
                     self.show_window()
 
+        def _poll_show_trigger(self) -> None:
+            try:
+                if self.show_trigger_path.exists():
+                    self.show_trigger_path.unlink()
+                    self.show_window()
+            except Exception:
+                pass
+
         def show_window(self) -> None:
             self.showNormal()
             self.raise_()
@@ -3372,6 +3404,11 @@ def main() -> int:
 
     guard = LiteSingleInstance()
     if not args.allow_multiple and not guard.acquire():
+        _signal_existing_lite()
+        print(
+            "NodeFlowPC Lite уже запущен — попытался показать существующее окно.\n"
+            "Если окно не появилось, заверши старый процесс: pkill -f lite_main.py"
+        )
         return 0
     try:
         return run_gui(start_minimized=args.minimized)
