@@ -3701,6 +3701,12 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.run_bg(_work, _done)
 
             def do_apply() -> None:
+                # Stop core binaries synchronously before PyInstaller exits so _MEI temp dir cleans up cleanly
+                try:
+                    ctrl.stop_background_tasks()
+                    engine.stop()
+                except Exception:
+                    pass
                 res = apply_staged_update(
                     app_dir=get_app_install_dir(),
                     runtime_dir=get_runtime_dir(),
