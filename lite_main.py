@@ -800,8 +800,9 @@ QLabel#cellArrowLbl {
 
 def run_gui() -> int:
     from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
-    from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QPalette
+    from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPalette, QShortcut
     from PySide6.QtWidgets import (
+        QAbstractItemView,
         QApplication,
         QButtonGroup,
         QCheckBox,
@@ -1149,10 +1150,12 @@ def run_gui() -> int:
             self.ports_tree.setAlternatingRowColors(True)
             self.ports_tree.setUniformRowHeights(True)
             self.ports_tree.setSortingEnabled(True)
+            self.ports_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
             self.ports_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             self.ports_tree.customContextMenuRequested.connect(self._on_ports_context_menu)
             self.ports_tree.itemSelectionChanged.connect(self._on_ports_selected)
             self.ports_tree.itemDoubleClicked.connect(self._on_ports_double_click)
+            self._bind_delete_shortcuts(self.ports_tree, self.delete_selected_ports)
 
             hdr = self.ports_tree.header()
             hdr.setStretchLastSection(True)
@@ -1167,17 +1170,17 @@ def run_gui() -> int:
 
             self._build_tab_servers()
             self._build_tab_subs()
-            self._build_tab_general()
+            self._build_tab_settings()
 
             self.main_stack.addWidget(self.ports_tree)
             self.main_stack.addWidget(self.page_servers)
             self.main_stack.addWidget(self.page_subs)
-            self.main_stack.addWidget(self.page_general)
+            self.main_stack.addWidget(self.page_settings)
             mc_lay.addWidget(self.main_stack, 1)
 
             top_lay.addWidget(self.main_card, 1)
 
-            # --- ACTION BUTTONS ROW (Responsive FlowLayout so text never clips) ---
+            # --- ACTION BUTTONS ROW (Clean single row without redundant buttons) ---
             act_wrap = QWidget(top_wrap)
             act_row = FlowLayout(act_wrap, spacing=6)
 
@@ -1196,10 +1199,6 @@ def run_gui() -> int:
             self.btn_add_port.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_add_port.clicked.connect(lambda: self.open_port_dialog(None))
 
-            self.btn_add_link = QPushButton("", act_wrap)
-            self.btn_add_link.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_add_link.clicked.connect(self.open_links_dialog)
-
             self.btn_sync = QPushButton("", act_wrap)
             self.btn_sync.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_sync.clicked.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
@@ -1208,23 +1207,12 @@ def run_gui() -> int:
             self.btn_ping.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_ping.clicked.connect(self.smart_ping)
 
-            self.btn_del = QPushButton("", act_wrap)
-            self.btn_del.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_del.clicked.connect(self.delete_selected_port)
-
-            self.btn_settings = QPushButton("", act_wrap)
-            self.btn_settings.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_settings.clicked.connect(self.open_settings_dialog)
-
             for b in (
                 self.btn_start,
                 self.btn_add_port,
                 self.btn_stop,
-                self.btn_add_link,
                 self.btn_sync,
                 self.btn_ping,
-                self.btn_del,
-                self.btn_settings,
             ):
                 act_row.addWidget(b)
 
@@ -1275,84 +1263,73 @@ def run_gui() -> int:
             self.filter_proto = "__all__"
             self.render_ports_table()
 
-        def _build_tab_general(self) -> None:
-            self.page_general = QWidget(self)
-            lay = QVBoxLayout(self.page_general)
-            lay.setContentsMargins(12, 10, 12, 8)
-            lay.setSpacing(8)
+        def _bind_delete_shortcuts(self, widget: QWidget, callback: Any) -> None:
+            for key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+                sc = QShortcut(QKeySequence(key), widget)
+                sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+                sc.activated.connect(callback)
 
-            self.gen_empty_lbl = QLabel(self.page_general)
-            self.gen_empty_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-            lay.addWidget(self.gen_empty_lbl)
+        def _build_tab_settings(self) -> None:
+            self.page_settings = QWidget(self)
+            lay = QVBoxLayout(self.page_settings)
+            lay.setContentsMargins(14, 12, 14, 10)
+            lay.setSpacing(10)
 
-            self.gen_content = QWidget(self.page_general)
-            gl = QVBoxLayout(self.gen_content)
-            gl.setContentsMargins(0, 0, 0, 0)
-            gl.setSpacing(10)
+            cur = store.get_settings()
+            form = QFormLayout()
+            form.setHorizontalSpacing(16)
+            form.setVerticalSpacing(8)
 
-            grid = QGridLayout()
-            grid.setHorizontalSpacing(14)
-            grid.setVerticalSpacing(6)
+            self.lbl_set_core = QLabel(self.page_settings)
+            self.set_core_cb = QComboBox(self.page_settings)
+            self.set_core_cb.setMaximumWidth(220)
+            self.set_core_cb.addItems(["xray", "sing-box"])
+            self.set_core_cb.setCurrentText(str(cur.get("core_engine") or "xray"))
 
-            self.gen_k: dict[str, QLabel] = {}
-            self.gen_v: dict[str, QLabel] = {}
-            self.gen_spec = [
-                ("port_addr", "gen_port_addr", 0, 0),
-                ("lan_addr", "gen_lan_addr", 0, 2),
-                ("server", "gen_server", 1, 0),
-                ("group", "gen_group", 1, 2),
-                ("proto", "gen_proto", 2, 0),
-                ("auth", "gen_auth", 2, 2),
-                ("exit_ip", "gen_exit_ip", 3, 0),
-                ("ping", "gen_ping", 3, 2),
-            ]
-            bold_font = QFont()
-            bold_font.setBold(True)
-            for fid, _tkey, r, c in self.gen_spec:
-                lk = QLabel(self.gen_content)
-                lk.setFont(bold_font)
-                lv = QLabel("—", self.gen_content)
-                lv.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-                grid.addWidget(lk, r, c)
-                grid.addWidget(lv, r, c + 1)
-                self.gen_k[fid] = lk
-                self.gen_v[fid] = lv
-            grid.setColumnStretch(1, 1)
-            grid.setColumnStretch(3, 1)
-            gl.addLayout(grid)
+            self.lbl_set_fp = QLabel(self.page_settings)
+            self.set_fp_cb = QComboBox(self.page_settings)
+            self.set_fp_cb.setMaximumWidth(220)
+            self.set_fp_cb.addItems(["ios", "chrome", "firefox", "safari", "edge", "random", "keep"])
+            self.set_fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
 
-            act_row = QHBoxLayout()
-            act_row.setSpacing(6)
-            self.btn_gen_pick = QPushButton(self.gen_content)
-            self.btn_gen_toggle = QPushButton(self.gen_content)
-            self.btn_gen_check = QPushButton(self.gen_content)
-            self.btn_gen_edit = QPushButton(self.gen_content)
-            self.btn_gen_copy = QPushButton(self.gen_content)
-            self.btn_gen_lan = QPushButton(self.gen_content)
-            self.btn_gen_fw = QPushButton(self.gen_content)
+            self.set_glan_cb = QCheckBox(self.page_settings)
+            self.set_glan_cb.setChecked(bool(cur.get("allow_lan", False)))
 
-            self.btn_gen_pick.clicked.connect(self._gen_pick_server)
-            self.btn_gen_toggle.clicked.connect(self._gen_toggle_port)
-            self.btn_gen_check.clicked.connect(self._gen_check_port)
-            self.btn_gen_edit.clicked.connect(self._gen_edit_port)
-            self.btn_gen_copy.clicked.connect(self._gen_copy_addr)
-            self.btn_gen_lan.clicked.connect(self._gen_copy_lan)
-            self.btn_gen_fw.clicked.connect(self._gen_open_fw)
+            self.set_sync_cb = QCheckBox(self.page_settings)
+            self.set_sync_cb.setChecked(bool(cur.get("sync_enabled", True)))
 
-            for b in (
-                self.btn_gen_pick,
-                self.btn_gen_toggle,
-                self.btn_gen_check,
-                self.btn_gen_edit,
-                self.btn_gen_copy,
-                self.btn_gen_lan,
-                self.btn_gen_fw,
-            ):
-                act_row.addWidget(b)
-            act_row.addStretch(1)
-            gl.addLayout(act_row)
-            gl.addStretch(1)
-            lay.addWidget(self.gen_content)
+            self.set_upd_cb = QCheckBox(self.page_settings)
+            self.set_upd_cb.setChecked(bool(cur.get("auto_check_updates", True)))
+
+            form.addRow(self.lbl_set_core, self.set_core_cb)
+            form.addRow(self.lbl_set_fp, self.set_fp_cb)
+            form.addRow(self.set_glan_cb)
+            form.addRow(self.set_sync_cb)
+            form.addRow(self.set_upd_cb)
+            lay.addLayout(form)
+
+            btn_row = QHBoxLayout()
+            self.btn_set_save = QPushButton(self.page_settings)
+            self.btn_set_save.setObjectName("btnPrimary")
+            self.btn_set_save.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_set_save.clicked.connect(self._save_inline_settings)
+            btn_row.addWidget(self.btn_set_save)
+            btn_row.addStretch(1)
+            lay.addLayout(btn_row)
+            lay.addStretch(1)
+
+        def _save_inline_settings(self) -> None:
+            store.update_settings({
+                "core_engine": self.set_core_cb.currentText(),
+                "utls_fingerprint": self.set_fp_cb.currentText(),
+                "allow_lan": self.set_glan_cb.isChecked(),
+                "sync_enabled": self.set_sync_cb.isChecked(),
+                "auto_check_updates": self.set_upd_cb.isChecked(),
+            })
+            if engine.is_running():
+                self.run_bg(ctrl.restart_engine_if_running)
+            self.refresh_ui()
+            self.set_status(self.t("msg_done"))
 
         def _build_tab_servers(self) -> None:
             self.page_servers = QWidget(self)
@@ -1384,9 +1361,11 @@ def run_gui() -> int:
             self.profs_tree.setAlternatingRowColors(True)
             self.profs_tree.setUniformRowHeights(True)
             self.profs_tree.setSortingEnabled(True)
+            self.profs_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
             self.profs_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             self.profs_tree.customContextMenuRequested.connect(self._on_profs_context_menu)
             self.profs_tree.itemDoubleClicked.connect(lambda *_: self.assign_selected_profile_to_selected_port())
+            self._bind_delete_shortcuts(self.profs_tree, self.delete_selected_profiles)
             self.profs_tree.header().setStretchLastSection(True)
             self.profs_tree.setColumnWidth(0, 290)
             self.profs_tree.setColumnWidth(1, 80)
@@ -1398,42 +1377,16 @@ def run_gui() -> int:
             self.page_subs = QWidget(self)
             lay = QVBoxLayout(self.page_subs)
             lay.setContentsMargins(6, 6, 6, 6)
-            lay.setSpacing(5)
+            lay.setSpacing(6)
 
             bar = QHBoxLayout()
-            bar.setSpacing(5)
-            self.lbl_sub_url = QLabel(self.page_subs)
-            self.ent_sub_url = QLineEdit(self.page_subs)
-            self.lbl_sub_name = QLabel(self.page_subs)
-            self.ent_sub_name = QLineEdit(self.page_subs)
-            self.ent_sub_name.setFixedWidth(130)
-            self.btn_sub_add = QPushButton(self.page_subs)
-            self.btn_sub_links = QPushButton(self.page_subs)
-            self.btn_sub_sync = QPushButton(self.page_subs)
-            self.btn_sub_rename = QPushButton(self.page_subs)
-            self.btn_sub_copy = QPushButton(self.page_subs)
-            self.btn_sub_del = QPushButton(self.page_subs)
-
-            self.btn_sub_add.clicked.connect(self.add_sub_action)
-            self.btn_sub_links.clicked.connect(self.open_links_dialog)
-            self.btn_sub_sync.clicked.connect(self.sync_selected_sub)
-            self.btn_sub_rename.clicked.connect(self.rename_selected_sub)
-            self.btn_sub_copy.clicked.connect(self.copy_selected_sub)
-            self.btn_sub_del.clicked.connect(self.delete_selected_sub)
-
-            bar.addWidget(self.lbl_sub_url)
-            bar.addWidget(self.ent_sub_url, 1)
-            bar.addWidget(self.lbl_sub_name)
-            bar.addWidget(self.ent_sub_name)
-            for b in (
-                self.btn_sub_add,
-                self.btn_sub_links,
-                self.btn_sub_sync,
-                self.btn_sub_rename,
-                self.btn_sub_copy,
-                self.btn_sub_del,
-            ):
-                bar.addWidget(b)
+            bar.setSpacing(6)
+            self.btn_sub_add_dlg = QPushButton(self.page_subs)
+            self.btn_sub_add_dlg.setObjectName("btnPrimary")
+            self.btn_sub_add_dlg.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_sub_add_dlg.clicked.connect(self.open_add_sub_dialog)
+            bar.addWidget(self.btn_sub_add_dlg)
+            bar.addStretch(1)
             lay.addLayout(bar)
 
             self.subs_tree = QTreeWidget(self.page_subs)
@@ -1441,6 +1394,10 @@ def run_gui() -> int:
             self.subs_tree.setRootIsDecorated(False)
             self.subs_tree.setAlternatingRowColors(True)
             self.subs_tree.setUniformRowHeights(True)
+            self.subs_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+            self.subs_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.subs_tree.customContextMenuRequested.connect(self._on_subs_context_menu)
+            self._bind_delete_shortcuts(self.subs_tree, self.delete_selected_subs)
             self.subs_tree.header().setStretchLastSection(True)
             self.subs_tree.setColumnWidth(0, 180)
             self.subs_tree.setColumnWidth(1, 410)
@@ -1544,16 +1501,13 @@ def run_gui() -> int:
             self.tab_buttons[0].setText(self.t("menu_ports"))
             self.tab_buttons[1].setText(self.t("btab_servers"))
             self.tab_buttons[2].setText(self.t("btab_subs"))
-            self.tab_buttons[3].setText(self.t("btab_general"))
+            self.tab_buttons[3].setText(self.t("btn_settings"))
 
             self.btn_start.setText(self.t("btn_start"))
             self.btn_stop.setText(self.t("btn_stop"))
             self.btn_add_port.setText(f"+ {self.t('btn_add_port')}")
-            self.btn_add_link.setText(self.t("btn_add_link"))
             self.btn_sync.setText(self.t("btn_sync_subs"))
             self.btn_ping.setText(self.t("btn_ping"))
-            self.btn_del.setText(self.t("btn_delete"))
-            self.btn_settings.setText(self.t("btn_settings"))
 
             self.search_input.setPlaceholderText(self.t("filter_placeholder"))
             self.srv_search.setPlaceholderText(self.t("srv_filter_ph"))
@@ -1581,29 +1535,17 @@ def run_gui() -> int:
                 self.t("col_sub_sync"),
             ])
 
-            self.gen_empty_lbl.setText(self.t("gen_no_selection"))
-            for fid, tkey, _r, _c in self.gen_spec:
-                self.gen_k[fid].setText(self.t(tkey))
-
-            self.btn_gen_pick.setText(self.t("gen_btn_pick"))
-            self.btn_gen_toggle.setText(self.t("gen_btn_toggle"))
-            self.btn_gen_check.setText(self.t("gen_btn_check"))
-            self.btn_gen_edit.setText(self.t("gen_btn_edit"))
-            self.btn_gen_copy.setText(self.t("gen_btn_copy"))
-            self.btn_gen_lan.setText(self.t("gen_btn_lan"))
-            self.btn_gen_fw.setText(self.t("gen_btn_fw"))
-
             self.btn_srv_assign.setText(self.t("srv_assign_btn"))
             self.btn_srv_ping.setText(self.t("srv_ping_btn"))
 
-            self.lbl_sub_url.setText(self.t("sub_add_url"))
-            self.lbl_sub_name.setText(self.t("sub_add_name"))
-            self.btn_sub_add.setText(self.t("sub_btn_add"))
-            self.btn_sub_links.setText(self.t("sub_btn_add_links"))
-            self.btn_sub_sync.setText(self.t("sub_btn_sync"))
-            self.btn_sub_rename.setText(self.t("sub_btn_rename"))
-            self.btn_sub_copy.setText(self.t("sub_btn_copy"))
-            self.btn_sub_del.setText(self.t("sub_btn_del"))
+            self.btn_sub_add_dlg.setText(f"+ {self.t('sub_btn_add_dlg')}")
+
+            self.lbl_set_core.setText(self.t("set_core"))
+            self.lbl_set_fp.setText(self.t("set_fp"))
+            self.set_glan_cb.setText(self.t("set_global_lan"))
+            self.set_sync_cb.setText(self.t("set_sync"))
+            self.set_upd_cb.setText(self.t("set_auto_updates"))
+            self.btn_set_save.setText(self.t("btn_save"))
 
             self.lbl_log_title.setText(self.t("btab_logs").upper())
             self.btn_log_pause.setText(self.t("log_resume") if self.log_paused else self.t("log_pause"))
@@ -1836,50 +1778,6 @@ def run_gui() -> int:
             else:
                 self.selected_port_id = None
             self.ports_tree.blockSignals(False)
-            self.render_general_inspector()
-
-        def render_general_inspector(self) -> None:
-            slot = next((s for s in (self.snapshot.get("ports") or []) if s["id"] == self.selected_port_id), None)
-            if not slot:
-                self.gen_content.hide()
-                self.gen_empty_lbl.show()
-                return
-
-            self.gen_empty_lbl.hide()
-            self.gen_content.show()
-
-            global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
-            is_lan = global_lan or bool(slot.get("allow_lan"))
-            lan_ip = get_local_lan_ip() or "127.0.0.1"
-            pr = self._profile_by_id(slot.get("profile_id"))
-            chk = slot.get("last_check") or {}
-
-            self.gen_v["port_addr"].setText(f"127.0.0.1:{slot['port']}  (HTTP + SOCKS5)")
-            self.gen_v["lan_addr"].setText(f"{lan_ip}:{slot['port']}" if is_lan else "— (127.0.0.1 only)")
-            self.gen_v["server"].setText(slot.get("profile_name") or self.t("empty_slot"))
-            if slot.get("profile_id"):
-                grp_txt = (
-                    self.t("source_manual")
-                    if slot.get("profile_source_type") == "manual"
-                    else (slot.get("profile_source_name") or "—")
-                )
-            else:
-                grp_txt = "—"
-            self.gen_v["group"].setText(grp_txt)
-            self.gen_v["proto"].setText(str(pr.get("protocol")).upper() if pr else "—")
-            if is_lan and slot.get("lan_auth_enabled") and slot.get("lan_user"):
-                self.gen_v["auth"].setText(self.t("gen_auth_yes", user=slot["lan_user"]))
-            else:
-                self.gen_v["auth"].setText(self.t("gen_auth_no"))
-
-            if chk.get("ok"):
-                cc = f" [{chk['country_code']}]" if chk.get("country_code") else ""
-                self.gen_v["exit_ip"].setText(f"{chk.get('ip', 'OK')}{cc}")
-            elif chk.get("error"):
-                self.gen_v["exit_ip"].setText(f"✕ {chk['error'][:64]}")
-            else:
-                self.gen_v["exit_ip"].setText("—")
-            self.gen_v["ping"].setText(f"{chk['ping_ms']} ms" if chk.get("ping_ms") is not None else "—")
 
         def render_profiles_table(self) -> None:
             profs = list(self.snapshot.get("profiles") or [])
@@ -1990,7 +1888,6 @@ def run_gui() -> int:
         def _on_ports_selected(self) -> None:
             items = self.ports_tree.selectedItems()
             self.selected_port_id = items[0].data(0, Qt.ItemDataRole.UserRole + 1) if items else None
-            self.render_general_inspector()
 
         def _open_port_server_menu(self, slot: dict[str, Any], anchor_btn: QWidget) -> None:
             menu = QMenu(self)
@@ -2054,7 +1951,7 @@ def run_gui() -> int:
 
             menu.addSeparator()
             a_del = menu.addAction(self.icons["delete"], self.t("ctx_delete"))
-            a_del.triggered.connect(lambda: self._confirm_delete_port(slot))
+            a_del.triggered.connect(self.delete_selected_ports)
             menu.exec(self.ports_tree.viewport().mapToGlobal(pos))
 
         def _on_profs_context_menu(self, pos: Any) -> None:
@@ -2085,8 +1982,29 @@ def run_gui() -> int:
             a_ren.triggered.connect(lambda: self._rename_profile(prof))
             menu.addSeparator()
             a_del = menu.addAction(self.icons["delete"], self.t("ctx_delete"))
-            a_del.triggered.connect(lambda: self._delete_profile(prof))
+            a_del.triggered.connect(self.delete_selected_profiles)
             menu.exec(self.profs_tree.viewport().mapToGlobal(pos))
+
+        def _on_subs_context_menu(self, pos: Any) -> None:
+            item = self.subs_tree.itemAt(pos)
+            if item is None:
+                return
+            sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
+            sub = next((s for s in (self.snapshot.get("subscriptions") or []) if s["id"] == sid), None)
+            if not sub:
+                return
+
+            menu = QMenu(self)
+            a_sync = menu.addAction(self.icons["sync"], self.t("sub_btn_sync"))
+            a_sync.triggered.connect(lambda: self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"])))
+            a_ren = menu.addAction(self.t("sub_btn_rename"))
+            a_ren.triggered.connect(lambda: self._rename_sub(sub))
+            a_copy = menu.addAction(self.t("sub_btn_copy"))
+            a_copy.triggered.connect(lambda: self.copy_to_clipboard(sub["url"]))
+            menu.addSeparator()
+            a_del = menu.addAction(self.icons["delete"], self.t("sub_btn_del"))
+            a_del.triggered.connect(self.delete_selected_subs)
+            menu.exec(self.subs_tree.viewport().mapToGlobal(pos))
 
         def _rename_profile(self, prof: dict[str, Any]) -> None:
             new_n, ok = QInputDialog.getText(self, self.t("ctx_rename"), self.t("dlg_port_label"), text=prof["name"])
@@ -2094,9 +2012,22 @@ def run_gui() -> int:
                 store.rename_profile(prof["id"], new_n.strip())
                 self.refresh_ui()
 
-        def _delete_profile(self, prof: dict[str, Any]) -> None:
-            if QMessageBox.question(self, self.t("ctx_delete"), self.t("msg_confirm_del", name=prof["name"])) == QMessageBox.StandardButton.Yes:
-                store.delete_profile(prof["id"])
+        def delete_selected_profiles(self) -> None:
+            items = self.profs_tree.selectedItems()
+            if not items:
+                return
+            pids = [it.data(0, Qt.ItemDataRole.UserRole + 1) for it in items]
+            pids = [pid for pid in pids if pid]
+            if not pids:
+                return
+            label = (
+                (self._profile_by_id(pids[0]) or {}).get("name", pids[0])
+                if len(pids) == 1
+                else str(len(pids))
+            )
+            if QMessageBox.question(self, self.t("ctx_delete"), self.t("msg_confirm_del", name=label)) == QMessageBox.StandardButton.Yes:
+                for pid in pids:
+                    store.delete_profile(pid)
                 self.run_bg(ctrl.restart_engine_if_running)
                 self.refresh_ui()
 
@@ -2116,16 +2047,24 @@ def run_gui() -> int:
             self.refresh_ui()
             self.set_status(self.t("msg_assigned", srv=prof["name"], port=slot["port"]))
 
-        def _confirm_delete_port(self, slot: dict[str, Any]) -> None:
-            if QMessageBox.question(self, self.t("ctx_delete"), self.t("msg_confirm_del", name=f":{slot['port']}")) == QMessageBox.StandardButton.Yes:
-                store.delete_port(slot["id"])
+        def delete_selected_ports(self) -> None:
+            items = self.ports_tree.selectedItems()
+            if not items:
+                return
+            sids = [it.data(0, Qt.ItemDataRole.UserRole + 1) for it in items]
+            sids = [sid for sid in sids if sid]
+            if not sids:
+                return
+            if len(sids) == 1:
+                slot = next((s for s in (self.snapshot.get("ports") or []) if s["id"] == sids[0]), None)
+                label = f":{slot['port']}" if slot else sids[0]
+            else:
+                label = str(len(sids))
+            if QMessageBox.question(self, self.t("ctx_delete"), self.t("msg_confirm_del", name=label)) == QMessageBox.StandardButton.Yes:
+                for sid in sids:
+                    store.delete_port(sid)
                 self.run_bg(ctrl.restart_engine_if_running)
                 self.refresh_ui()
-
-        def delete_selected_port(self) -> None:
-            slot = self._get_selected_slot()
-            if slot:
-                self._confirm_delete_port(slot)
 
         def start_engine_action(self) -> None:
             ports = store.get_ports()
@@ -2167,110 +2106,29 @@ def run_gui() -> int:
             else:
                 self.run_bg(ctrl.check_ports)
 
-        # --- General Inspector buttons ---
-        def _gen_pick_server(self) -> None:
-            slot = self._get_selected_slot()
-            if not slot:
-                return
-            menu = QMenu(self)
-            self._populate_pick_server_menu(menu, slot)
-            menu.exec(self.btn_gen_pick.mapToGlobal(self.btn_gen_pick.rect().bottomLeft()))
-
-        def _gen_toggle_port(self) -> None:
-            slot = self._get_selected_slot()
-            if not slot:
-                return
-            store.update_port(slot["id"], enabled=not bool(slot.get("enabled")))
-            self.run_bg(ctrl.restart_engine_if_running)
-            self.refresh_ui()
-
-        def _gen_check_port(self) -> None:
-            slot = self._get_selected_slot()
-            if slot:
-                self.run_bg(lambda: ctrl.check_ports(slot_id=slot["id"]))
-
-        def _gen_edit_port(self) -> None:
-            slot = self._get_selected_slot()
-            if slot:
-                self.open_port_dialog(slot)
-
-        def _gen_copy_addr(self) -> None:
-            slot = self._get_selected_slot()
-            if slot:
-                self.copy_to_clipboard(f"127.0.0.1:{slot['port']}")
-
-        def _gen_copy_lan(self) -> None:
-            slot = self._get_selected_slot()
-            if slot:
-                self.copy_to_clipboard(self._build_lan_link(slot))
-
-        def _gen_open_fw(self) -> None:
-            slot = self._get_selected_slot()
-            if not slot:
-                return
-            pnum = int(slot["port"])
-
-            def _done(res: Any, err: Any) -> None:
-                if err or not (res and res.get("ok")):
-                    QMessageBox.critical(self, self.t("msg_error"), err or (res or {}).get("error", "Error"))
-                else:
-                    QMessageBox.information(self, self.t("msg_done"), f"Firewall OK (port {pnum})")
-
-            self.run_bg(lambda: open_lan_port_in_firewall(pnum), _done)
-
         # --- Subscription actions ---
-        def add_sub_action(self) -> None:
-            url = self.ent_sub_url.text().strip()
-            name = self.ent_sub_name.text().strip()
-            if not url:
-                return
-            if url.lower().startswith(("vless://", "vmess://", "trojan://", "ss://", "socks://", "socks5://")):
-                parsed, errs = parse_subscription_content(url)
-                if not parsed:
-                    QMessageBox.critical(self, self.t("msg_error"), errs[0] if errs else "Invalid link")
-                    return
-                store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
-                self.ent_sub_url.clear()
-                self.refresh_ui()
-                return
-            try:
-                sub = store.add_subscription(name, url)
-                self.ent_sub_url.clear()
-                self.ent_sub_name.clear()
-                self.refresh_ui()
-                self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"]))
-            except Exception as exc:
-                QMessageBox.critical(self, self.t("msg_error"), str(exc))
-
-        def _get_selected_sub(self) -> dict[str, Any] | None:
-            items = self.subs_tree.selectedItems()
-            if not items:
-                return None
-            sid = items[0].data(0, Qt.ItemDataRole.UserRole + 1)
-            return next((s for s in (self.snapshot.get("subscriptions") or []) if s["id"] == sid), None)
-
-        def sync_selected_sub(self) -> None:
-            sub = self._get_selected_sub()
-            self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"] if sub else None))
-
-        def rename_selected_sub(self) -> None:
-            sub = self._get_selected_sub()
-            if not sub:
-                return
+        def _rename_sub(self, sub: dict[str, Any]) -> None:
             new_n, ok = QInputDialog.getText(self, self.t("sub_btn_rename"), self.t("col_sub_name"), text=sub["name"])
             if ok and new_n.strip():
                 store.rename_subscription(sub["id"], new_n.strip())
                 self.refresh_ui()
 
-        def copy_selected_sub(self) -> None:
-            sub = self._get_selected_sub()
-            if sub:
-                self.copy_to_clipboard(sub["url"])
-
-        def delete_selected_sub(self) -> None:
-            sub = self._get_selected_sub()
-            if sub and QMessageBox.question(self, self.t("sub_btn_del"), self.t("msg_confirm_del", name=sub["name"])) == QMessageBox.StandardButton.Yes:
-                store.delete_subscription(sub["id"], remove_profiles=True)
+        def delete_selected_subs(self) -> None:
+            items = self.subs_tree.selectedItems()
+            if not items:
+                return
+            sids = [it.data(0, Qt.ItemDataRole.UserRole + 1) for it in items]
+            sids = [sid for sid in sids if sid]
+            if not sids:
+                return
+            if len(sids) == 1:
+                sub = next((s for s in (self.snapshot.get("subscriptions") or []) if s["id"] == sids[0]), None)
+                label = sub["name"] if sub else sids[0]
+            else:
+                label = str(len(sids))
+            if QMessageBox.question(self, self.t("sub_btn_del"), self.t("msg_confirm_del", name=label)) == QMessageBox.StandardButton.Yes:
+                for sid in sids:
+                    store.delete_subscription(sid, remove_profiles=True)
                 self.run_bg(ctrl.restart_engine_if_running)
                 self.refresh_ui()
 
@@ -2361,91 +2219,102 @@ def run_gui() -> int:
                 except Exception as exc:
                     QMessageBox.critical(self, self.t("msg_error"), str(exc))
 
-        def open_links_dialog(self) -> None:
+        def open_add_sub_dialog(self) -> None:
             dlg = QDialog(self)
-            dlg.setWindowTitle(self.t("dlg_links_title"))
-            dlg.resize(560, 300)
+            dlg.setWindowTitle(self.t("sub_btn_add_dlg"))
+            dlg.resize(520, 340)
             lay = QVBoxLayout(dlg)
+            lay.setContentsMargins(16, 14, 16, 14)
+            lay.setSpacing(10)
+
+            hint = QLabel(self.t("sub_add_hint"), dlg)
+            hint.setObjectName("appSubtitle")
+            hint.setWordWrap(True)
+            lay.addWidget(hint)
+
+            name_row = QHBoxLayout()
+            name_lbl = QLabel(self.t("sub_add_name"), dlg)
+            name_ed = QLineEdit(dlg)
+            name_ed.setPlaceholderText(self.t("sub_name_optional"))
+            name_row.addWidget(name_lbl)
+            name_row.addWidget(name_ed, 1)
+            lay.addLayout(name_row)
+
+            url_lbl = QLabel(self.t("sub_add_links_lbl"), dlg)
+            lay.addWidget(url_lbl)
 
             txt = QPlainTextEdit(dlg)
             mono = QFont("Consolas" if sys.platform == "win32" else "Menlo", 9)
             txt.setFont(mono)
-            lay.addWidget(txt)
+            txt.setPlaceholderText("https://...\nvless://...\nsocks5://...")
+            lay.addWidget(txt, 1)
 
             btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
-            btns.button(QDialogButtonBox.StandardButton.Ok).setText(self.t("dlg_links_btn"))
+            ok_btn = btns.button(QDialogButtonBox.StandardButton.Ok)
+            ok_btn.setText(self.t("sub_btn_add"))
+            ok_btn.setObjectName("btnPrimary")
             btns.accepted.connect(dlg.accept)
             btns.rejected.connect(dlg.reject)
             lay.addWidget(btns)
 
-            if dlg.exec() == QDialog.DialogCode.Accepted:
-                raw = txt.toPlainText().strip()
-                if not raw:
-                    return
-                if raw.lower().startswith(("http://", "https://")) and "\n" not in raw:
-                    try:
-                        sub = store.add_subscription("", raw)
-                        self.refresh_ui()
-                        self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"]))
-                        return
-                    except Exception as exc:
-                        QMessageBox.critical(self, self.t("msg_error"), str(exc))
-                        return
-                parsed, errs = parse_subscription_content(raw)
-                if not parsed:
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+
+            raw = txt.toPlainText().strip()
+            if not raw:
+                return
+            custom_name = name_ed.text().strip()
+
+            sub_urls: list[str] = []
+            proxy_lines: list[str] = []
+            for line in raw.splitlines():
+                s = line.strip()
+                if not s or s.startswith("#"):
+                    continue
+                low = s.lower()
+                if low.startswith(("vless://", "vmess://", "trojan://", "ss://", "socks://", "socks5://")):
+                    proxy_lines.append(s)
+                elif low.startswith(("http://", "https://")):
+                    # HTTP proxy link (e.g. http://user:pass@192.168.1.5:20856) vs subscription URL
+                    parsed_u = urllib.parse.urlparse(s)
+                    has_port = parsed_u.port is not None
+                    is_plain_proxy = has_port and (parsed_u.path in ("", "/")) and not parsed_u.query
+                    if is_plain_proxy:
+                        proxy_lines.append(s)
+                    else:
+                        sub_urls.append(s)
+                else:
+                    proxy_lines.append(s)
+
+            added_subs: list[str] = []
+            for u in sub_urls:
+                try:
+                    sub = store.add_subscription(custom_name if len(sub_urls) == 1 else "", u)
+                    added_subs.append(sub["id"])
+                except Exception as exc:
+                    QMessageBox.critical(self, self.t("msg_error"), str(exc))
+
+            added_profs = 0
+            if proxy_lines:
+                parsed, errs = parse_subscription_content("\n".join(proxy_lines))
+                if parsed:
+                    store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
+                    added_profs = len(parsed)
+                elif not added_subs:
                     QMessageBox.critical(self, self.t("msg_error"), errs[0] if errs else "No valid links found")
                     return
-                store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
-                self.refresh_ui()
-                self.set_status(f"+{len(parsed)}")
+
+            self.refresh_ui()
+            if added_subs:
+                for sid in added_subs:
+                    self.run_bg(lambda sub_id=sid: ctrl.sync_subscriptions(sub_id=sub_id))
+            if added_profs:
+                self.set_status(f"+{added_profs}")
 
         def open_settings_dialog(self) -> None:
-            cur = store.get_settings()
-            dlg = QDialog(self)
-            dlg.setWindowTitle(self.t("dlg_settings_title"))
-            dlg.setMinimumWidth(360)
-
-            form = QFormLayout(dlg)
-            core_cb = QComboBox(dlg)
-            core_cb.addItems(["xray", "sing-box"])
-            core_cb.setCurrentText(str(cur.get("core_engine") or "xray"))
-
-            fp_cb = QComboBox(dlg)
-            fp_cb.addItems(["ios", "chrome", "firefox", "safari", "edge", "random", "keep"])
-            fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
-
-            glan_cb = QCheckBox(self.t("set_global_lan"), dlg)
-            glan_cb.setChecked(bool(cur.get("allow_lan", False)))
-
-            sync_cb = QCheckBox(self.t("set_sync"), dlg)
-            sync_cb.setChecked(bool(cur.get("sync_enabled", True)))
-
-            upd_cb = QCheckBox(self.t("set_auto_updates"), dlg)
-            upd_cb.setChecked(bool(cur.get("auto_check_updates", True)))
-
-            form.addRow(self.t("set_core"), core_cb)
-            form.addRow(self.t("set_fp"), fp_cb)
-            form.addRow(glan_cb)
-            form.addRow(sync_cb)
-            form.addRow(upd_cb)
-
-            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, dlg)
-            btns.accepted.connect(dlg.accept)
-            btns.rejected.connect(dlg.reject)
-            form.addRow(btns)
-
-            if dlg.exec() == QDialog.DialogCode.Accepted:
-                store.update_settings({
-                    "core_engine": core_cb.currentText(),
-                    "utls_fingerprint": fp_cb.currentText(),
-                    "allow_lan": glan_cb.isChecked(),
-                    "sync_enabled": sync_cb.isChecked(),
-                    "auto_check_updates": upd_cb.isChecked(),
-                })
-                if engine.is_running():
-                    self.run_bg(ctrl.restart_engine_if_running)
-                self.refresh_ui()
-                self.set_status(self.t("msg_done"))
+            self.show_window()
+            self.tab_buttons[3].setChecked(True)
+            self._switch_main_tab(3)
 
         # ------------------------------------------------------------------
         # SYSTEM TRAY
