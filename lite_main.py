@@ -453,6 +453,7 @@ QComboBox#cellCombo:hover {
     background-color: #f6f8fa;
     border-color: #afb8c1;
 }
+"""
 
 DARK_QSS = """
 QMainWindow, QDialog {
