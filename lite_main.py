@@ -2514,8 +2514,14 @@ def run_gui() -> int:
                 if not info:
                     status_lbl.setText(self.t("upd_checking"))
                     return
+                st_kind = info.get("status")
                 v_lat.setText(str(info.get("tag_name") or info.get("latest_version") or "—"))
-                status_lbl.setText(str(info.get("message") or ""))
+                if st_kind == "up_to_date":
+                    status_lbl.setText(self.t("upd_up_to_date", ver=LITE_BUILD_TAG))
+                elif st_kind == "update_available":
+                    status_lbl.setText(self.t("upd_available", ver=str(info.get("tag_name") or info.get("latest_version") or "")))
+                else:
+                    status_lbl.setText(str(info.get("message") or ""))
                 changelog_box.setPlainText(str(info.get("changelog") or ""))
 
                 is_avail = info.get("status") == "update_available"

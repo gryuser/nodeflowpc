@@ -187,6 +187,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_btn_later": "Позже",
         "upd_btn_github": "Открыть на GitHub",
         "upd_staged_warn": "Обновление скачано и готово к установке. Настройки data/state.json сохранятся.",
+        "upd_up_to_date": "Установлена актуальная версия {ver}",
+        "upd_available": "Доступно обновление {ver}!",
         "set_auto_updates": "Автоматически проверять обновления",
     },
     "en": {
@@ -351,6 +353,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_btn_later": "Later",
         "upd_btn_github": "Open on GitHub",
         "upd_staged_warn": "Update downloaded and ready to install. Your data/state.json will be preserved.",
+        "upd_up_to_date": "You are on the latest version ({ver})",
+        "upd_available": "Update {ver} is available!",
         "set_auto_updates": "Automatically check for updates",
     },
     "zh-CN": {
@@ -515,6 +519,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_btn_later": "稍后",
         "upd_btn_github": "在 GitHub 打开",
         "upd_staged_warn": "更新已下载完成，重启即可安装（保留 data/state.json 配置）。",
+        "upd_up_to_date": "已是最新版本 ({ver})",
+        "upd_available": "发现新版本 {ver}！",
         "set_auto_updates": "自动检查更新",
     },
     "zh-TW": {
@@ -679,6 +685,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_btn_later": "稍後",
         "upd_btn_github": "在 GitHub 開啟",
         "upd_staged_warn": "更新已下載完成，重新啟動即可安裝（保留 data/state.json 設定）。",
+        "upd_up_to_date": "已是最新版本 ({ver})",
+        "upd_available": "發現新版本 {ver}！",
         "set_auto_updates": "自動檢查更新",
     },
     "fa": {
@@ -843,6 +851,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_btn_later": "بعداً",
         "upd_btn_github": "باز کردن در GitHub",
         "upd_staged_warn": "به‌روزرسانی دانلود شد و آماده نصب است. تنظیمات data/state.json حفظ می‌شود.",
+        "upd_up_to_date": "نسخه فعلی به‌روز است ({ver})",
+        "upd_available": "به‌روزرسانی {ver} در دسترس است!",
         "set_auto_updates": "بررسی خودکار به‌روزرسانی‌ها",
     },
 }
