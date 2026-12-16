@@ -43,6 +43,7 @@ class SingBoxManager:
 
     def __init__(self, on_status_change: Callable[[], None] | None = None) -> None:
         self._lock = threading.RLock()
+        self._lifecycle_lock = threading.RLock()
         self._proc: subprocess.Popen[str] | None = None
         self._logs: collections.deque[dict[str, Any]] = collections.deque(maxlen=500)
         self._log_seq: int = 0
@@ -145,7 +146,7 @@ class SingBoxManager:
         return {
             "running": running,
             "engine_kind": kind,
-            "engine_version": self.get_engine_version(kind),
+            "engine_version": self._version_cache.get(kind) or ("Xray" if kind == "xray" else "sing-box"),
             "pid": pid,
             "started_at": started,
             "active_ports": ports,
@@ -214,34 +215,67 @@ class SingBoxManager:
                 except Exception:
                     pass
 
+    def _terminate_proc_unlocked(self, proc: subprocess.Popen[str] | None, kind: str) -> None:
+        """Stop an already-detached subprocess without holding self._lock (never blocks UI status/log reads)."""
+        if proc is None:
+            return
+        if proc.poll() is None:
+            self._append_log(f"[NodeFlowPC] Остановка {kind} (PID {proc.pid})...")
+            try:
+                proc.terminate()
+                proc.wait(timeout=3.0)
+            except subprocess.TimeoutExpired:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=2.0)
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
     def start(self, config_dict: dict[str, Any], engine_kind: str = "sing-box") -> dict[str, Any]:
-        with self._lock:
+        with self._lifecycle_lock:
             bin_path = self._get_bin(engine_kind)
             if not bin_path.exists():
-                self._last_error = f"Бинарник ядра не найден: {bin_path}"
+                with self._lock:
+                    self._last_error = f"Бинарник ядра не найден: {bin_path}"
                 raise RuntimeError(self._last_error)
 
             inbounds = config_dict.get("inbounds") or []
             if not inbounds:
                 self.stop()
-                self._last_error = "Нет включённых профилей с назначенными портами"
+                with self._lock:
+                    self._last_error = "Нет включённых профилей с назначенными портами"
                 raise ValueError(self._last_error)
+
+            # Warm version cache off the UI thread so status() never runs subprocess.run
+            self.get_engine_version(engine_kind)
 
             tmp_path = self._config_path.with_name("config.tmp.json")
             tmp_path.parent.mkdir(parents=True, exist_ok=True)
             tmp_path.write_text(json.dumps(config_dict, indent=2, ensure_ascii=False), encoding="utf-8")
 
+            # Run config validation WITHOUT holding self._lock
             ok, check_out = self.check_config_file(tmp_path, engine_kind=engine_kind)
             if not ok:
                 try:
                     tmp_path.unlink(missing_ok=True)
                 except OSError:
                     pass
-                self._last_error = f"Ошибка валидации {engine_kind}: {check_out}"
+                err_msg = f"Ошибка валидации {engine_kind}: {check_out}"
+                with self._lock:
+                    self._last_error = err_msg
                 self._append_log(f"[NodeFlowPC] CONFIG CHECK FAILED ({engine_kind}): {check_out}")
-                raise ValueError(self._last_error)
+                raise ValueError(err_msg)
 
-            self._stop_locked()
+            # Detach old proc under self._lock, terminate it OUTSIDE self._lock
+            with self._lock:
+                old_proc = self._proc
+                old_kind = self._engine_kind
+                self._proc = None
+                self._active_ports = []
+                self._started_at = None
+            self._terminate_proc_unlocked(old_proc, old_kind)
 
             os.replace(tmp_path, self._config_path)
             ports = [
@@ -249,7 +283,6 @@ class SingBoxManager:
                 for ib in inbounds
                 if ib.get("listen_port") or ib.get("port")
             ]
-            self._engine_kind = engine_kind
             self._append_log(
                 f"[NodeFlowPC] Запуск {engine_kind} на портах: {', '.join(str(p) for p in ports)}"
             )
@@ -264,22 +297,24 @@ class SingBoxManager:
                 bufsize=1,
                 **_subprocess_kwargs(),
             )
-            self._proc = proc
-            self._started_at = datetime.datetime.now().strftime("%H:%M:%S")
-            self._active_ports = ports
-            self._last_error = None
+            with self._lock:
+                self._engine_kind = engine_kind
+                self._proc = proc
+                self._started_at = datetime.datetime.now().strftime("%H:%M:%S")
+                self._active_ports = ports
+                self._last_error = None
 
             t = threading.Thread(target=self._reader_loop, args=(proc, engine_kind), daemon=True)
             t.start()
 
-        time.sleep(0.45)
-        with self._lock:
-            if self._proc is proc and proc.poll() is not None:
-                tail = " | ".join(e["text"] for e in list(self._logs)[-5:])
-                self._last_error = f"{engine_kind} упал при старте (код {proc.returncode}): {tail}"
-                self._proc = None
-                self._active_ports = []
-                raise RuntimeError(self._last_error)
+            time.sleep(0.45)
+            with self._lock:
+                if self._proc is proc and proc.poll() is not None:
+                    tail = " | ".join(e["text"] for e in list(self._logs)[-5:])
+                    self._last_error = f"{engine_kind} упал при старте (код {proc.returncode}): {tail}"
+                    self._proc = None
+                    self._active_ports = []
+                    raise RuntimeError(self._last_error)
 
         if self._on_status_change:
             try:
@@ -288,31 +323,16 @@ class SingBoxManager:
                 pass
         return self.status()
 
-    def _stop_locked(self) -> None:
-        proc = self._proc
-        self._proc = None
-        self._active_ports = []
-        self._started_at = None
-        if proc is None:
-            return
-        if proc.poll() is None:
-            self._append_log(f"[NodeFlowPC] Остановка {self._engine_kind} (PID {proc.pid})...")
-            try:
-                proc.terminate()
-                proc.wait(timeout=3.0)
-            except subprocess.TimeoutExpired:
-                try:
-                    proc.kill()
-                    proc.wait(timeout=2.0)
-                except Exception:
-                    pass
-            except Exception:
-                pass
-
     def stop(self) -> dict[str, Any]:
-        with self._lock:
-            self._stop_locked()
-            self._last_error = None
+        with self._lifecycle_lock:
+            with self._lock:
+                old_proc = self._proc
+                old_kind = self._engine_kind
+                self._proc = None
+                self._active_ports = []
+                self._started_at = None
+                self._last_error = None
+            self._terminate_proc_unlocked(old_proc, old_kind)
         if self._on_status_change:
             try:
                 self._on_status_change()

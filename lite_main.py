@@ -9,6 +9,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -1330,6 +1331,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if submenu is not None:
                 sub_ns = self._build_menu(submenu)
                 self._msg(None, ctypes.c_void_p)(item, self._sel("setSubmenu:"), sub_ns)
+                self._msg(None)(sub_ns, self._sel("release"))
             else:
                 self._msg(None, ctypes.c_void_p)(item, self._sel("setTarget:"), self._ensure_target())
                 self._msg(None, ctypes.c_void_p)(item, self._sel("setAction:"), self._sel("menuItemSelected:"))
@@ -1343,6 +1345,7 @@ def run_gui(start_minimized: bool = False) -> int:
                     item, self._sel("setState:"), ctypes.c_long(1 if act.isChecked() else 0)
                 )
             self._msg(None, ctypes.c_void_p)(menu, self._sel("addItem:"), item)
+            self._msg(None)(item, self._sel("release"))
 
         def _build_menu(self, qmenu: QMenu) -> int:
             menu = self._msg(ctypes.c_void_p)(self._cls("NSMenu"), self._sel("alloc"))
@@ -1380,10 +1383,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self._callbacks.clear()
             self._selected = None
             if act is not None:
-                try:
-                    act.trigger()
-                except Exception:
-                    pass
+                QTimer.singleShot(0, act.trigger)
 
     mac_native_menu = MacNativeMenu() if sys.platform == "darwin" else None
 
@@ -1428,6 +1428,13 @@ def run_gui(start_minimized: bool = False) -> int:
             self._splitter_saved_sizes = [410, 175]
             self._force_quit = False
             self._tray_hint_shown = False
+            self._menu_open = False
+            self._cached_lan_ip = ""
+            self._last_lan_ip_ts = 0.0
+            self._lan_ip_fetching = False
+            self._last_ports_sig: str | None = None
+            self._last_profs_sig: str | None = None
+            self._last_subs_sig: str | None = None
             self.update_info: dict[str, Any] | None = None
             self.staged_update_tag: str | None = None
 
@@ -1455,6 +1462,12 @@ def run_gui(start_minimized: bool = False) -> int:
             self.update_timer = QTimer(self)
             self.update_timer.timeout.connect(lambda: self.check_updates_bg(silent=True))
             self.update_timer.start(1800 * 1000)  # 30 minutes
+            QTimer.singleShot(
+                200,
+                lambda: self.run_bg(
+                    lambda: engine.get_engine_version(str(store.get_settings().get("core_engine") or "xray"))
+                ),
+            )
             QTimer.singleShot(3000, lambda: self.check_updates_bg(silent=True))
             QTimer.singleShot(1500, lambda: self.run_bg(ctrl.check_ports) if engine.is_running() else None)
 
@@ -1777,15 +1790,42 @@ def run_gui(start_minimized: bool = False) -> int:
         def _make_menu(self, parent: QWidget | None = None) -> QMenu:
             return QMenu(parent or self)
 
+        def _invalidate_table_caches(self) -> None:
+            self._last_ports_sig = None
+            self._last_profs_sig = None
+            self._last_subs_sig = None
+
         def _exec_menu(self, menu: QMenu, global_pos: Any) -> None:
-            if mac_native_menu is not None:
-                try:
-                    mac_native_menu.popup(menu, global_pos)
+            if self._menu_open:
+                menu.deleteLater()
+                return
+
+            def _run() -> None:
+                if self._menu_open:
+                    menu.deleteLater()
                     return
-                except Exception:
-                    pass
-            self._style_menu_tree(menu)
-            menu.exec(global_pos)
+                self._menu_open = True
+                was_active = hasattr(self, "poll_timer") and self.poll_timer.isActive()
+                if was_active:
+                    self.poll_timer.stop()
+                try:
+                    if mac_native_menu is not None:
+                        try:
+                            mac_native_menu.popup(menu, global_pos)
+                            return
+                        except Exception:
+                            pass
+                    self._style_menu_tree(menu)
+                    menu.exec(global_pos)
+                finally:
+                    self._menu_open = False
+                    if was_active and not self._force_quit:
+                        self.poll_timer.start(2200)
+                    # Keep menu alive until deferred QAction trigger fires
+                    QTimer.singleShot(50, menu.deleteLater)
+
+            # Defer to next event-loop tick so QPushButton finishes mouseUp before modal menu tracking
+            QTimer.singleShot(0, _run)
 
         def _style_combo(self, combo: QComboBox) -> None:
             combo.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1820,7 +1860,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.filter_status = st_key
             self.filter_group = "__all__"
             self.filter_proto = "__all__"
-            self.render_ports_table()
+            self.refresh_ui()
 
         def _bind_delete_shortcuts(self, widget: QWidget, callback: Any) -> None:
             for key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
@@ -1925,6 +1965,8 @@ def run_gui(start_minimized: bool = False) -> int:
 
             if engine.is_running():
                 self.run_bg(ctrl.restart_engine_if_running)
+            else:
+                self.run_bg(lambda: engine.get_engine_version(str(wanted["core_engine"])))
             self.refresh_ui()
             ok_msg = self.t("msg_settings_saved")
             self.set_status(ok_msg)
@@ -2277,6 +2319,7 @@ def run_gui(start_minimized: bool = False) -> int:
         def toggle_theme(self) -> None:
             self.theme_mode = "light" if self.theme_mode == "dark" else "dark"
             store.update_settings({"theme": self.theme_mode})
+            self._invalidate_table_caches()
             self._apply_theme()
             self._apply_texts()
             self.refresh_ui()
@@ -2284,6 +2327,7 @@ def run_gui(start_minimized: bool = False) -> int:
         def set_language(self, code: str) -> None:
             self.lang_code = code
             store.update_settings({"language": self.lang_code})
+            self._invalidate_table_caches()
             self._apply_texts()
             self.refresh_ui()
 
@@ -2326,7 +2370,7 @@ def run_gui(start_minimized: bool = False) -> int:
             return next((s for s in (self.snapshot.get("ports") or []) if s["id"] == sid), None)
 
         def _build_lan_link(self, slot: dict[str, Any]) -> str:
-            host = get_local_lan_ip() or "127.0.0.1"
+            host = self._cached_lan_ip or get_local_lan_ip() or "127.0.0.1"
             remark = urllib.parse.quote(str(slot.get("label") or f"Port {slot['port']}"), safe="")
             if slot.get("lan_auth_enabled") and slot.get("lan_user") and slot.get("lan_pass"):
                 u = urllib.parse.quote(str(slot["lan_user"]).strip(), safe="")
@@ -2702,7 +2746,23 @@ def run_gui(start_minimized: bool = False) -> int:
                 if sub["id"] in keep_ids:
                     it.setSelected(True)
 
+        def _refresh_lan_ip_async(self) -> None:
+            now = time.monotonic()
+            if self._lan_ip_fetching or (self._cached_lan_ip and (now - self._last_lan_ip_ts) < 30.0):
+                return
+            self._lan_ip_fetching = True
+
+            def _done(res: Any, _err: Any) -> None:
+                self._lan_ip_fetching = False
+                self._last_lan_ip_ts = time.monotonic()
+                if isinstance(res, str) and res:
+                    self._cached_lan_ip = res
+
+            self.run_bg(get_local_lan_ip, _done)
+
         def refresh_ui(self) -> None:
+            if self._menu_open:
+                return
             st = engine.status()
             logs = engine.get_logs()
             self.snapshot = store.get_public_snapshot(st, logs)
@@ -2710,6 +2770,7 @@ def run_gui(start_minimized: bool = False) -> int:
             eng_name = st.get("engine_version") or st.get("engine_kind") or str((self.snapshot.get("settings") or {}).get("core_engine") or "xray")
             ports_list = self.snapshot.get("ports") or []
             profs_list = self.snapshot.get("profiles") or []
+            subs_list = self.snapshot.get("subscriptions") or []
             is_running = bool(st.get("running"))
             active_cnt = sum(1 for s in ports_list if is_running and s.get("enabled") and s.get("profile_id"))
 
@@ -2730,7 +2791,11 @@ def run_gui(start_minimized: bool = False) -> int:
                     self.lbl_engine_badge.style().polish(self.lbl_engine_badge)
 
             any_lan = any(bool(s.get("allow_lan")) for s in ports_list)
-            lan_txt = f"{self.t('lan_badge_on')}: {get_local_lan_ip() or '0.0.0.0'}" if any_lan else self.t("lan_badge_local")
+            if any_lan:
+                self._refresh_lan_ip_async()
+                lan_txt = f"{self.t('lan_badge_on')}: {self._cached_lan_ip or '0.0.0.0'}"
+            else:
+                lan_txt = self.t("lan_badge_local")
             self.lbl_app_subtitle.setText(
                 f"{self.t('sb_bar_core', core=eng_name)}  ·  "
                 f"{self.t('sb_bar_ports', active=active_cnt, total=len(ports_list))}  ·  "
@@ -2738,9 +2803,34 @@ def run_gui(start_minimized: bool = False) -> int:
             )
 
             self.render_filter_chips()
-            self.render_ports_table()
-            self.render_profiles_table()
-            self.render_subs_table()
+
+            # Differential table rendering: never tear down/rebuild QTreeWidget widgets when nothing changed!
+            ports_sig = json.dumps(
+                [is_running, self.theme_mode, self.lang_code, self.filter_status, self.filter_group, self.filter_proto, self.search_input.text(), ports_list],
+                sort_keys=True,
+                default=str,
+            )
+            if ports_sig != self._last_ports_sig:
+                self._last_ports_sig = ports_sig
+                self.render_ports_table()
+
+            profs_sig = json.dumps(
+                [self.theme_mode, self.lang_code, self.filter_group, self.filter_proto, self.srv_search.text(), self.search_input.text(), profs_list],
+                sort_keys=True,
+                default=str,
+            )
+            if profs_sig != self._last_profs_sig:
+                self._last_profs_sig = profs_sig
+                self.render_profiles_table()
+
+            subs_sig = json.dumps(
+                [self.theme_mode, self.lang_code, subs_list],
+                sort_keys=True,
+                default=str,
+            )
+            if subs_sig != self._last_subs_sig:
+                self._last_subs_sig = subs_sig
+                self.render_subs_table()
 
             if not self.log_paused:
                 log_payload = engine.get_logs_since(self.last_log_seq)
