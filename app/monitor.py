@@ -488,11 +488,6 @@ class PortRouterController:
     def restart_engine_if_running(self) -> dict[str, Any]:
         if not self.engine.is_running():
             return self.engine.status()
-        enabled_slots = [
-            s for s in self.store.get_ports() if s.get("enabled") and s.get("port") and s.get("profile_id")
-        ]
-        if not enabled_slots:
-            return self.stop_engine()
         return self.start_engine()
 
     def auto_start_if_enabled(self) -> None:

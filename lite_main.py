@@ -1295,8 +1295,10 @@ def run_gui(start_minimized: bool = False) -> int:
         def paintEvent(self, _event: Any) -> None:
             p = QPainter(self)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            if not self.isEnabled():
+            if not self.isEnabled() and not self.frozen:
                 p.setOpacity(0.42)
+            elif self.frozen:
+                p.setOpacity(0.85)
 
             w, h = self.width(), self.height()
             is_mac = sys.platform == "darwin"
@@ -2809,11 +2811,12 @@ def run_gui(start_minimized: bool = False) -> int:
                 sw_lay = QHBoxLayout(sw_wrap)
                 sw_lay.setContentsMargins(0, 0, 0, 0)
                 sw_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                engine_running = bool((self.snapshot.get("engine") or {}).get("running"))
                 has_prof = bool(s.get("profile_id"))
                 is_on = bool(s.get("enabled")) and has_prof
                 sw = PortToggleSwitch(is_on, dark_mode=(self.theme_mode == "dark"), parent=sw_wrap)
-                sw.frozen = not bool((self.snapshot.get("engine") or {}).get("running"))
-                sw.setEnabled(has_prof)
+                sw.frozen = not engine_running
+                sw.setEnabled(has_prof and engine_running)
                 sw.setToolTip(st_txt)
                 sw.clicked.connect(lambda checked, sid=s["id"]: self._toggle_port_switch(sid, checked))
                 sw_lay.addWidget(sw)

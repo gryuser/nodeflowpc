@@ -242,11 +242,6 @@ class SingBoxManager:
                 raise RuntimeError(self._last_error)
 
             inbounds = config_dict.get("inbounds") or []
-            if not inbounds:
-                self.stop()
-                with self._lock:
-                    self._last_error = "Нет включённых профилей с назначенными портами"
-                raise ValueError(self._last_error)
 
             # Warm version cache off the UI thread so status() never runs subprocess.run
             self.get_engine_version(engine_kind)
