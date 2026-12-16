@@ -105,6 +105,28 @@ QMainWindow, QDialog {
     background-color: #f3f4f6;
     color: #1e1e1e;
 }
+QLabel {
+    color: #1e1e1e;
+    background: transparent;
+}
+QCheckBox {
+    color: #1e1e1e;
+    spacing: 6px;
+}
+QCheckBox::indicator {
+    width: 15px;
+    height: 15px;
+    border: 1px solid #8c959f;
+    border-radius: 3px;
+    background-color: #ffffff;
+}
+QCheckBox::indicator:hover {
+    border-color: #0078d7;
+}
+QCheckBox::indicator:checked {
+    background-color: #0078d7;
+    border-color: #005a9e;
+}
 QMenuBar {
     background-color: #f5f6f7;
     color: #1e1e1e;
@@ -116,6 +138,15 @@ QMenuBar::item {
 }
 QMenuBar::item:selected {
     background: #e2eefb;
+}
+QMenu {
+    background-color: #ffffff;
+    color: #1e1e1e;
+    border: 1px solid #c8cdd4;
+}
+QMenu::item:selected {
+    background-color: #cce8ff;
+    color: #000000;
 }
 QToolBar {
     background-color: #f5f6f7;
@@ -143,6 +174,9 @@ QToolButton:pressed {
     background: #cce4f7;
     border: 1px solid #5b9bd5;
 }
+QToolButton:disabled {
+    opacity: 0.4;
+}
 QLineEdit {
     background-color: #ffffff;
     color: #1e1e1e;
@@ -164,6 +198,7 @@ QTreeWidget {
 }
 QTreeWidget::item {
     padding: 2px 4px;
+    border: none;
 }
 QTreeWidget::item:selected {
     background-color: #cce8ff;
@@ -176,10 +211,27 @@ QTreeWidget#sidebarTree {
     background-color: #f5f6f7;
     border: none;
     border-right: 1px solid #d0d5dd;
+    outline: 0;
+}
+QTreeWidget#sidebarTree::branch {
+    background: transparent;
+    border: none;
+}
+QTreeWidget#sidebarTree::branch:selected {
+    background-color: #cce8ff;
+    border: none;
+}
+QTreeWidget#sidebarTree::branch:hover:!selected {
+    background-color: #eef5fc;
 }
 QTreeWidget#sidebarTree::item {
-    padding: 3px 4px;
-    border-radius: 3px;
+    padding: 3px 6px;
+    border: none;
+    outline: 0;
+}
+QTreeWidget#sidebarTree::item:focus {
+    border: none;
+    outline: 0;
 }
 QHeaderView::section {
     background-color: #f3f4f6;
@@ -241,6 +293,27 @@ QPlainTextEdit {
     color: #1e1e1e;
     border: 1px solid #d0d5dd;
 }
+QScrollBar:vertical, QScrollBar:horizontal {
+    background: #f0f2f5;
+    border: none;
+    width: 11px;
+    height: 11px;
+    margin: 0;
+}
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
+    background: #c5cbd3;
+    border-radius: 4px;
+    min-height: 24px;
+    min-width: 24px;
+    margin: 2px;
+}
+QScrollBar::handle:hover {
+    background: #9aa3af;
+}
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
 QStatusBar {
     background-color: #f3f4f6;
     color: #555555;
@@ -256,12 +329,40 @@ QComboBox {
     border-radius: 3px;
     padding: 3px 8px;
 }
+QComboBox QAbstractItemView {
+    background-color: #ffffff;
+    color: #1e1e1e;
+    selection-background-color: #cce8ff;
+    selection-color: #000000;
+}
 """
 
 DARK_QSS = """
 QMainWindow, QDialog {
     background-color: #1e1e1e;
     color: #e4e4e4;
+}
+QLabel {
+    color: #e4e4e4;
+    background: transparent;
+}
+QCheckBox {
+    color: #e4e4e4;
+    spacing: 6px;
+}
+QCheckBox::indicator {
+    width: 15px;
+    height: 15px;
+    border: 1px solid #52525b;
+    border-radius: 3px;
+    background-color: #141414;
+}
+QCheckBox::indicator:hover {
+    border-color: #3794ff;
+}
+QCheckBox::indicator:checked {
+    background-color: #264f78;
+    border-color: #4fc1ff;
 }
 QMenuBar {
     background-color: #252526;
@@ -282,6 +383,7 @@ QMenu {
 }
 QMenu::item:selected {
     background-color: #264f78;
+    color: #ffffff;
 }
 QToolBar {
     background-color: #252526;
@@ -309,6 +411,9 @@ QToolButton:pressed {
     background: #264f78;
     border: 1px solid #3794ff;
 }
+QToolButton:disabled {
+    opacity: 0.35;
+}
 QLineEdit {
     background-color: #141414;
     color: #e4e4e4;
@@ -330,6 +435,7 @@ QTreeWidget {
 }
 QTreeWidget::item {
     padding: 2px 4px;
+    border: none;
 }
 QTreeWidget::item:selected {
     background-color: #264f78;
@@ -342,10 +448,27 @@ QTreeWidget#sidebarTree {
     background-color: #252526;
     border: none;
     border-right: 1px solid #3a3a3d;
+    outline: 0;
+}
+QTreeWidget#sidebarTree::branch {
+    background: transparent;
+    border: none;
+}
+QTreeWidget#sidebarTree::branch:selected {
+    background-color: #264f78;
+    border: none;
+}
+QTreeWidget#sidebarTree::branch:hover:!selected {
+    background-color: #2a2d2e;
 }
 QTreeWidget#sidebarTree::item {
-    padding: 3px 4px;
-    border-radius: 3px;
+    padding: 3px 6px;
+    border: none;
+    outline: 0;
+}
+QTreeWidget#sidebarTree::item:focus {
+    border: none;
+    outline: 0;
 }
 QHeaderView::section {
     background-color: #2d2d30;
@@ -408,6 +531,27 @@ QPlainTextEdit {
     color: #dcdcdc;
     border: 1px solid #3a3a3d;
 }
+QScrollBar:vertical, QScrollBar:horizontal {
+    background: #1e1e1e;
+    border: none;
+    width: 11px;
+    height: 11px;
+    margin: 0;
+}
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
+    background: #46464a;
+    border-radius: 4px;
+    min-height: 24px;
+    min-width: 24px;
+    margin: 2px;
+}
+QScrollBar::handle:hover {
+    background: #606068;
+}
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
 QStatusBar {
     background-color: #252526;
     color: #a0a0a0;
@@ -423,18 +567,18 @@ QComboBox {
     border-radius: 3px;
     padding: 3px 8px;
 }
-QLabel {
+QComboBox QAbstractItemView {
+    background-color: #252526;
     color: #e4e4e4;
-}
-QCheckBox {
-    color: #e4e4e4;
+    selection-background-color: #264f78;
+    selection-color: #ffffff;
 }
 """
 
 
 def run_gui() -> int:
     from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
-    from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon
+    from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPalette
     from PySide6.QtWidgets import (
         QApplication,
         QCheckBox,
@@ -600,9 +744,9 @@ def run_gui() -> int:
             self.m_ports.addAction(self.act_m_exit)
 
             self.act_m_start = QAction(self.icons["play"], "", self)
-            self.act_m_start.triggered.connect(lambda: self.run_bg(ctrl.start_engine))
+            self.act_m_start.triggered.connect(self.start_engine_action)
             self.act_m_stop = QAction(self.icons["stop"], "", self)
-            self.act_m_stop.triggered.connect(lambda: self.run_bg(ctrl.stop_engine))
+            self.act_m_stop.triggered.connect(self.stop_engine_action)
             self.act_m_restart = QAction(self.icons["sync"], "", self)
             self.act_m_restart.triggered.connect(lambda: self.run_bg(ctrl.restart_engine_if_running))
             self.act_m_chk_ports = QAction(self.icons["ping"], "", self)
@@ -675,9 +819,9 @@ def run_gui() -> int:
             self.toolbar = tb
 
             self.tb_start = tb.addAction(self.icons["play"], "")
-            self.tb_start.triggered.connect(lambda: self.run_bg(ctrl.start_engine))
+            self.tb_start.triggered.connect(self.start_engine_action)
             self.tb_stop = tb.addAction(self.icons["stop"], "")
-            self.tb_stop.triggered.connect(lambda: self.run_bg(ctrl.stop_engine))
+            self.tb_stop.triggered.connect(self.stop_engine_action)
             tb.addSeparator()
 
             self.tb_add_port = tb.addAction(self.icons["add_port"], "")
@@ -726,6 +870,7 @@ def run_gui() -> int:
             self.sidebar_tree.setIndentation(14)
             self.sidebar_tree.setIconSize(QSize(15, 15))
             self.sidebar_tree.setMinimumWidth(160)
+            self.sidebar_tree.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self.sidebar_tree.itemSelectionChanged.connect(self._on_sidebar_selected)
             self.h_splitter.addWidget(self.sidebar_tree)
 
@@ -1028,6 +1173,34 @@ def run_gui() -> int:
         # THEME & LOCALIZATION
         # ------------------------------------------------------------------
         def _apply_theme(self) -> None:
+            pal = QPalette()
+            if self.theme_mode == "dark":
+                pal.setColor(QPalette.ColorRole.Window, QColor("#1e1e1e"))
+                pal.setColor(QPalette.ColorRole.WindowText, QColor("#e4e4e4"))
+                pal.setColor(QPalette.ColorRole.Base, QColor("#1b1b1c"))
+                pal.setColor(QPalette.ColorRole.AlternateBase, QColor("#212124"))
+                pal.setColor(QPalette.ColorRole.Text, QColor("#e4e4e4"))
+                pal.setColor(QPalette.ColorRole.Button, QColor("#2d2d30"))
+                pal.setColor(QPalette.ColorRole.ButtonText, QColor("#e4e4e4"))
+                pal.setColor(QPalette.ColorRole.Highlight, QColor("#264f78"))
+                pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+                pal.setColor(QPalette.ColorRole.PlaceholderText, QColor("#888888"))
+                pal.setColor(QPalette.ColorRole.ToolTipBase, QColor("#2d2d30"))
+                pal.setColor(QPalette.ColorRole.ToolTipText, QColor("#f0f0f0"))
+            else:
+                pal.setColor(QPalette.ColorRole.Window, QColor("#f3f4f6"))
+                pal.setColor(QPalette.ColorRole.WindowText, QColor("#1e1e1e"))
+                pal.setColor(QPalette.ColorRole.Base, QColor("#ffffff"))
+                pal.setColor(QPalette.ColorRole.AlternateBase, QColor("#f7f9fc"))
+                pal.setColor(QPalette.ColorRole.Text, QColor("#1e1e1e"))
+                pal.setColor(QPalette.ColorRole.Button, QColor("#f4f5f7"))
+                pal.setColor(QPalette.ColorRole.ButtonText, QColor("#1e1e1e"))
+                pal.setColor(QPalette.ColorRole.Highlight, QColor("#cce8ff"))
+                pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#000000"))
+                pal.setColor(QPalette.ColorRole.PlaceholderText, QColor("#888888"))
+                pal.setColor(QPalette.ColorRole.ToolTipBase, QColor("#ffffe1"))
+                pal.setColor(QPalette.ColorRole.ToolTipText, QColor("#111111"))
+            app.setPalette(pal)
             app.setStyleSheet(DARK_QSS if self.theme_mode == "dark" else LIGHT_QSS)
             self.tb_theme.setIcon(self.icons["theme_sun"] if self.theme_mode == "dark" else self.icons["theme_moon"])
 
@@ -1523,7 +1696,13 @@ def run_gui() -> int:
             self.sb_ports_lbl.setText(self.t("sb_bar_ports", active=active_cnt, total=len(ports_list)))
             self.sb_profs_lbl.setText(self.t("sb_bar_profs", count=len(self.snapshot.get("profiles") or [])))
 
-            if st.get("running"):
+            is_running = bool(st.get("running"))
+            self.tb_start.setEnabled(not is_running)
+            self.act_m_start.setEnabled(not is_running)
+            self.tb_stop.setEnabled(is_running)
+            self.act_m_stop.setEnabled(is_running)
+
+            if is_running:
                 self.sb_engine_icon.setPixmap(self.icons["dot_green"].pixmap(14, 14))
                 self.sb_engine_lbl.setText(self.t("status_running", engine=st.get("engine_kind") or "core"))
             else:
@@ -1695,6 +1874,31 @@ def run_gui() -> int:
             slot = self._get_selected_slot()
             if slot:
                 self._confirm_delete_port(slot)
+
+        def start_engine_action(self) -> None:
+            def _done(res: Any, err: Any) -> None:
+                self.refresh_ui()
+                if err:
+                    self.set_status(f"{self.t('msg_error')}: {err}")
+                    return
+                if isinstance(res, dict) and res.get("last_error"):
+                    self.set_status(f"{self.t('msg_error')}: {res['last_error']}")
+                elif isinstance(res, dict) and res.get("running"):
+                    self.set_status(self.t("status_running", engine=res.get("engine_kind") or "core"))
+                else:
+                    self.set_status(self.t("status_stopped"))
+
+            self.run_bg(ctrl.start_engine, _done)
+
+        def stop_engine_action(self) -> None:
+            def _done(_res: Any, err: Any) -> None:
+                self.refresh_ui()
+                if err:
+                    self.set_status(f"{self.t('msg_error')}: {err}")
+                else:
+                    self.set_status(self.t("status_stopped"))
+
+            self.run_bg(ctrl.stop_engine, _done)
 
         def smart_ping(self) -> None:
             if self.dock_tabs.currentIndex() == 1:
