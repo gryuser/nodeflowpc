@@ -423,6 +423,7 @@ QScrollBar::add-line, QScrollBar::sub-line {
     height: 0;
 }
 QComboBox {
+    combobox-popup: 0;
     background-color: #f6f8fa;
     color: #1f2328;
     border: 1px solid #d0d7de;
@@ -439,19 +440,26 @@ QComboBox QAbstractItemView {
     border: 1px solid #d0d7de;
     selection-background-color: #ddf4ff;
     selection-color: #0969da;
+    outline: 0;
 }
-QComboBox#cellCombo {
-    background-color: #ffffff;
-    color: #1f2328;
-    border: 1px solid #d8dee4;
-    border-radius: 4px;
-    padding: 2px 6px;
-    font-weight: 500;
-    min-height: 20px;
-}
-QComboBox#cellCombo:hover {
+QFrame#langBox {
     background-color: #f6f8fa;
-    border-color: #afb8c1;
+    border: 1px solid #d0d7de;
+    border-radius: 5px;
+}
+QToolButton#cellArrow {
+    background-color: transparent;
+    color: #57606a;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0 5px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QToolButton#cellArrow:hover {
+    background-color: #eaeef2;
+    color: #1f2328;
+    border-color: #d0d7de;
 }
 """
 
@@ -761,6 +769,7 @@ QScrollBar::add-line, QScrollBar::sub-line {
     height: 0;
 }
 QComboBox {
+    combobox-popup: 0;
     background-color: #21262d;
     color: #e6edf3;
     border: 1px solid #30363d;
@@ -777,26 +786,26 @@ QComboBox QAbstractItemView {
     border: 1px solid #30363d;
     selection-background-color: #1f6feb;
     selection-color: #ffffff;
+    outline: 0;
 }
-QComboBox QAbstractItemView {
-    background-color: #ffffff;
-    color: #1f2328;
-    border: 1px solid #d0d7de;
-    selection-background-color: #ddf4ff;
-    selection-color: #0969da;
-}
-QComboBox#cellCombo {
-    background-color: #161b22;
-    color: #e6edf3;
-    border: 1px solid #30363d;
-    border-radius: 4px;
-    padding: 2px 6px;
-    font-weight: 500;
-    min-height: 20px;
-}
-QComboBox#cellCombo:hover {
+QFrame#langBox {
     background-color: #21262d;
-    border-color: #484f58;
+    border: 1px solid #30363d;
+    border-radius: 5px;
+}
+QToolButton#cellArrow {
+    background-color: transparent;
+    color: #8b949e;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0 5px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QToolButton#cellArrow:hover {
+    background-color: #21262d;
+    color: #e6edf3;
+    border-color: #30363d;
 }
 """
 
@@ -829,6 +838,7 @@ def run_gui() -> int:
         QSplitter,
         QStackedWidget,
         QSystemTrayIcon,
+        QToolButton,
         QTreeWidget,
         QTreeWidgetItem,
         QVBoxLayout,
@@ -1054,15 +1064,21 @@ def run_gui() -> int:
             right_hdr.setSpacing(8)
             right_hdr.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
-            self.lang_combo = QComboBox(self)
-            self.lang_combo.setCursor(Qt.CursorShape.PointingHandCursor)
-            for code, _short in LANGUAGES:
-                self.lang_combo.addItem(LANG_DISPLAY_NAMES.get(code, code), code)
-            idx = self.lang_combo.findData(self.lang_code)
-            if idx >= 0:
-                self.lang_combo.setCurrentIndex(idx)
-            self.lang_combo.currentIndexChanged.connect(self._on_lang_combo_changed)
-            right_hdr.addWidget(self.lang_combo)
+            lang_box = QFrame(self)
+            lang_box.setObjectName("langBox")
+            lb_lay = QHBoxLayout(lang_box)
+            lb_lay.setContentsMargins(9, 3, 4, 3)
+            lb_lay.setSpacing(4)
+            self.lbl_lang_cur = QLabel(LANG_DISPLAY_NAMES.get(self.lang_code, self.lang_code), lang_box)
+            self.btn_lang_arrow = QToolButton(lang_box)
+            self.btn_lang_arrow.setObjectName("cellArrow")
+            self.btn_lang_arrow.setText("▾")
+            self.btn_lang_arrow.setFixedSize(22, 22)
+            self.btn_lang_arrow.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_lang_arrow.clicked.connect(self._open_lang_menu)
+            lb_lay.addWidget(self.lbl_lang_cur)
+            lb_lay.addWidget(self.btn_lang_arrow)
+            right_hdr.addWidget(lang_box)
 
             self.btn_update = QPushButton("", self)
             self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1262,10 +1278,14 @@ def run_gui() -> int:
 
             root.addLayout(footer)
 
-        def _on_lang_combo_changed(self, idx: int) -> None:
-            code = str(self.lang_combo.itemData(idx) or "ru")
-            if code != self.lang_code:
-                self.set_language(code)
+        def _open_lang_menu(self) -> None:
+            menu = QMenu(self)
+            for code, _short in LANGUAGES:
+                act = menu.addAction(LANG_DISPLAY_NAMES.get(code, code))
+                act.setCheckable(True)
+                act.setChecked(code == self.lang_code)
+                act.triggered.connect(lambda _ch=False, c=code: self.set_language(c))
+            menu.exec(self.btn_lang_arrow.mapToGlobal(self.btn_lang_arrow.rect().bottomRight()))
 
         def _switch_main_tab(self, idx: int) -> None:
             self.main_stack.setCurrentIndex(idx)
@@ -1626,11 +1646,7 @@ def run_gui() -> int:
         def set_language(self, code: str) -> None:
             self.lang_code = code
             store.update_settings({"language": self.lang_code})
-            idx = self.lang_combo.findData(code)
-            if idx >= 0 and self.lang_combo.currentIndex() != idx:
-                self.lang_combo.blockSignals(True)
-                self.lang_combo.setCurrentIndex(idx)
-                self.lang_combo.blockSignals(False)
+            self.lbl_lang_cur.setText(LANG_DISPLAY_NAMES.get(code, code))
             self._apply_texts()
             self.refresh_ui()
 
@@ -1698,21 +1714,8 @@ def run_gui() -> int:
             self.render_ports_table()
             self.render_profiles_table()
 
-        def _is_ports_combo_open(self) -> bool:
-            for i in range(self.ports_tree.topLevelItemCount()):
-                it = self.ports_tree.topLevelItem(i)
-                if it is None:
-                    continue
-                w = self.ports_tree.itemWidget(it, 3)
-                if isinstance(w, QComboBox) and w.view().isVisible():
-                    return True
-            return False
-
         def render_ports_table(self) -> None:
-            if self._is_ports_combo_open():
-                return
             ports = list(self.snapshot.get("ports") or [])
-            profiles = list(self.snapshot.get("profiles") or [])
             global_lan = bool((self.snapshot.get("settings") or {}).get("allow_lan", False))
             q = self.search_input.text().strip().lower()
 
@@ -1825,21 +1828,24 @@ def run_gui() -> int:
                 port_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
                 self.ports_tree.setItemWidget(item, 1, port_lbl)
 
-                # Column 3: inline server dropdown (like language selector)
-                srv_combo = QComboBox(self.ports_tree)
-                srv_combo.setObjectName("cellCombo")
-                srv_combo.setCursor(Qt.CursorShape.PointingHandCursor)
-                srv_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-                srv_combo.addItem(self.t("empty_slot"), None)
-                for pr in profiles:
-                    srv_combo.addItem(str(pr.get("name") or ""), pr["id"])
-                cur_pid = s.get("profile_id")
-                cur_idx = srv_combo.findData(cur_pid)
-                srv_combo.setCurrentIndex(cur_idx if cur_idx >= 0 else 0)
-                srv_combo.currentIndexChanged.connect(
-                    lambda idx, sid=s["id"], sp=s["port"], cb=srv_combo: self._on_port_server_combo(sid, sp, cb, idx)
+                # Column 3: server label + small dropdown arrow at the right edge
+                srv_cell = QWidget(self.ports_tree)
+                srv_lay = QHBoxLayout(srv_cell)
+                srv_lay.setContentsMargins(6, 0, 2, 0)
+                srv_lay.setSpacing(4)
+                srv_lbl = QLabel(srv_txt, srv_cell)
+                srv_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+                srv_btn = QToolButton(srv_cell)
+                srv_btn.setObjectName("cellArrow")
+                srv_btn.setText("▾")
+                srv_btn.setFixedSize(22, 22)
+                srv_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                srv_btn.clicked.connect(
+                    lambda _ch=False, sl=s, btn=srv_btn: self._open_port_server_menu(sl, btn)
                 )
-                self.ports_tree.setItemWidget(item, 3, srv_combo)
+                srv_lay.addWidget(srv_lbl, 1)
+                srv_lay.addWidget(srv_btn)
+                self.ports_tree.setItemWidget(item, 3, srv_cell)
 
                 if first_item is None:
                     first_item = item
@@ -2010,15 +2016,10 @@ def run_gui() -> int:
             self.selected_port_id = items[0].data(0, Qt.ItemDataRole.UserRole + 1) if items else None
             self.render_general_inspector()
 
-        def _on_port_server_combo(self, slot_id: str, port_num: Any, combo: QComboBox, idx: int) -> None:
-            pid = combo.itemData(idx)
-            if pid:
-                store.update_port(slot_id, profile_id=pid, enabled=True)
-                self.set_status(self.t("msg_assigned", srv=combo.itemText(idx), port=port_num))
-            else:
-                store.update_port(slot_id, profile_id=None)
-            self.run_bg(ctrl.restart_engine_if_running)
-            self.refresh_ui()
+        def _open_port_server_menu(self, slot: dict[str, Any], anchor_btn: QToolButton) -> None:
+            menu = QMenu(self)
+            self._populate_pick_server_menu(menu, slot)
+            menu.exec(anchor_btn.mapToGlobal(anchor_btn.rect().bottomRight()))
 
         def _on_ports_double_click(self, item: QTreeWidgetItem, _col: int) -> None:
             sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
