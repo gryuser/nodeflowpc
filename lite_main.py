@@ -487,6 +487,31 @@ QLabel#qrLinkBox {
     font-family: monospace;
     font-size: 11px;
 }
+QMenu {
+    background-color: #ffffff;
+    color: #1f2328;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    padding: 4px;
+    menu-scrollable: 1;
+}
+QMenu::item {
+    padding: 5px 24px 5px 10px;
+    border-radius: 5px;
+    background: transparent;
+}
+QMenu::item:selected {
+    background-color: #ddf4ff;
+    color: #0969da;
+}
+QMenu::item:disabled {
+    color: #8c959f;
+}
+QMenu::separator {
+    height: 1px;
+    background: #e1e6eb;
+    margin: 4px 8px;
+}
 """
 
 DARK_QSS = """
@@ -841,6 +866,31 @@ QLabel#qrLinkBox {
     padding: 8px 10px;
     font-family: monospace;
     font-size: 11px;
+}
+QMenu {
+    background-color: #161b22;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 4px;
+    menu-scrollable: 1;
+}
+QMenu::item {
+    padding: 5px 24px 5px 10px;
+    border-radius: 5px;
+    background: transparent;
+}
+QMenu::item:selected {
+    background-color: #1b365d;
+    color: #f0f6fc;
+}
+QMenu::item:disabled {
+    color: #484f58;
+}
+QMenu::separator {
+    height: 1px;
+    background: #262c36;
+    margin: 4px 8px;
 }
 """
 
@@ -1229,163 +1279,6 @@ def run_gui(start_minimized: bool = False) -> int:
             painter.end()
 
     LiteComboBox = MacStyleComboBox if sys.platform == "darwin" else QComboBox
-
-    class MacNativeMenu:
-        """Show QMenu actions as a real Cocoa NSMenu on macOS (native look/blur)."""
-
-        class NSPoint(ctypes.Structure):
-            _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
-
-        def __init__(self) -> None:
-            self._lib = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
-            self._lib.objc_getClass.argtypes = [ctypes.c_char_p]
-            self._lib.objc_getClass.restype = ctypes.c_void_p
-            self._lib.sel_registerName.argtypes = [ctypes.c_char_p]
-            self._lib.sel_registerName.restype = ctypes.c_void_p
-            self._lib.objc_allocateClassPair.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
-            self._lib.objc_allocateClassPair.restype = ctypes.c_void_p
-            self._lib.objc_registerClassPair.argtypes = [ctypes.c_void_p]
-            self._lib.class_addMethod.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p]
-            self._lib.class_addMethod.restype = ctypes.c_bool
-            self._msg_addr = ctypes.cast(self._lib.objc_msgSend, ctypes.c_void_p).value
-            self._msg_cache: dict[Any, Any] = {}
-            self._classes: dict[str, int] = {}
-            self._target: int | None = None
-            self._callback_ref: Any = None
-            self._callbacks: dict[int, Any] = {}
-            self._tag = 0
-            self._selected: int | None = None
-
-        def _cls(self, name: str) -> int:
-            if name not in self._classes:
-                self._classes[name] = int(self._lib.objc_getClass(name.encode("utf-8")))
-            return self._classes[name]
-
-        def _sel(self, name: str) -> int:
-            key = "sel:" + name
-            if key not in self._classes:
-                self._classes[key] = int(self._lib.sel_registerName(name.encode("utf-8")))
-            return self._classes[key]
-
-        def _msg(self, restype: Any, *argtypes: Any) -> Any:
-            key = (restype, argtypes)
-            fn = self._msg_cache.get(key)
-            if fn is None:
-                fn = ctypes.CFUNCTYPE(restype, ctypes.c_void_p, ctypes.c_void_p, *argtypes)(self._msg_addr)
-                self._msg_cache[key] = fn
-            return fn
-
-        def _nsstr(self, text: str) -> int:
-            return int(
-                self._msg(ctypes.c_void_p, ctypes.c_char_p)(
-                    self._cls("NSString"),
-                    self._sel("stringWithUTF8String:"),
-                    text.encode("utf-8"),
-                )
-            )
-
-        def _ensure_target(self) -> int:
-            if self._target is not None:
-                return self._target
-            cls = self._lib.objc_allocateClassPair(self._cls("NSObject"), b"NFLiteMenuTarget", 0)
-            imp_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
-
-            def _on_select(_self: Any, _cmd: Any, sender: Any) -> None:
-                try:
-                    self._selected = int(self._msg(ctypes.c_long)(sender, self._sel("tag")))
-                except Exception:
-                    pass
-
-            self._callback_ref = imp_type(_on_select)
-            self._lib.class_addMethod(
-                cls,
-                self._sel("menuItemSelected:"),
-                ctypes.cast(self._callback_ref, ctypes.c_void_p),
-                b"v@:@",
-            )
-            self._lib.objc_registerClassPair(cls)
-            inst = self._msg(ctypes.c_void_p)(cls, self._sel("alloc"))
-            self._target = int(self._msg(ctypes.c_void_p)(inst, self._sel("init")))
-            return self._target
-
-        def _add_action(self, menu: int, act: Any) -> None:
-            if act.isSeparator():
-                sep = self._msg(ctypes.c_void_p)(self._cls("NSMenuItem"), self._sel("separatorItem"))
-                self._msg(None, ctypes.c_void_p)(menu, self._sel("addItem:"), sep)
-                return
-            if not act.isVisible():
-                return
-            title = self._nsstr(str(act.text()).replace("&", ""))
-            empty = self._nsstr("")
-            item = self._msg(ctypes.c_void_p)(self._cls("NSMenuItem"), self._sel("alloc"))
-            item = int(
-                self._msg(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
-                    item,
-                    self._sel("initWithTitle:action:keyEquivalent:"),
-                    title,
-                    ctypes.c_void_p(0),
-                    empty,
-                )
-            )
-            submenu = act.menu()
-            if submenu is not None:
-                sub_ns = self._build_menu(submenu)
-                self._msg(None, ctypes.c_void_p)(item, self._sel("setSubmenu:"), sub_ns)
-                self._msg(None)(sub_ns, self._sel("release"))
-            else:
-                self._msg(None, ctypes.c_void_p)(item, self._sel("setTarget:"), self._ensure_target())
-                self._msg(None, ctypes.c_void_p)(item, self._sel("setAction:"), self._sel("menuItemSelected:"))
-                self._tag += 1
-                tag = self._tag
-                self._callbacks[tag] = act
-                self._msg(None, ctypes.c_long)(item, self._sel("setTag:"), ctypes.c_long(tag))
-            self._msg(None, ctypes.c_bool)(item, self._sel("setEnabled:"), bool(act.isEnabled()))
-            if act.isCheckable():
-                self._msg(None, ctypes.c_long)(
-                    item, self._sel("setState:"), ctypes.c_long(1 if act.isChecked() else 0)
-                )
-            self._msg(None, ctypes.c_void_p)(menu, self._sel("addItem:"), item)
-            self._msg(None)(item, self._sel("release"))
-
-        def _build_menu(self, qmenu: QMenu) -> int:
-            menu = self._msg(ctypes.c_void_p)(self._cls("NSMenu"), self._sel("alloc"))
-            menu = int(self._msg(ctypes.c_void_p)(menu, self._sel("init")))
-            self._msg(None, ctypes.c_bool)(menu, self._sel("setAutoenablesItems:"), False)
-            for act in qmenu.actions():
-                try:
-                    self._add_action(menu, act)
-                except Exception:
-                    continue
-            return menu
-
-        def popup(self, qmenu: QMenu, global_pos: Any) -> None:
-            self._callbacks.clear()
-            self._selected = None
-            menu = self._build_menu(qmenu)
-            scr = QApplication.primaryScreen()
-            screen_h = float(scr.geometry().height()) if scr is not None else 0.0
-            pt = self.NSPoint(float(global_pos.x()), screen_h - float(global_pos.y()))
-            try:
-                self._msg(ctypes.c_bool, ctypes.c_void_p, self.NSPoint, ctypes.c_void_p)(
-                    menu,
-                    self._sel("popUpMenuPositioningItem:atLocation:inView:"),
-                    ctypes.c_void_p(0),
-                    pt,
-                    ctypes.c_void_p(0),
-                )
-            finally:
-                try:
-                    self._msg(None)(menu, self._sel("release"))
-                except Exception:
-                    pass
-            selected = self._selected
-            act = self._callbacks.get(selected) if selected is not None else None
-            self._callbacks.clear()
-            self._selected = None
-            if act is not None:
-                QTimer.singleShot(0, act.trigger)
-
-    mac_native_menu = MacNativeMenu() if sys.platform == "darwin" else None
 
     class NumericTreeItem(QTreeWidgetItem):
         """Tree item supporting numeric sorting via Qt.UserRole."""
@@ -1809,20 +1702,13 @@ def run_gui(start_minimized: bool = False) -> int:
                 if was_active:
                     self.poll_timer.stop()
                 try:
-                    if mac_native_menu is not None:
-                        try:
-                            mac_native_menu.popup(menu, global_pos)
-                            return
-                        except Exception:
-                            pass
                     self._style_menu_tree(menu)
                     menu.exec(global_pos)
                 finally:
                     self._menu_open = False
                     if was_active and not self._force_quit:
                         self.poll_timer.start(2200)
-                    # Keep menu alive until deferred QAction trigger fires
-                    QTimer.singleShot(50, menu.deleteLater)
+                    menu.deleteLater()
 
             # Defer to next event-loop tick so QPushButton finishes mouseUp before modal menu tracking
             QTimer.singleShot(0, _run)
