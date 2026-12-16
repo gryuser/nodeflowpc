@@ -1638,7 +1638,11 @@ def run_gui() -> int:
             q = self.search_input.text().strip().lower()
 
             prev_sel = self.ports_tree.selectedItems()
-            keep_id = prev_sel[0].data(0, Qt.ItemDataRole.UserRole + 1) if prev_sel else self.selected_port_id
+            keep_ids = {
+                it.data(0, Qt.ItemDataRole.UserRole + 1)
+                for it in prev_sel
+                if it.data(0, Qt.ItemDataRole.UserRole + 1)
+            }
 
             was_sorting = self.ports_tree.isSortingEnabled()
             self.ports_tree.setSortingEnabled(False)
@@ -1650,7 +1654,7 @@ def run_gui() -> int:
             c_empty = QColor("#666666" if self.theme_mode == "light" else "#9a9a9a")
             c_error = QColor("#c62828" if self.theme_mode == "light" else "#f48771")
 
-            selected_item: QTreeWidgetItem | None = None
+            selected_items: list[QTreeWidgetItem] = []
             first_item: QTreeWidgetItem | None = None
 
             for s in ports:
@@ -1771,13 +1775,20 @@ def run_gui() -> int:
 
                 if first_item is None:
                     first_item = item
-                if s["id"] == keep_id:
-                    selected_item = item
+                if s["id"] in keep_ids:
+                    selected_items.append(item)
 
             self.ports_tree.setSortingEnabled(was_sorting)
-            target = selected_item or first_item
+            if selected_items:
+                for item in selected_items:
+                    item.setSelected(True)
+                target = selected_items[0]
+            elif first_item is not None:
+                first_item.setSelected(True)
+                target = first_item
+            else:
+                target = None
             if target is not None:
-                target.setSelected(True)
                 self.selected_port_id = target.data(0, Qt.ItemDataRole.UserRole + 1)
             else:
                 self.selected_port_id = None
@@ -1788,7 +1799,11 @@ def run_gui() -> int:
             q = (self.srv_search.text() or self.search_input.text()).strip().lower()
 
             prev_sel = self.profs_tree.selectedItems()
-            keep_id = prev_sel[0].data(0, Qt.ItemDataRole.UserRole + 1) if prev_sel else None
+            keep_ids = {
+                it.data(0, Qt.ItemDataRole.UserRole + 1)
+                for it in prev_sel
+                if it.data(0, Qt.ItemDataRole.UserRole + 1)
+            }
 
             was_sorting = self.profs_tree.isSortingEnabled()
             self.profs_tree.setSortingEnabled(False)
@@ -1818,20 +1833,24 @@ def run_gui() -> int:
                 it.setData(4, Qt.ItemDataRole.UserRole, int(ms) if ms is not None else 999999)
                 it.setTextAlignment(4, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.profs_tree.addTopLevelItem(it)
-                if pr["id"] == keep_id:
+                if pr["id"] in keep_ids:
                     it.setSelected(True)
 
             self.profs_tree.setSortingEnabled(was_sorting)
 
         def render_subs_table(self) -> None:
             prev_sel = self.subs_tree.selectedItems()
-            keep_id = prev_sel[0].data(0, Qt.ItemDataRole.UserRole + 1) if prev_sel else None
+            keep_ids = {
+                it.data(0, Qt.ItemDataRole.UserRole + 1)
+                for it in prev_sel
+                if it.data(0, Qt.ItemDataRole.UserRole + 1)
+            }
             self.subs_tree.clear()
             for sub in self.snapshot.get("subscriptions") or []:
                 it = QTreeWidgetItem([sub["name"], sub["url"], str(sub.get("last_count", 0)), sub.get("last_sync") or "—"])
                 it.setData(0, Qt.ItemDataRole.UserRole + 1, sub["id"])
                 self.subs_tree.addTopLevelItem(it)
-                if sub["id"] == keep_id:
+                if sub["id"] in keep_ids:
                     it.setSelected(True)
 
         def refresh_ui(self) -> None:
