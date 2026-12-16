@@ -361,24 +361,40 @@ QPushButton#btnUpdateAvail {
 QPushButton#btnUpdateAvail:hover {
     background-color: #edf4fc;
 }
-QPushButton#tabBtn {
+QPushButton#tabBtn, QPushButton#tabBtnPlus {
     background-color: transparent;
     color: #57606a;
     border: 1px solid #e1e6eb;
-    border-radius: 6px;
-    padding: 5px 12px;
-    font-size: 13px;
+    border-radius: 7px;
+    padding: 6px 14px;
+    font-size: 14px;
     font-weight: 700;
 }
-QPushButton#tabBtn:hover {
+QPushButton#tabBtnPlus {
+    padding: 6px 34px 6px 14px;
+}
+QPushButton#tabBtn:hover, QPushButton#tabBtnPlus:hover {
     color: #1f2328;
     background-color: #f3f6f9;
     border-color: #d0d7de;
 }
-QPushButton#tabBtn:checked {
+QPushButton#tabBtn:checked, QPushButton#tabBtnPlus:checked {
     background-color: #edf4fc;
     color: #14539a;
     border: 1px solid #9ec5f0;
+}
+QPushButton#tabPlusBtn {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    color: #57606a;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 0 0 1px 0;
+}
+QPushButton#tabPlusBtn:hover {
+    background-color: rgba(9, 105, 218, 0.12);
+    color: #0969da;
 }
 QPushButton#filterChip {
     background-color: #f6f8fa;
@@ -756,24 +772,40 @@ QPushButton#btnUpdateAvail {
 QPushButton#btnUpdateAvail:hover {
     background-color: #1a2838;
 }
-QPushButton#tabBtn {
+QPushButton#tabBtn, QPushButton#tabBtnPlus {
     background-color: transparent;
     color: #8b949e;
     border: 1px solid #262c36;
-    border-radius: 6px;
-    padding: 5px 12px;
-    font-size: 13px;
+    border-radius: 7px;
+    padding: 6px 14px;
+    font-size: 14px;
     font-weight: 700;
 }
-QPushButton#tabBtn:hover {
+QPushButton#tabBtnPlus {
+    padding: 6px 34px 6px 14px;
+}
+QPushButton#tabBtn:hover, QPushButton#tabBtnPlus:hover {
     color: #e6edf3;
     background-color: #1c222b;
     border-color: #30363d;
 }
-QPushButton#tabBtn:checked {
+QPushButton#tabBtn:checked, QPushButton#tabBtnPlus:checked {
     background-color: #162336;
     color: #79b8ff;
     border: 1px solid #274c7d;
+}
+QPushButton#tabPlusBtn {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    color: #8b949e;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 0 0 1px 0;
+}
+QPushButton#tabPlusBtn:hover {
+    background-color: rgba(121, 184, 255, 0.16);
+    color: #79b8ff;
 }
 QPushButton#filterChip {
     background-color: #0d1117;
@@ -1347,7 +1379,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.log_paused = False
             self.last_log_seq = 0
             self._log_lines: list[str] = []
-            self.log_font_size = 13
+            self.log_font_size = 11
             self._about_win: QDialog | None = None
             self._about_meta: dict[str, str] = {}
             self._logs_fullscreen = False
@@ -1563,36 +1595,27 @@ def run_gui(start_minimized: bool = False) -> int:
             self.tab_buttons: list[QPushButton] = []
             for tab_idx in range(3):
                 tb = QPushButton("", self.main_card)
-                tb.setObjectName("tabBtn")
+                tb.setObjectName("tabBtnPlus" if tab_idx in (0, 1) else "tabBtn")
                 tb.setCheckable(True)
                 tb.setCursor(Qt.CursorShape.PointingHandCursor)
                 tb.clicked.connect(lambda _ch=False, i=tab_idx: self._switch_main_tab(i))
+                if tab_idx in (0, 1):
+                    tb_lay = QHBoxLayout(tb)
+                    tb_lay.setContentsMargins(0, 0, 6, 0)
+                    tb_lay.setSpacing(0)
+                    tb_lay.addStretch(1)
+                    plus_btn = QPushButton("+", tb)
+                    plus_btn.setObjectName("tabPlusBtn")
+                    plus_btn.setFixedSize(20, 20)
+                    plus_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                    plus_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                    add_kind = "port" if tab_idx == 0 else "sub"
+                    plus_btn.clicked.connect(lambda _ch=False, k=add_kind: self.open_add_dialog(k))
+                    tb_lay.addWidget(plus_btn)
                 self.tab_group.addButton(tb, tab_idx)
                 card_hdr.addWidget(tb)
                 self.tab_buttons.append(tb)
             self.tab_buttons[0].setChecked(True)
-
-            card_hdr.addSpacing(10)
-
-            # Quick Status Filter Chips (visible on Ports tab)
-            self.filter_wrap = QWidget(self.main_card)
-            fw_lay = QHBoxLayout(self.filter_wrap)
-            fw_lay.setContentsMargins(0, 0, 0, 0)
-            fw_lay.setSpacing(4)
-            self.filter_group_btns = QButtonGroup(self)
-            self.filter_group_btns.setExclusive(True)
-            self.filter_chips: dict[str, QPushButton] = {}
-            for st_key in ("all", "active", "lan", "error"):
-                ch_btn = QPushButton("", self.filter_wrap)
-                ch_btn.setObjectName("filterChip")
-                ch_btn.setCheckable(True)
-                ch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                ch_btn.clicked.connect(lambda _ch=False, k=st_key: self._set_status_filter(k))
-                self.filter_group_btns.addButton(ch_btn)
-                fw_lay.addWidget(ch_btn)
-                self.filter_chips[st_key] = ch_btn
-            self.filter_chips["all"].setChecked(True)
-            card_hdr.addWidget(self.filter_wrap)
 
             card_hdr.addStretch(1)
 
@@ -1664,11 +1687,6 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_stop.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_stop.clicked.connect(self.stop_engine_action)
 
-            self.btn_add_port = QPushButton("", act_wrap)
-            self.btn_add_port.setObjectName("btnPrimary")
-            self.btn_add_port.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_add_port.clicked.connect(lambda: self.open_add_dialog("port"))
-
             self.btn_sync = QPushButton("", act_wrap)
             self.btn_sync.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_sync.clicked.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
@@ -1679,7 +1697,6 @@ def run_gui(start_minimized: bool = False) -> int:
 
             for b in (
                 self.btn_start,
-                self.btn_add_port,
                 self.btn_stop,
                 self.btn_sync,
                 self.btn_ping,
@@ -1784,7 +1801,6 @@ def run_gui(start_minimized: bool = False) -> int:
                 if self.subs_stack.currentIndex() != 0:
                     self._close_sub_servers()
             self.main_stack.setCurrentIndex(idx)
-            self.filter_wrap.setVisible(idx == 0)
             self.search_input.setVisible(idx == 0)
 
         def _set_status_filter(self, st_key: str) -> None:
@@ -1922,11 +1938,13 @@ def run_gui(start_minimized: bool = False) -> int:
 
             bar = QHBoxLayout()
             bar.setSpacing(6)
-            self.btn_sub_add_dlg = QPushButton(list_page)
-            self.btn_sub_add_dlg.setObjectName("btnPrimary")
-            self.btn_sub_add_dlg.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_sub_add_dlg.clicked.connect(lambda: self.open_add_dialog("sub"))
-            bar.addWidget(self.btn_sub_add_dlg)
+            self.btn_subs_all_servers = QPushButton(list_page)
+            self.btn_subs_all_servers.setIcon(self.icons["servers"])
+            self.btn_subs_all_servers.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_subs_all_servers.clicked.connect(
+                lambda: self._open_sub_servers("__all__", self.t("btab_servers"))
+            )
+            bar.addWidget(self.btn_subs_all_servers)
             bar.addStretch(1)
             lay.addLayout(bar)
 
@@ -1977,7 +1995,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.profs_tree = QTreeWidget(srv_page)
             self.profs_tree.setMinimumHeight(0)
-            self.profs_tree.setColumnCount(5)
+            self.profs_tree.setColumnCount(4)
             self.profs_tree.setRootIsDecorated(False)
             self.profs_tree.setAlternatingRowColors(True)
             self.profs_tree.setUniformRowHeights(True)
@@ -1988,11 +2006,11 @@ def run_gui(start_minimized: bool = False) -> int:
             self.profs_tree.itemDoubleClicked.connect(lambda *_: self.assign_selected_profile_to_selected_port())
             self._bind_delete_shortcuts(self.profs_tree, self.delete_selected_profiles)
             self.profs_tree.header().setStretchLastSection(True)
-            self.profs_tree.setColumnWidth(0, 290)
-            self.profs_tree.setColumnWidth(1, 80)
-            self.profs_tree.setColumnWidth(2, 165)
-            self.profs_tree.setColumnWidth(3, 110)
-            self.profs_tree.sortByColumn(2, Qt.SortOrder.AscendingOrder)
+            self.profs_tree.setColumnWidth(0, 320)
+            self.profs_tree.setColumnWidth(1, 90)
+            self.profs_tree.setColumnWidth(2, 90)
+            self.profs_tree.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
+            self.profs_tree.header().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
             slay.addWidget(self.profs_tree)
             self.subs_stack.addWidget(srv_page)
 
@@ -2233,7 +2251,6 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.btn_start.setText(self.t("btn_start"))
             self.btn_stop.setText(self.t("btn_stop"))
-            self.btn_add_port.setText(f"+ {self.t('btn_add')}")
             self.btn_sync.setText(self.t("btn_sync_subs"))
             self.btn_ping.setText(self.t("btn_ping"))
 
@@ -2252,9 +2269,8 @@ def run_gui(start_minimized: bool = False) -> int:
             self.profs_tree.setHeaderLabels([
                 self.t("col_server"),
                 self.t("col_proto"),
-                self.t("col_group"),
-                self.t("col_bound"),
                 self.t("col_ping"),
+                self.t("col_bound"),
             ])
             self.subs_tree.setHeaderLabels([
                 self.t("col_sub_name"),
@@ -2263,7 +2279,8 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.t("col_sub_sync"),
             ])
 
-            self.btn_sub_add_dlg.setText(f"+ {self.t('sub_btn_add_dlg')}")
+            profs_cnt = len(self.snapshot.get("profiles") or [])
+            self.btn_subs_all_servers.setText(f"{self.t('btab_servers')} ({profs_cnt})")
 
             self.lbl_set_core.setText(self.t("set_core"))
             self.lbl_set_fp.setText(self.t("set_fp"))
@@ -2449,18 +2466,6 @@ def run_gui(start_minimized: bool = False) -> int:
             lay.addLayout(btn_row)
             self._apply_hand_cursors(dlg)
             dlg.exec()
-
-        def render_filter_chips(self) -> None:
-            ports = self.snapshot.get("ports") or []
-            cnt_all = len(ports)
-            cnt_active = sum(1 for s in ports if self._slot_status_kind(s) == "active")
-            cnt_lan = sum(1 for s in ports if bool(s.get("allow_lan")))
-            cnt_err = sum(1 for s in ports if self._slot_status_kind(s) == "error")
-
-            self.filter_chips["all"].setText(self.t("sb_all", n=cnt_all))
-            self.filter_chips["active"].setText(self.t("sb_active", n=cnt_active))
-            self.filter_chips["lan"].setText(self.t("sb_lan", n=cnt_lan))
-            self.filter_chips["error"].setText(self.t("sb_error", n=cnt_err))
 
         def _on_filter_text_changed(self, _txt: str) -> None:
             self.render_ports_table()
@@ -2681,15 +2686,10 @@ def run_gui(start_minimized: bool = False) -> int:
                 if active_sub == "__manual__":
                     if pr.get("source_type") != "manual":
                         continue
-                elif active_sub:
+                elif active_sub and active_sub != "__all__":
                     pr_sid = str(pr.get("source_id") or "")
                     pr_sname = str(pr.get("source_name") or "")
                     if pr_sid != active_sub and pr_sname != self._active_sub_title:
-                        continue
-                else:
-                    if self.filter_group == "__manual__" and pr.get("source_type") != "manual":
-                        continue
-                    elif self.filter_group not in ("__all__", "__manual__") and str(pr.get("source_name") or "") != self.filter_group:
                         continue
                 if self.filter_proto != "__all__" and str(pr.get("protocol") or "").lower() != self.filter_proto:
                     continue
@@ -2705,10 +2705,10 @@ def run_gui(start_minimized: bool = False) -> int:
                 ms = pchk.get("ping_ms")
                 ping_txt = f"{ms} ms" if ms is not None else "—"
 
-                it = NumericTreeItem([pr["name"], str(pr["protocol"]).upper(), grp, bound, ping_txt])
+                it = NumericTreeItem([pr["name"], str(pr["protocol"]).upper(), ping_txt, bound])
                 it.setData(0, Qt.ItemDataRole.UserRole + 1, pr["id"])
-                it.setData(4, Qt.ItemDataRole.UserRole, int(ms) if ms is not None else 999999)
-                it.setTextAlignment(4, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                it.setData(2, Qt.ItemDataRole.UserRole, int(ms) if ms is not None else 999999)
+                it.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.profs_tree.addTopLevelItem(it)
                 if pr["id"] in keep_ids:
                     it.setSelected(True)
@@ -2799,7 +2799,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if self._about_win is not None and self._about_win.isVisible():
                 self._update_about_dialog_labels()
 
-            self.render_filter_chips()
+            self.btn_subs_all_servers.setText(f"{self.t('btab_servers')} ({len(profs_list)})")
 
             # Differential table rendering: never tear down/rebuild QTreeWidget widgets when nothing changed!
             ports_sig = json.dumps(
