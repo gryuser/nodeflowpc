@@ -1173,6 +1173,15 @@ def run_gui() -> int:
         # THEME & LOCALIZATION
         # ------------------------------------------------------------------
         def _apply_theme(self) -> None:
+            try:
+                hints = app.styleHints()
+                if hasattr(hints, "setColorScheme") and hasattr(Qt, "ColorScheme"):
+                    hints.setColorScheme(
+                        Qt.ColorScheme.Dark if self.theme_mode == "dark" else Qt.ColorScheme.Light
+                    )
+            except Exception:
+                pass
+
             pal = QPalette()
             if self.theme_mode == "dark":
                 pal.setColor(QPalette.ColorRole.Window, QColor("#1e1e1e"))
@@ -1335,10 +1344,13 @@ def run_gui() -> int:
 
         def _slot_status_kind(self, slot: dict[str, Any]) -> str:
             chk = slot.get("last_check") or {}
-            if not slot.get("enabled"):
-                return "disabled"
             if not slot.get("profile_id"):
                 return "empty"
+            if not slot.get("enabled"):
+                return "disabled"
+            engine_running = bool((self.snapshot.get("engine") or {}).get("running"))
+            if not engine_running:
+                return "disabled"
             if chk.get("error"):
                 return "error"
             return "active"
@@ -1692,11 +1704,11 @@ def run_gui() -> int:
             self.sb_core_lbl.setText(self.t("sb_bar_core", core=eng_name))
 
             ports_list = self.snapshot.get("ports") or []
-            active_cnt = sum(1 for s in ports_list if s.get("enabled") and s.get("profile_id"))
+            is_running = bool(st.get("running"))
+            active_cnt = sum(1 for s in ports_list if is_running and s.get("enabled") and s.get("profile_id"))
             self.sb_ports_lbl.setText(self.t("sb_bar_ports", active=active_cnt, total=len(ports_list)))
             self.sb_profs_lbl.setText(self.t("sb_bar_profs", count=len(self.snapshot.get("profiles") or [])))
 
-            is_running = bool(st.get("running"))
             self.tb_start.setEnabled(not is_running)
             self.act_m_start.setEnabled(not is_running)
             self.tb_stop.setEnabled(is_running)
@@ -1876,13 +1888,21 @@ def run_gui() -> int:
                 self._confirm_delete_port(slot)
 
         def start_engine_action(self) -> None:
+            ports = store.get_ports()
+            bound_ports = [s for s in ports if s.get("profile_id")]
+            if bound_ports and not any(s.get("enabled") for s in bound_ports):
+                for s in bound_ports:
+                    store.update_port(s["id"], enabled=True)
+
             def _done(res: Any, err: Any) -> None:
                 self.refresh_ui()
                 if err:
                     self.set_status(f"{self.t('msg_error')}: {err}")
+                    QMessageBox.warning(self, self.t("msg_error"), str(err))
                     return
                 if isinstance(res, dict) and res.get("last_error"):
                     self.set_status(f"{self.t('msg_error')}: {res['last_error']}")
+                    QMessageBox.warning(self, self.t("msg_error"), str(res["last_error"]))
                 elif isinstance(res, dict) and res.get("running"):
                     self.set_status(self.t("status_running", engine=res.get("engine_kind") or "core"))
                 else:
@@ -1895,6 +1915,7 @@ def run_gui() -> int:
                 self.refresh_ui()
                 if err:
                     self.set_status(f"{self.t('msg_error')}: {err}")
+                    QMessageBox.warning(self, self.t("msg_error"), str(err))
                 else:
                     self.set_status(self.t("status_stopped"))
 
