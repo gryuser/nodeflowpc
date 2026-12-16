@@ -215,16 +215,33 @@ QCheckBox::indicator:checked {
 }
 QMenu {
     background-color: #ffffff;
-    color: #1f2328;
-    border: 1px solid #d0d7de;
-    padding: 4px 0;
+    color: #1c1c1e;
+    border: 1px solid #d1d1d6;
+    border-radius: 12px;
+    padding: 6px;
+    font-size: 13px;
 }
 QMenu::item {
-    padding: 5px 18px;
+    background-color: transparent;
+    padding: 7px 18px 7px 12px;
+    margin: 1px 0;
+    border-radius: 8px;
 }
 QMenu::item:selected {
-    background-color: #ddf4ff;
-    color: #0969da;
+    background-color: #007aff;
+    color: #ffffff;
+}
+QMenu::item:disabled {
+    color: #8e8e93;
+}
+QMenu::separator {
+    height: 1px;
+    background: #e5e5ea;
+    margin: 5px 8px;
+}
+QMenu::indicator {
+    width: 0;
+    height: 0;
 }
 QLineEdit {
     background-color: #ffffff;
@@ -438,25 +455,64 @@ QScrollBar::add-line, QScrollBar::sub-line {
     width: 0;
     height: 0;
 }
+QPushButton#macComboBtn {
+    background-color: #f2f2f7;
+    color: #1c1c1e;
+    border: 1px solid #c7c7cc;
+    border-radius: 7px;
+    padding: 5px 12px;
+    font-weight: 500;
+}
+QPushButton#macComboBtn:hover {
+    background-color: #e5e5ea;
+    border-color: #aeaeb2;
+}
+QPushButton#macComboBtn:pressed {
+    background-color: #dcdce1;
+}
 QComboBox {
     combobox-popup: 0;
-    background-color: #f6f8fa;
-    color: #1f2328;
-    border: 1px solid #d0d7de;
-    border-radius: 5px;
-    padding: 4px 10px;
+    background-color: #f2f2f7;
+    color: #1c1c1e;
+    border: 1px solid #c7c7cc;
+    border-radius: 7px;
+    padding: 5px 10px;
     font-weight: 500;
 }
 QComboBox:hover {
-    background-color: #eaeef2;
+    background-color: #e5e5ea;
+    border-color: #aeaeb2;
+}
+QComboBox:focus {
+    border-color: #007aff;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 22px;
 }
 QComboBox QAbstractItemView {
     background-color: #ffffff;
-    color: #1f2328;
-    border: 1px solid #d0d7de;
-    selection-background-color: #ddf4ff;
-    selection-color: #0969da;
+    color: #1c1c1e;
+    border: 1px solid #d1d1d6;
+    border-radius: 12px;
+    padding: 6px;
     outline: 0;
+    selection-background-color: transparent;
+}
+QComboBox QAbstractItemView::item {
+    min-height: 28px;
+    padding: 4px 12px;
+    margin: 1px 0;
+    border-radius: 8px;
+    color: #1c1c1e;
+    background-color: transparent;
+}
+QComboBox QAbstractItemView::item:hover {
+    background-color: rgba(0, 0, 0, 18);
+}
+QComboBox QAbstractItemView::item:selected {
+    background-color: #007aff;
+    color: #ffffff;
 }
 QPushButton#cellServerBtn {
     background: transparent;
@@ -577,17 +633,34 @@ QCheckBox::indicator:checked {
     border-color: #388bfd;
 }
 QMenu {
-    background-color: #161b22;
-    color: #e6edf3;
-    border: 1px solid #30363d;
-    padding: 4px 0;
+    background-color: #2c2c2e;
+    color: #f5f5f7;
+    border: 1px solid #48484a;
+    border-radius: 12px;
+    padding: 6px;
+    font-size: 13px;
 }
 QMenu::item {
-    padding: 5px 18px;
+    background-color: transparent;
+    padding: 7px 18px 7px 12px;
+    margin: 1px 0;
+    border-radius: 8px;
 }
 QMenu::item:selected {
-    background-color: #1f6feb;
+    background-color: #2f6bea;
     color: #ffffff;
+}
+QMenu::item:disabled {
+    color: #8e8e93;
+}
+QMenu::separator {
+    height: 1px;
+    background: #48484a;
+    margin: 5px 8px;
+}
+QMenu::indicator {
+    width: 0;
+    height: 0;
 }
 QLineEdit {
     background-color: #0d1117;
@@ -801,25 +874,64 @@ QScrollBar::add-line, QScrollBar::sub-line {
     width: 0;
     height: 0;
 }
+QPushButton#macComboBtn {
+    background-color: #3a3a3c;
+    color: #f5f5f7;
+    border: 1px solid #48484a;
+    border-radius: 7px;
+    padding: 5px 12px;
+    font-weight: 500;
+}
+QPushButton#macComboBtn:hover {
+    background-color: #48484a;
+    border-color: #636366;
+}
+QPushButton#macComboBtn:pressed {
+    background-color: #2c2c2e;
+}
 QComboBox {
     combobox-popup: 0;
-    background-color: #21262d;
-    color: #e6edf3;
-    border: 1px solid #30363d;
-    border-radius: 5px;
-    padding: 4px 10px;
+    background-color: #3a3a3c;
+    color: #f5f5f7;
+    border: 1px solid #48484a;
+    border-radius: 7px;
+    padding: 5px 10px;
     font-weight: 500;
 }
 QComboBox:hover {
-    background-color: #30363d;
+    background-color: #48484a;
+    border-color: #636366;
+}
+QComboBox:focus {
+    border-color: #2f6bea;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 22px;
 }
 QComboBox QAbstractItemView {
-    background-color: #161b22;
-    color: #e6edf3;
-    border: 1px solid #30363d;
-    selection-background-color: #1f6feb;
-    selection-color: #ffffff;
+    background-color: #2c2c2e;
+    color: #f5f5f7;
+    border: 1px solid #48484a;
+    border-radius: 12px;
+    padding: 6px;
     outline: 0;
+    selection-background-color: transparent;
+}
+QComboBox QAbstractItemView::item {
+    min-height: 28px;
+    padding: 4px 12px;
+    margin: 1px 0;
+    border-radius: 8px;
+    color: #f5f5f7;
+    background-color: transparent;
+}
+QComboBox QAbstractItemView::item:hover {
+    background-color: rgba(255, 255, 255, 22);
+}
+QComboBox QAbstractItemView::item:selected {
+    background-color: #2f6bea;
+    color: #ffffff;
 }
 QPushButton#cellServerBtn {
     background: transparent;
@@ -861,7 +973,7 @@ QLabel#qrLinkBox {
 
 
 def run_gui(start_minimized: bool = False) -> int:
-    from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
+    from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
     from PySide6.QtGui import (
         QAction,
         QActionGroup,
@@ -880,6 +992,7 @@ def run_gui(start_minimized: bool = False) -> int:
         QTextCursor,
     )
     from PySide6.QtWidgets import (
+        QAbstractButton,
         QAbstractItemView,
         QApplication,
         QButtonGroup,
@@ -913,11 +1026,29 @@ def run_gui(start_minimized: bool = False) -> int:
         QWidget,
     )
 
+    class HandCursorFilter(QObject):
+        """Show a pointing-hand cursor on every clickable control when hovered."""
+
+        def eventFilter(self, obj: Any, event: Any) -> bool:  # noqa: N802
+            etype = event.type()
+            if etype in (QEvent.Type.Enter, QEvent.Type.EnabledChange):
+                if isinstance(obj, (QAbstractButton, QComboBox)):
+                    cursor = (
+                        Qt.CursorShape.PointingHandCursor
+                        if obj.isEnabled()
+                        else Qt.CursorShape.ArrowCursor
+                    )
+                    if obj.cursor().shape() != cursor:
+                        obj.setCursor(cursor)
+            return False
+
     app = QApplication(sys.argv)
     app.setApplicationName("NodeFlowPC Lite")
     app.setApplicationVersion(APP_VERSION)
     app.setStyle("Fusion")
     app.setQuitOnLastWindowClosed(False)
+    hand_cursor_filter = HandCursorFilter(app)
+    app.installEventFilter(hand_cursor_filter)
 
     # App icon
     for icon_cand in (
@@ -1227,6 +1358,7 @@ def run_gui(start_minimized: bool = False) -> int:
             right_hdr.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
             self.btn_lang = QPushButton("En / 中文  ▾", self)
+            self.btn_lang.setObjectName("macComboBtn")
             self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_lang.clicked.connect(self._open_lang_menu)
             right_hdr.addWidget(self.btn_lang)
@@ -1418,13 +1550,61 @@ def run_gui(start_minimized: bool = False) -> int:
 
             root.addLayout(footer)
 
+        def _style_menu_tree(self, menu: QMenu) -> None:
+            if not bool(menu.property("macMenuStyled")):
+                menu.setWindowFlags(
+                    Qt.WindowType.Popup
+                    | Qt.WindowType.FramelessWindowHint
+                    | Qt.WindowType.NoDropShadowWindowHint
+                )
+                menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+                menu.setProperty("macMenuStyled", True)
+            menu.setCursor(Qt.CursorShape.PointingHandCursor)
+            for act in menu.actions():
+                sub = act.menu()
+                if sub is not None:
+                    self._style_menu_tree(sub)
+
+        def _make_menu(self, parent: QWidget | None = None) -> QMenu:
+            menu = QMenu(parent or self)
+            self._style_menu_tree(menu)
+            return menu
+
+        def _exec_menu(self, menu: QMenu, global_pos: Any) -> None:
+            self._style_menu_tree(menu)
+            menu.exec(global_pos)
+
+        def _style_combo(self, combo: QComboBox) -> None:
+            combo.setCursor(Qt.CursorShape.PointingHandCursor)
+            view = combo.view()
+            if view is not None:
+                view.setCursor(Qt.CursorShape.PointingHandCursor)
+                if view.viewport() is not None:
+                    view.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+                popup = view.window()
+                if popup is not None:
+                    popup.setWindowFlags(
+                        Qt.WindowType.Popup
+                        | Qt.WindowType.FramelessWindowHint
+                        | Qt.WindowType.NoDropShadowWindowHint
+                    )
+                    popup.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
         def _open_lang_menu(self) -> None:
-            menu = QMenu(self)
+            menu = self._make_menu(self)
+            menu.setMinimumWidth(self.btn_lang.width())
+            current_act = None
             for code, _short in LANGUAGES:
-                act = menu.addAction(LANG_DISPLAY_NAMES.get(code, code))
-                act.setCheckable(True)
-                act.setChecked(code == self.lang_code)
+                name = LANG_DISPLAY_NAMES.get(code, code)
+                act = menu.addAction(name)
+                if code == self.lang_code:
+                    current_act = act
+                    f = act.font()
+                    f.setBold(True)
+                    act.setFont(f)
                 act.triggered.connect(lambda _ch=False, c=code: self.set_language(c))
+            if current_act is not None:
+                menu.setActiveAction(current_act)
             menu.exec(self.btn_lang.mapToGlobal(self.btn_lang.rect().bottomLeft()))
 
         def _switch_main_tab(self, idx: int) -> None:
@@ -1460,12 +1640,14 @@ def run_gui(start_minimized: bool = False) -> int:
             self.set_core_cb.setMaximumWidth(220)
             self.set_core_cb.addItems(["xray", "sing-box"])
             self.set_core_cb.setCurrentText(str(cur.get("core_engine") or "xray"))
+            self._style_combo(self.set_core_cb)
 
             self.lbl_set_fp = QLabel(self.page_settings)
             self.set_fp_cb = QComboBox(self.page_settings)
             self.set_fp_cb.setMaximumWidth(220)
             self.set_fp_cb.addItems(["ios", "chrome", "firefox", "link"])
             self.set_fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
+            self._style_combo(self.set_fp_cb)
 
             self.set_sync_cb = QCheckBox(self.page_settings)
             self.set_sync_cb.setChecked(bool(cur.get("sync_enabled", True)))
@@ -2285,9 +2467,9 @@ def run_gui(start_minimized: bool = False) -> int:
             self.selected_port_id = items[0].data(0, Qt.ItemDataRole.UserRole + 1) if items else None
 
         def _open_port_server_menu(self, slot: dict[str, Any], anchor_btn: QWidget) -> None:
-            menu = QMenu(self)
+            menu = self._make_menu(self)
             self._populate_pick_server_menu(menu, slot)
-            menu.exec(anchor_btn.mapToGlobal(anchor_btn.rect().bottomLeft()))
+            self._exec_menu(menu, anchor_btn.mapToGlobal(anchor_btn.rect().bottomLeft()))
 
         def _on_ports_double_click(self, item: QTreeWidgetItem, _col: int) -> None:
             sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
@@ -2347,7 +2529,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if not slot:
                 return
 
-            menu = QMenu(self)
+            menu = self._make_menu(self)
             pick_menu = menu.addMenu(self.t("ctx_pick_server"))
             self._populate_pick_server_menu(pick_menu, slot)
 
@@ -2383,7 +2565,7 @@ def run_gui(start_minimized: bool = False) -> int:
             menu.addSeparator()
             a_del = menu.addAction(self.icons["delete"], self.t("ctx_delete"))
             a_del.triggered.connect(self.delete_selected_ports)
-            menu.exec(self.ports_tree.viewport().mapToGlobal(pos))
+            self._exec_menu(menu, self.ports_tree.viewport().mapToGlobal(pos))
 
         def _on_profs_context_menu(self, pos: Any) -> None:
             item = self.profs_tree.itemAt(pos)
@@ -2394,7 +2576,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if not prof:
                 return
 
-            menu = QMenu(self)
+            menu = self._make_menu(self)
             assign_menu = menu.addMenu(self.t("ctx_assign_port"))
             for s in self.snapshot.get("ports") or []:
                 act = assign_menu.addAction(f":{s['port']} ({s.get('label') or ''})")
@@ -2409,7 +2591,7 @@ def run_gui(start_minimized: bool = False) -> int:
             menu.addSeparator()
             a_del = menu.addAction(self.icons["delete"], self.t("ctx_delete"))
             a_del.triggered.connect(self.delete_selected_profiles)
-            menu.exec(self.profs_tree.viewport().mapToGlobal(pos))
+            self._exec_menu(menu, self.profs_tree.viewport().mapToGlobal(pos))
 
         def _on_subs_context_menu(self, pos: Any) -> None:
             item = self.subs_tree.itemAt(pos)
@@ -2420,7 +2602,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if not sub:
                 return
 
-            menu = QMenu(self)
+            menu = self._make_menu(self)
             a_sync = menu.addAction(self.icons["sync"], self.t("sub_btn_sync"))
             a_sync.triggered.connect(lambda: self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"])))
             a_ren = menu.addAction(self.t("sub_btn_rename"))
@@ -2430,7 +2612,7 @@ def run_gui(start_minimized: bool = False) -> int:
             menu.addSeparator()
             a_del = menu.addAction(self.icons["delete"], self.t("sub_btn_del"))
             a_del.triggered.connect(self.delete_selected_subs)
-            menu.exec(self.subs_tree.viewport().mapToGlobal(pos))
+            self._exec_menu(menu, self.subs_tree.viewport().mapToGlobal(pos))
 
         def _rename_profile(self, prof: dict[str, Any]) -> None:
             new_n, ok = QInputDialog.getText(self, self.t("ctx_rename"), self.t("dlg_port_label"), text=prof["name"])
@@ -3038,7 +3220,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 icon = self.icons["dot_blue"]
             self.tray_icon = QSystemTrayIcon(icon, self)
             self.tray_icon.setToolTip(f"NodeFlowPC Lite v{APP_VERSION}")
-            self.tray_menu = QMenu(self)
+            self.tray_menu = self._make_menu(self)
             self.tray_menu.aboutToShow.connect(self._rebuild_tray_menu)
             self.tray_icon.setContextMenu(self.tray_menu)
             self.tray_icon.activated.connect(self._on_tray_activated)
@@ -3105,6 +3287,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.tray_menu.addSeparator()
             a_quit = self.tray_menu.addAction(self.t("menu_exit"))
             a_quit.triggered.connect(self.quit_app)
+            self._style_menu_tree(self.tray_menu)
 
         # ------------------------------------------------------------------
         # AUTO-UPDATE & UPDATES DIALOG
