@@ -362,39 +362,82 @@ QPushButton#btnUpdateAvail:hover {
     background-color: #edf4fc;
 }
 QPushButton#tabBtn, QPushButton#tabBtnPlus {
-    background-color: transparent;
+    background-color: #f6f8fa;
     color: #57606a;
-    border: 1px solid #e1e6eb;
-    border-radius: 7px;
-    padding: 6px 14px;
-    font-size: 14px;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 15px;
     font-weight: 700;
 }
 QPushButton#tabBtnPlus {
-    padding: 6px 34px 6px 14px;
+    padding: 8px 44px 8px 18px;
 }
 QPushButton#tabBtn:hover, QPushButton#tabBtnPlus:hover {
     color: #1f2328;
-    background-color: #f3f6f9;
-    border-color: #d0d7de;
+    background-color: #eaeef2;
+    border-color: #afb8c1;
 }
 QPushButton#tabBtn:checked, QPushButton#tabBtnPlus:checked {
-    background-color: #edf4fc;
+    background-color: #e6f0fc;
     color: #14539a;
-    border: 1px solid #9ec5f0;
+    border: 1.5px solid #7aaee6;
 }
 QPushButton#tabPlusBtn {
-    background: transparent;
-    border: none;
-    border-radius: 10px;
-    color: #57606a;
-    font-size: 15px;
+    background-color: rgba(87, 96, 106, 0.08);
+    border: 1px solid rgba(87, 96, 106, 0.16);
+    border-radius: 6px;
+    color: #424a53;
+    font-size: 16px;
     font-weight: 600;
     padding: 0 0 1px 0;
 }
 QPushButton#tabPlusBtn:hover {
-    background-color: rgba(9, 105, 218, 0.12);
+    background-color: rgba(9, 105, 218, 0.14);
+    border-color: rgba(9, 105, 218, 0.35);
     color: #0969da;
+}
+QPushButton#hdrActBtn, QPushButton#hdrActPlay, QPushButton#hdrActStop {
+    background-color: #f6f8fa;
+    border: 1px solid #d8dee4;
+    border-radius: 7px;
+    padding: 0;
+}
+QPushButton#hdrActBtn:hover {
+    background-color: #eaeef2;
+    border-color: #afb8c1;
+}
+QPushButton#hdrActPlay {
+    background-color: #eef8f2;
+    border-color: #b7dfc8;
+}
+QPushButton#hdrActPlay:hover {
+    background-color: #dff2e7;
+    border-color: #8fd4b0;
+}
+QPushButton#hdrActStop {
+    background-color: #fbf2f3;
+    border-color: #e6c6ca;
+}
+QPushButton#hdrActStop:hover {
+    background-color: #f6e4e6;
+    border-color: #d9a4aa;
+}
+QPushButton#hdrActPlay:disabled, QPushButton#hdrActStop:disabled {
+    background-color: #f6f8fa;
+    border-color: #e6ebf0;
+    opacity: 0.45;
+}
+QFrame#settingsGroup {
+    background-color: #f8fafc;
+    border: 1px solid #d8dee4;
+    border-radius: 10px;
+}
+QFrame#settingsSep {
+    background-color: #e6ebf0;
+    max-height: 1px;
+    min-height: 1px;
+    border: none;
 }
 QPushButton#filterChip {
     background-color: #f6f8fa;
@@ -773,39 +816,81 @@ QPushButton#btnUpdateAvail:hover {
     background-color: #1a2838;
 }
 QPushButton#tabBtn, QPushButton#tabBtnPlus {
-    background-color: transparent;
-    color: #8b949e;
-    border: 1px solid #262c36;
-    border-radius: 7px;
-    padding: 6px 14px;
-    font-size: 14px;
+    background-color: #1c2128;
+    color: #9aa4b0;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 15px;
     font-weight: 700;
 }
 QPushButton#tabBtnPlus {
-    padding: 6px 34px 6px 14px;
+    padding: 8px 44px 8px 18px;
 }
 QPushButton#tabBtn:hover, QPushButton#tabBtnPlus:hover {
     color: #e6edf3;
-    background-color: #1c222b;
-    border-color: #30363d;
+    background-color: #242b35;
+    border-color: #444c56;
 }
 QPushButton#tabBtn:checked, QPushButton#tabBtnPlus:checked {
-    background-color: #162336;
+    background-color: #172840;
     color: #79b8ff;
-    border: 1px solid #274c7d;
+    border: 1.5px solid #2f5c94;
 }
 QPushButton#tabPlusBtn {
-    background: transparent;
-    border: none;
-    border-radius: 10px;
-    color: #8b949e;
-    font-size: 15px;
+    background-color: rgba(139, 148, 158, 0.12);
+    border: 1px solid rgba(139, 148, 158, 0.22);
+    border-radius: 6px;
+    color: #b1bac4;
+    font-size: 16px;
     font-weight: 600;
     padding: 0 0 1px 0;
 }
 QPushButton#tabPlusBtn:hover {
-    background-color: rgba(121, 184, 255, 0.16);
+    background-color: rgba(121, 184, 255, 0.20);
+    border-color: rgba(121, 184, 255, 0.45);
     color: #79b8ff;
+}
+QPushButton#hdrActBtn, QPushButton#hdrActPlay, QPushButton#hdrActStop {
+    background-color: #1c2128;
+    border: 1px solid #30363d;
+    border-radius: 7px;
+    padding: 0;
+}
+QPushButton#hdrActBtn:hover {
+    background-color: #262c36;
+    border-color: #484f58;
+}
+QPushButton#hdrActPlay {
+    background-color: #18271f;
+    border-color: #2a4536;
+}
+QPushButton#hdrActPlay:hover {
+    background-color: #1f3328;
+    border-color: #385c48;
+}
+QPushButton#hdrActStop {
+    background-color: #281b1e;
+    border-color: #472e33;
+}
+QPushButton#hdrActStop:hover {
+    background-color: #332226;
+    border-color: #5c3c43;
+}
+QPushButton#hdrActPlay:disabled, QPushButton#hdrActStop:disabled {
+    background-color: #161b22;
+    border-color: #22272f;
+}
+QFrame#settingsGroup {
+    background-color: #131820;
+    border: 1px solid #262c36;
+    border-radius: 10px;
+}
+QFrame#settingsSep {
+    background-color: #21262d;
+    max-height: 1px;
+    min-height: 1px;
+    border: none;
 }
 QPushButton#filterChip {
     background-color: #0d1117;
@@ -1570,25 +1655,25 @@ def run_gui(start_minimized: bool = False) -> int:
             self.v_splitter.setChildrenCollapsible(False)
             self.v_splitter.setOpaqueResize(True)
 
-            # Main page container (Main Card + Action Row)
+            # Main page container (Main Card)
             top_wrap = QWidget(self)
             self.top_wrap = top_wrap
-            top_wrap.setMinimumHeight(96)
+            top_wrap.setMinimumHeight(64)
             top_lay = QVBoxLayout(top_wrap)
             top_lay.setContentsMargins(0, 0, 0, 0)
-            top_lay.setSpacing(10)
+            top_lay.setSpacing(0)
 
-            # Card 1: Ports / Servers / Subs / General
+            # Card 1: Ports / Subs / Settings
             self.main_card = QFrame(top_wrap)
             self.main_card.setObjectName("card")
-            self.main_card.setMinimumHeight(52)
+            self.main_card.setMinimumHeight(62)
             mc_lay = QVBoxLayout(self.main_card)
-            mc_lay.setContentsMargins(12, 8, 12, 10)
+            mc_lay.setContentsMargins(12, 10, 12, 10)
             mc_lay.setSpacing(8)
 
-            # Card 1 Header: Tabs + Filter Chips + Search
+            # Card 1 Header: Tabs (with inline +) + Always-visible Core/Sync/Ping Icon Buttons
             card_hdr = QHBoxLayout()
-            card_hdr.setSpacing(6)
+            card_hdr.setSpacing(8)
 
             self.tab_group = QButtonGroup(self)
             self.tab_group.setExclusive(True)
@@ -1601,12 +1686,12 @@ def run_gui(start_minimized: bool = False) -> int:
                 tb.clicked.connect(lambda _ch=False, i=tab_idx: self._switch_main_tab(i))
                 if tab_idx in (0, 1):
                     tb_lay = QHBoxLayout(tb)
-                    tb_lay.setContentsMargins(0, 0, 6, 0)
+                    tb_lay.setContentsMargins(0, 0, 7, 0)
                     tb_lay.setSpacing(0)
                     tb_lay.addStretch(1)
                     plus_btn = QPushButton("+", tb)
                     plus_btn.setObjectName("tabPlusBtn")
-                    plus_btn.setFixedSize(20, 20)
+                    plus_btn.setFixedSize(26, 26)
                     plus_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                     plus_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
                     add_kind = "port" if tab_idx == 0 else "sub"
@@ -1619,12 +1704,48 @@ def run_gui(start_minimized: bool = False) -> int:
 
             card_hdr.addStretch(1)
 
-            self.search_input = QLineEdit(self.main_card)
-            self.search_input.setMinimumWidth(115)
-            self.search_input.setMaximumWidth(205)
-            self.search_input.setClearButtonEnabled(True)
-            self.search_input.textChanged.connect(self._on_filter_text_changed)
-            card_hdr.addWidget(self.search_input)
+            hdr_acts = QHBoxLayout()
+            hdr_acts.setSpacing(6)
+
+            self.btn_start = QPushButton("", self.main_card)
+            self.btn_start.setObjectName("hdrActPlay")
+            self.btn_start.setFixedSize(30, 30)
+            self.btn_start.setIconSize(QSize(17, 17))
+            self.btn_start.setIcon(self.icons["act_play"])
+            self.btn_start.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_start.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_start.clicked.connect(self.start_engine_action)
+
+            self.btn_stop = QPushButton("", self.main_card)
+            self.btn_stop.setObjectName("hdrActStop")
+            self.btn_stop.setFixedSize(30, 30)
+            self.btn_stop.setIconSize(QSize(16, 16))
+            self.btn_stop.setIcon(self.icons["act_stop"])
+            self.btn_stop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_stop.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_stop.clicked.connect(self.stop_engine_action)
+
+            self.btn_sync = QPushButton("", self.main_card)
+            self.btn_sync.setObjectName("hdrActBtn")
+            self.btn_sync.setFixedSize(30, 30)
+            self.btn_sync.setIconSize(QSize(17, 17))
+            self.btn_sync.setIcon(self.icons["act_sync"])
+            self.btn_sync.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_sync.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_sync.clicked.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
+
+            self.btn_ping = QPushButton("", self.main_card)
+            self.btn_ping.setObjectName("hdrActBtn")
+            self.btn_ping.setFixedSize(30, 30)
+            self.btn_ping.setIconSize(QSize(18, 18))
+            self.btn_ping.setIcon(self.icons["act_ping_t"])
+            self.btn_ping.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_ping.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_ping.clicked.connect(self.smart_ping)
+
+            for b in (self.btn_start, self.btn_stop, self.btn_sync, self.btn_ping):
+                hdr_acts.addWidget(b)
+            card_hdr.addLayout(hdr_acts)
 
             mc_lay.addLayout(card_hdr)
 
@@ -1672,38 +1793,6 @@ def run_gui(start_minimized: bool = False) -> int:
             mc_lay.addWidget(self.main_stack, 1)
 
             top_lay.addWidget(self.main_card, 1)
-
-            # --- ACTION BUTTONS ROW (Clean single row without redundant buttons) ---
-            act_wrap = QWidget(top_wrap)
-            act_row = FlowLayout(act_wrap, spacing=6)
-
-            self.btn_start = QPushButton("", act_wrap)
-            self.btn_start.setObjectName("btnStart")
-            self.btn_start.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_start.clicked.connect(self.start_engine_action)
-
-            self.btn_stop = QPushButton("", act_wrap)
-            self.btn_stop.setObjectName("btnDanger")
-            self.btn_stop.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_stop.clicked.connect(self.stop_engine_action)
-
-            self.btn_sync = QPushButton("", act_wrap)
-            self.btn_sync.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_sync.clicked.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
-
-            self.btn_ping = QPushButton("", act_wrap)
-            self.btn_ping.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_ping.clicked.connect(self.smart_ping)
-
-            for b in (
-                self.btn_start,
-                self.btn_stop,
-                self.btn_sync,
-                self.btn_ping,
-            ):
-                act_row.addWidget(b)
-
-            top_lay.addWidget(act_wrap)
             self.v_splitter.addWidget(top_wrap)
 
             # --- BOTTOM CARD: LOG CONSOLE (visible in every tab; click title for full-screen) ---
@@ -1801,7 +1890,6 @@ def run_gui(start_minimized: bool = False) -> int:
                 if self.subs_stack.currentIndex() != 0:
                     self._close_sub_servers()
             self.main_stack.setCurrentIndex(idx)
-            self.search_input.setVisible(idx == 0)
 
         def _set_status_filter(self, st_key: str) -> None:
             self.filter_status = st_key
@@ -1818,43 +1906,68 @@ def run_gui(start_minimized: bool = False) -> int:
         def _build_tab_settings(self) -> None:
             self.page_settings = QWidget(self)
             lay = QVBoxLayout(self.page_settings)
-            lay.setContentsMargins(14, 12, 14, 10)
-            lay.setSpacing(10)
+            lay.setContentsMargins(16, 14, 16, 12)
+            lay.setSpacing(14)
 
             cur = store.get_settings()
-            form = QFormLayout()
-            form.setHorizontalSpacing(16)
-            form.setVerticalSpacing(8)
+            grp = QFrame(self.page_settings)
+            grp.setObjectName("settingsGroup")
+            grp.setMaximumWidth(540)
+            glay = QVBoxLayout(grp)
+            glay.setContentsMargins(16, 10, 16, 10)
+            glay.setSpacing(0)
 
-            self.lbl_set_core = QLabel(self.page_settings)
-            self.set_core_cb = LiteComboBox(self.page_settings)
-            self.set_core_cb.setMaximumWidth(220)
+            def _add_sep() -> None:
+                sep = QFrame(grp)
+                sep.setObjectName("settingsSep")
+                sep.setFrameShape(QFrame.Shape.HLine)
+                glay.addWidget(sep)
+
+            def _add_row(lbl_widget: QLabel, ctrl_widget: QWidget) -> None:
+                row_w = QWidget(grp)
+                row_w.setStyleSheet("background: transparent;")
+                rl = QHBoxLayout(row_w)
+                rl.setContentsMargins(0, 10, 0, 10)
+                rl.setSpacing(16)
+                lbl_widget.setStyleSheet("font-size: 13px;")
+                rl.addWidget(lbl_widget, 1)
+                rl.addWidget(ctrl_widget, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                glay.addWidget(row_w)
+
+            self.lbl_set_core = QLabel(grp)
+            self.set_core_cb = LiteComboBox(grp)
+            self.set_core_cb.setFixedWidth(180)
             self.set_core_cb.addItems(["xray", "sing-box"])
             self.set_core_cb.setCurrentText(str(cur.get("core_engine") or "xray"))
             self._style_combo(self.set_core_cb)
+            _add_row(self.lbl_set_core, self.set_core_cb)
+            _add_sep()
 
-            self.lbl_set_fp = QLabel(self.page_settings)
-            self.set_fp_cb = LiteComboBox(self.page_settings)
-            self.set_fp_cb.setMaximumWidth(220)
+            self.lbl_set_fp = QLabel(grp)
+            self.set_fp_cb = LiteComboBox(grp)
+            self.set_fp_cb.setFixedWidth(180)
             self.set_fp_cb.addItems(["ios", "chrome", "firefox", "link"])
             self.set_fp_cb.setCurrentText(str(cur.get("utls_fingerprint") or "ios"))
             self._style_combo(self.set_fp_cb)
+            _add_row(self.lbl_set_fp, self.set_fp_cb)
+            _add_sep()
 
-            self.set_sync_cb = QCheckBox(self.page_settings)
-            self.set_sync_cb.setChecked(bool(cur.get("sync_enabled", True)))
+            is_dark = self.theme_mode == "dark"
+            self.lbl_set_sync = QLabel(grp)
+            self.set_sync_cb = PortToggleSwitch(bool(cur.get("sync_enabled", True)), dark_mode=is_dark, parent=grp)
+            _add_row(self.lbl_set_sync, self.set_sync_cb)
+            _add_sep()
 
-            self.set_autostart_cb = QCheckBox(self.page_settings)
-            self.set_autostart_cb.setChecked(bool(cur.get("autostart", False)))
+            self.lbl_set_autostart = QLabel(grp)
+            self.set_autostart_cb = PortToggleSwitch(bool(cur.get("autostart", False)), dark_mode=is_dark, parent=grp)
+            _add_row(self.lbl_set_autostart, self.set_autostart_cb)
+            _add_sep()
 
-            self.set_upd_cb = QCheckBox(self.page_settings)
-            self.set_upd_cb.setChecked(bool(cur.get("auto_check_updates", True)))
+            self.lbl_set_upd = QLabel(grp)
+            self.set_upd_cb = PortToggleSwitch(bool(cur.get("auto_check_updates", True)), dark_mode=is_dark, parent=grp)
+            _add_row(self.lbl_set_upd, self.set_upd_cb)
 
-            form.addRow(self.lbl_set_core, self.set_core_cb)
-            form.addRow(self.lbl_set_fp, self.set_fp_cb)
-            form.addRow(self.set_sync_cb)
-            form.addRow(self.set_autostart_cb)
-            form.addRow(self.set_upd_cb)
-            lay.addLayout(form)
+            lay.addWidget(grp)
 
             btn_row = QHBoxLayout()
             btn_row.setSpacing(10)
@@ -2016,12 +2129,32 @@ def run_gui(start_minimized: bool = False) -> int:
 
             root_lay.addWidget(self.subs_stack)
 
-        def _on_sub_item_clicked(self, item: QTreeWidgetItem, _col: int) -> None:
+        def _on_sub_item_clicked(self, item: QTreeWidgetItem, col: int) -> None:
             mods = QApplication.keyboardModifiers()
             if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
                 return
             sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
             if not sid:
+                return
+            if col == 1:
+                raw_url = str(item.data(1, Qt.ItemDataRole.UserRole) or item.text(1) or "").strip()
+                if raw_url and raw_url != "—":
+                    self.copy_to_clipboard(raw_url)
+                    item.setText(1, f"✓ {self.t('msg_copied_short')}")
+                    item.setForeground(1, QColor("#186a42" if self.theme_mode == "light" else "#8ab79f"))
+
+                    def _restore() -> None:
+                        try:
+                            if item.treeWidget() is not None:
+                                item.setText(1, raw_url)
+                                item.setForeground(
+                                    1,
+                                    QColor("#57606a" if self.theme_mode == "light" else "#8b949e"),
+                                )
+                        except RuntimeError:
+                            pass
+
+                    QTimer.singleShot(1400, _restore)
                 return
             self._open_sub_servers(str(sid), item.text(0))
 
@@ -2230,6 +2363,11 @@ def run_gui(start_minimized: bool = False) -> int:
                 handle = self.v_splitter.handle(0)
                 if handle is not None:
                     handle.update()
+            for sw_name in ("set_sync_cb", "set_autostart_cb", "set_upd_cb"):
+                sw = getattr(self, sw_name, None)
+                if sw is not None:
+                    sw.dark_mode = self.theme_mode == "dark"
+                    sw.update()
             if hasattr(self, "log_box"):
                 self._render_logs()
 
@@ -2249,12 +2387,15 @@ def run_gui(start_minimized: bool = False) -> int:
             self.tab_buttons[2].setText(self.t("btn_settings"))
             self.btn_subs_back.setText(f"← {self.t('btab_subs')}")
 
-            self.btn_start.setText(self.t("btn_start"))
-            self.btn_stop.setText(self.t("btn_stop"))
-            self.btn_sync.setText(self.t("btn_sync_subs"))
-            self.btn_ping.setText(self.t("btn_ping"))
+            self.btn_start.setText("")
+            self.btn_stop.setText("")
+            self.btn_sync.setText("")
+            self.btn_ping.setText("")
+            self.btn_start.setToolTip(self.t("btn_start"))
+            self.btn_stop.setToolTip(self.t("btn_stop"))
+            self.btn_sync.setToolTip(self.t("btn_sync_subs"))
+            self.btn_ping.setToolTip(self.t("btn_ping"))
 
-            self.search_input.setPlaceholderText(self.t("filter_placeholder"))
             self.srv_search.setPlaceholderText(self.t("srv_filter_ph"))
 
             self.ports_tree.setHeaderLabels([
@@ -2284,9 +2425,9 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.lbl_set_core.setText(self.t("set_core"))
             self.lbl_set_fp.setText(self.t("set_fp"))
-            self.set_sync_cb.setText(self.t("set_sync"))
-            self.set_autostart_cb.setText(self.t("set_autostart"))
-            self.set_upd_cb.setText(self.t("set_auto_updates"))
+            self.lbl_set_sync.setText(self.t("set_sync"))
+            self.lbl_set_autostart.setText(self.t("set_autostart"))
+            self.lbl_set_upd.setText(self.t("set_auto_updates"))
             self.btn_set_save.setText(self.t("btn_save"))
             self.lbl_set_saved.hide()
 
@@ -2473,7 +2614,6 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def render_ports_table(self) -> None:
             ports = list(self.snapshot.get("ports") or [])
-            q = self.search_input.text().strip().lower()
 
             prev_sel = self.ports_tree.selectedItems()
             keep_ids = {
@@ -2515,17 +2655,6 @@ def run_gui(start_minimized: bool = False) -> int:
                 if self.filter_proto != "__all__":
                     pr = self._profile_by_id(s.get("profile_id"))
                     if not pr or str(pr.get("protocol") or "").lower() != self.filter_proto:
-                        continue
-
-                if q:
-                    hay = " ".join([
-                        str(s.get("port", "")),
-                        str(s.get("label") or ""),
-                        str(s.get("profile_name") or ""),
-                        str(s.get("profile_source_name") or ""),
-                        str((s.get("last_check") or {}).get("ip") or ""),
-                    ]).lower()
-                    if q not in hay:
                         continue
 
                 host = "0.0.0.0" if is_lan else "127.0.0.1"
@@ -2723,22 +2852,17 @@ def run_gui(start_minimized: bool = False) -> int:
                 if it.data(0, Qt.ItemDataRole.UserRole + 1)
             }
             self.subs_tree.clear()
+            url_font = QFont("Consolas" if sys.platform == "win32" else "Menlo", 11)
+            url_fg = QColor("#57606a" if self.theme_mode == "light" else "#8b949e")
             for sub in self.snapshot.get("subscriptions") or []:
                 it = QTreeWidgetItem([sub["name"], sub["url"], str(sub.get("last_count", 0)), sub.get("last_sync") or "—"])
                 it.setData(0, Qt.ItemDataRole.UserRole + 1, sub["id"])
+                it.setData(1, Qt.ItemDataRole.UserRole, sub["url"])
+                it.setFont(1, url_font)
+                it.setForeground(1, url_fg)
                 self.subs_tree.addTopLevelItem(it)
                 if sub["id"] in keep_ids:
                     it.setSelected(True)
-
-            manual_cnt = sum(
-                1 for pr in (self.snapshot.get("profiles") or []) if pr.get("source_type") == "manual"
-            )
-            if manual_cnt > 0:
-                it_m = QTreeWidgetItem([self.t("source_manual"), "—", str(manual_cnt), "—"])
-                it_m.setData(0, Qt.ItemDataRole.UserRole + 1, "__manual__")
-                self.subs_tree.addTopLevelItem(it_m)
-                if "__manual__" in keep_ids:
-                    it_m.setSelected(True)
 
         def _refresh_lan_ip_async(self) -> None:
             now = time.monotonic()
@@ -2803,7 +2927,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
             # Differential table rendering: never tear down/rebuild QTreeWidget widgets when nothing changed!
             ports_sig = json.dumps(
-                [is_running, self.theme_mode, self.lang_code, self.filter_status, self.filter_group, self.filter_proto, self.search_input.text(), ports_list],
+                [is_running, self.theme_mode, self.lang_code, self.filter_status, self.filter_group, self.filter_proto, ports_list],
                 sort_keys=True,
                 default=str,
             )
@@ -3035,6 +3159,11 @@ def run_gui(start_minimized: bool = False) -> int:
                 return
             prof = self._profile_by_id(items[0].data(0, Qt.ItemDataRole.UserRole + 1))
             if not prof:
+                return
+            if not self.ask_confirm(
+                self.t("srv_assign_btn"),
+                f"{prof['name']}  →  :{slot['port']} ({slot.get('label') or slot['port']})?",
+            ):
                 return
             self._set_port_profile(slot, prof)
 

@@ -133,6 +133,25 @@ _SVG_DEFS: dict[str, str] = {
       <path d="M12 16V8.2M8.5 11.5L12 8l3.5 3.5"
             fill="none" stroke="#79b8ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>""",
+    "act_play": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <path d="M8 5.5v13l10.5-6.5L8 5.5z"
+            fill="#5ea87e" fill-opacity="0.22" stroke="#5ea87e" stroke-width="1.9" stroke-linejoin="round"/>
+    </svg>""",
+    "act_stop": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <rect x="6.5" y="6.5" width="11" height="11" rx="2.2"
+            fill="#c77a82" fill-opacity="0.22" stroke="#c77a82" stroke-width="1.9"/>
+    </svg>""",
+    "act_sync": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <path d="M19.5 11a7.5 7.5 0 0 0-12.8-5.3L4.5 7.9M4.5 4.2v3.8h3.8"
+            fill="none" stroke="#8b949e" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M4.5 13a7.5 7.5 0 0 0 12.8 5.3l2.2-2.2M19.5 19.8V16h-3.8"
+            fill="none" stroke="#8b949e" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>""",
+    "act_ping_t": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.2" fill="none" stroke="#8b949e" stroke-width="1.7"/>
+      <path d="M8.5 8.5h7M12 8.5v7.5"
+            fill="none" stroke="#8b949e" stroke-width="1.9" stroke-linecap="round"/>
+    </svg>""",
 }
 
 
