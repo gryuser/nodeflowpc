@@ -442,24 +442,18 @@ QComboBox QAbstractItemView {
     selection-color: #0969da;
     outline: 0;
 }
-QFrame#langBox {
-    background-color: #f6f8fa;
-    border: 1px solid #d0d7de;
-    border-radius: 5px;
+QPushButton#cellServerBtn {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0 6px;
 }
-QToolButton#cellArrow {
-    background-color: transparent;
+QPushButton#cellServerBtn:hover {
+    background: transparent;
+}
+QLabel#cellArrowLbl {
     color: #57606a;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    padding: 0 5px;
     font-size: 11px;
-    font-weight: 600;
-}
-QToolButton#cellArrow:hover {
-    background-color: #eaeef2;
-    color: #1f2328;
-    border-color: #d0d7de;
 }
 """
 
@@ -788,24 +782,18 @@ QComboBox QAbstractItemView {
     selection-color: #ffffff;
     outline: 0;
 }
-QFrame#langBox {
-    background-color: #21262d;
-    border: 1px solid #30363d;
-    border-radius: 5px;
+QPushButton#cellServerBtn {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0 6px;
 }
-QToolButton#cellArrow {
-    background-color: transparent;
+QPushButton#cellServerBtn:hover {
+    background: transparent;
+}
+QLabel#cellArrowLbl {
     color: #8b949e;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    padding: 0 5px;
     font-size: 11px;
-    font-weight: 600;
-}
-QToolButton#cellArrow:hover {
-    background-color: #21262d;
-    color: #e6edf3;
-    border-color: #30363d;
 }
 """
 
@@ -1064,21 +1052,10 @@ def run_gui() -> int:
             right_hdr.setSpacing(8)
             right_hdr.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
-            lang_box = QFrame(self)
-            lang_box.setObjectName("langBox")
-            lb_lay = QHBoxLayout(lang_box)
-            lb_lay.setContentsMargins(9, 3, 4, 3)
-            lb_lay.setSpacing(4)
-            self.lbl_lang_cur = QLabel(LANG_DISPLAY_NAMES.get(self.lang_code, self.lang_code), lang_box)
-            self.btn_lang_arrow = QToolButton(lang_box)
-            self.btn_lang_arrow.setObjectName("cellArrow")
-            self.btn_lang_arrow.setText("▾")
-            self.btn_lang_arrow.setFixedSize(22, 22)
-            self.btn_lang_arrow.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_lang_arrow.clicked.connect(self._open_lang_menu)
-            lb_lay.addWidget(self.lbl_lang_cur)
-            lb_lay.addWidget(self.btn_lang_arrow)
-            right_hdr.addWidget(lang_box)
+            self.btn_lang = QPushButton("En / 中文  ▾", self)
+            self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_lang.clicked.connect(self._open_lang_menu)
+            right_hdr.addWidget(self.btn_lang)
 
             self.btn_update = QPushButton("", self)
             self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1285,7 +1262,7 @@ def run_gui() -> int:
                 act.setCheckable(True)
                 act.setChecked(code == self.lang_code)
                 act.triggered.connect(lambda _ch=False, c=code: self.set_language(c))
-            menu.exec(self.btn_lang_arrow.mapToGlobal(self.btn_lang_arrow.rect().bottomRight()))
+            menu.exec(self.btn_lang.mapToGlobal(self.btn_lang.rect().bottomLeft()))
 
         def _switch_main_tab(self, idx: int) -> None:
             self.main_stack.setCurrentIndex(idx)
@@ -1646,7 +1623,6 @@ def run_gui() -> int:
         def set_language(self, code: str) -> None:
             self.lang_code = code
             store.update_settings({"language": self.lang_code})
-            self.lbl_lang_cur.setText(LANG_DISPLAY_NAMES.get(code, code))
             self._apply_texts()
             self.refresh_ui()
 
@@ -1828,24 +1804,24 @@ def run_gui() -> int:
                 port_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
                 self.ports_tree.setItemWidget(item, 1, port_lbl)
 
-                # Column 3: server label + small dropdown arrow at the right edge
-                srv_cell = QWidget(self.ports_tree)
-                srv_lay = QHBoxLayout(srv_cell)
-                srv_lay.setContentsMargins(6, 0, 2, 0)
-                srv_lay.setSpacing(4)
-                srv_lbl = QLabel(srv_txt, srv_cell)
-                srv_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-                srv_btn = QToolButton(srv_cell)
-                srv_btn.setObjectName("cellArrow")
-                srv_btn.setText("▾")
-                srv_btn.setFixedSize(22, 22)
+                # Column 3: full-cell transparent dropdown button (blends seamlessly with row)
+                srv_btn = QPushButton(self.ports_tree)
+                srv_btn.setObjectName("cellServerBtn")
                 srv_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                srv_lay = QHBoxLayout(srv_btn)
+                srv_lay.setContentsMargins(6, 0, 6, 0)
+                srv_lay.setSpacing(6)
+                srv_lbl = QLabel(srv_txt, srv_btn)
+                srv_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+                srv_arr = QLabel("▾", srv_btn)
+                srv_arr.setObjectName("cellArrowLbl")
+                srv_arr.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+                srv_lay.addWidget(srv_lbl, 1)
+                srv_lay.addWidget(srv_arr)
                 srv_btn.clicked.connect(
                     lambda _ch=False, sl=s, btn=srv_btn: self._open_port_server_menu(sl, btn)
                 )
-                srv_lay.addWidget(srv_lbl, 1)
-                srv_lay.addWidget(srv_btn)
-                self.ports_tree.setItemWidget(item, 3, srv_cell)
+                self.ports_tree.setItemWidget(item, 3, srv_btn)
 
                 if first_item is None:
                     first_item = item
@@ -2016,10 +1992,10 @@ def run_gui() -> int:
             self.selected_port_id = items[0].data(0, Qt.ItemDataRole.UserRole + 1) if items else None
             self.render_general_inspector()
 
-        def _open_port_server_menu(self, slot: dict[str, Any], anchor_btn: QToolButton) -> None:
+        def _open_port_server_menu(self, slot: dict[str, Any], anchor_btn: QWidget) -> None:
             menu = QMenu(self)
             self._populate_pick_server_menu(menu, slot)
-            menu.exec(anchor_btn.mapToGlobal(anchor_btn.rect().bottomRight()))
+            menu.exec(anchor_btn.mapToGlobal(anchor_btn.rect().bottomLeft()))
 
         def _on_ports_double_click(self, item: QTreeWidgetItem, _col: int) -> None:
             sid = item.data(0, Qt.ItemDataRole.UserRole + 1)
