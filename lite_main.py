@@ -1289,7 +1289,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_add_port = QPushButton("", act_wrap)
             self.btn_add_port.setObjectName("btnPrimary")
             self.btn_add_port.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_add_port.clicked.connect(lambda: self.open_port_dialog(None))
+            self.btn_add_port.clicked.connect(lambda: self.open_add_dialog("port"))
 
             self.btn_sync = QPushButton("", act_wrap)
             self.btn_sync.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1481,7 +1481,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_sub_add_dlg = QPushButton(self.page_subs)
             self.btn_sub_add_dlg.setObjectName("btnPrimary")
             self.btn_sub_add_dlg.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_sub_add_dlg.clicked.connect(self.open_add_sub_dialog)
+            self.btn_sub_add_dlg.clicked.connect(lambda: self.open_add_dialog("sub"))
             bar.addWidget(self.btn_sub_add_dlg)
             bar.addStretch(1)
             lay.addLayout(bar)
@@ -1607,7 +1607,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.btn_start.setText(self.t("btn_start"))
             self.btn_stop.setText(self.t("btn_stop"))
-            self.btn_add_port.setText(f"+ {self.t('btn_add_port')}")
+            self.btn_add_port.setText(f"+ {self.t('btn_add')}")
             self.btn_sync.setText(self.t("btn_sync_subs"))
             self.btn_ping.setText(self.t("btn_ping"))
 
@@ -2335,23 +2335,24 @@ def run_gui(start_minimized: bool = False) -> int:
         # ------------------------------------------------------------------
         # DIALOGS
         # ------------------------------------------------------------------
-        def open_port_dialog(self, slot: dict[str, Any] | None = None) -> None:
-            dlg = QDialog(self)
-            dlg.setWindowTitle(self.t("dlg_port_edit") if slot else self.t("dlg_port_add"))
-            dlg.setMinimumWidth(360)
+        def _build_port_form_page(self, dlg: QDialog, slot: dict[str, Any] | None) -> QWidget:
+            page = QWidget(dlg)
+            form = QFormLayout(page)
+            form.setContentsMargins(0, 10, 0, 0)
+            form.setHorizontalSpacing(12)
+            form.setVerticalSpacing(8)
 
-            form = QFormLayout(dlg)
-            port_ed = QLineEdit(str(slot["port"]) if slot else str(self.snapshot.get("next_free_port") or 10801), dlg)
-            label_ed = QLineEdit(str(slot.get("label") or "") if slot else "", dlg)
-            lan_cb = QCheckBox(self.t("dlg_allow_lan"), dlg)
+            port_ed = QLineEdit(str(slot["port"]) if slot else str(self.snapshot.get("next_free_port") or 10801), page)
+            label_ed = QLineEdit(str(slot.get("label") or "") if slot else "", page)
+            lan_cb = QCheckBox(self.t("dlg_allow_lan"), page)
             lan_cb.setChecked(bool(slot.get("allow_lan", False)) if slot else False)
-            auth_cb = QCheckBox(self.t("dlg_lan_auth"), dlg)
+            auth_cb = QCheckBox(self.t("dlg_lan_auth"), page)
             auth_cb.setChecked(bool(slot.get("lan_auth_enabled", False)) if slot else False)
-            user_ed = QLineEdit(str(slot.get("lan_user") or "nodeflow") if slot else "nodeflow", dlg)
-            pass_ed = QLineEdit(str(slot.get("lan_pass") or "") if slot else "", dlg)
+            user_ed = QLineEdit(str(slot.get("lan_user") or "nodeflow") if slot else "nodeflow", page)
+            pass_ed = QLineEdit(str(slot.get("lan_pass") or "") if slot else "", page)
             pass_ed.setEchoMode(QLineEdit.EchoMode.Password)
 
-            fw_btn = QPushButton(self.t("dlg_firewall_btn"), dlg)
+            fw_btn = QPushButton(self.t("dlg_firewall_btn"), page)
 
             def do_fw() -> None:
                 try:
@@ -2377,14 +2378,13 @@ def run_gui(start_minimized: bool = False) -> int:
             form.addRow(self.t("dlg_lan_pass"), pass_ed)
             form.addRow(fw_btn)
 
-            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, dlg)
-            btns.accepted.connect(dlg.accept)
-            btns.rejected.connect(dlg.reject)
-            form.addRow(btns)
-
-            if dlg.exec() == QDialog.DialogCode.Accepted:
+            def do_save() -> None:
                 try:
                     pnum = int(port_ed.text().strip())
+                except Exception:
+                    QMessageBox.warning(dlg, self.t("msg_error"), self.t("dlg_port_invalid"))
+                    return
+                try:
                     if slot:
                         store.update_port(
                             slot["id"],
@@ -2404,103 +2404,176 @@ def run_gui(start_minimized: bool = False) -> int:
                             lan_user=user_ed.text().strip(),
                             lan_pass=pass_ed.text().strip(),
                         )
-                    if engine.is_running():
-                        self.run_bg(ctrl.restart_engine_if_running)
-                    self.refresh_ui()
                 except Exception as exc:
-                    QMessageBox.critical(self, self.t("msg_error"), str(exc))
+                    QMessageBox.critical(dlg, self.t("msg_error"), str(exc))
+                    return
+                if engine.is_running():
+                    self.run_bg(ctrl.restart_engine_if_running)
+                self.refresh_ui()
+                dlg.accept()
 
-        def open_add_sub_dialog(self) -> None:
+            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, page)
+            save_btn = btns.button(QDialogButtonBox.StandardButton.Save)
+            save_btn.setText(self.t("dlg_save"))
+            save_btn.setObjectName("btnPrimary")
+            cancel_btn = btns.button(QDialogButtonBox.StandardButton.Cancel)
+            cancel_btn.setText(self.t("dlg_cancel"))
+            btns.accepted.connect(do_save)
+            btns.rejected.connect(dlg.reject)
+            form.addRow(btns)
+            return page
+
+        def open_port_dialog(self, slot: dict[str, Any] | None = None) -> None:
             dlg = QDialog(self)
-            dlg.setWindowTitle(self.t("sub_btn_add_dlg"))
-            dlg.resize(520, 340)
+            dlg.setWindowTitle(self.t("dlg_port_edit") if slot else self.t("dlg_port_add"))
+            dlg.setMinimumWidth(380)
             lay = QVBoxLayout(dlg)
             lay.setContentsMargins(16, 14, 16, 14)
+            lay.addWidget(self._build_port_form_page(dlg, slot))
+            dlg.exec()
+
+        def _build_sub_form_page(self, dlg: QDialog) -> QWidget:
+            page = QWidget(dlg)
+            lay = QVBoxLayout(page)
+            lay.setContentsMargins(0, 10, 0, 0)
             lay.setSpacing(10)
 
-            hint = QLabel(self.t("sub_add_hint"), dlg)
+            hint = QLabel(self.t("sub_add_hint"), page)
             hint.setObjectName("appSubtitle")
             hint.setWordWrap(True)
             lay.addWidget(hint)
 
             name_row = QHBoxLayout()
-            name_lbl = QLabel(self.t("sub_add_name"), dlg)
-            name_ed = QLineEdit(dlg)
+            name_lbl = QLabel(self.t("sub_add_name"), page)
+            name_ed = QLineEdit(page)
             name_ed.setPlaceholderText(self.t("sub_name_optional"))
             name_row.addWidget(name_lbl)
             name_row.addWidget(name_ed, 1)
             lay.addLayout(name_row)
 
-            url_lbl = QLabel(self.t("sub_add_links_lbl"), dlg)
+            url_lbl = QLabel(self.t("sub_add_links_lbl"), page)
             lay.addWidget(url_lbl)
 
-            txt = QPlainTextEdit(dlg)
+            txt = QPlainTextEdit(page)
             mono = QFont("Consolas" if sys.platform == "win32" else "Menlo", 9)
             txt.setFont(mono)
             txt.setPlaceholderText("https://...\nvless://...\nsocks5://...")
             lay.addWidget(txt, 1)
 
-            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
+            def do_add() -> None:
+                raw = txt.toPlainText().strip()
+                if not raw:
+                    dlg.reject()
+                    return
+                custom_name = name_ed.text().strip()
+
+                sub_urls: list[str] = []
+                proxy_lines: list[str] = []
+                for line in raw.splitlines():
+                    s = line.strip()
+                    if not s or s.startswith("#"):
+                        continue
+                    low = s.lower()
+                    if low.startswith(("vless://", "vmess://", "trojan://", "ss://", "socks://", "socks5://")):
+                        proxy_lines.append(s)
+                    elif low.startswith(("http://", "https://")):
+                        # HTTP proxy link (e.g. http://user:pass@192.168.1.5:20856) vs subscription URL
+                        parsed_u = urllib.parse.urlparse(s)
+                        has_port = parsed_u.port is not None
+                        is_plain_proxy = has_port and (parsed_u.path in ("", "/")) and not parsed_u.query
+                        if is_plain_proxy:
+                            proxy_lines.append(s)
+                        else:
+                            sub_urls.append(s)
+                    else:
+                        proxy_lines.append(s)
+
+                added_subs: list[str] = []
+                for u in sub_urls:
+                    try:
+                        sub = store.add_subscription(custom_name if len(sub_urls) == 1 else "", u)
+                        added_subs.append(sub["id"])
+                    except Exception as exc:
+                        QMessageBox.critical(dlg, self.t("msg_error"), str(exc))
+
+                added_profs = 0
+                if proxy_lines:
+                    parsed, errs = parse_subscription_content("\n".join(proxy_lines))
+                    if parsed:
+                        store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
+                        added_profs = len(parsed)
+                    elif not added_subs:
+                        QMessageBox.critical(dlg, self.t("msg_error"), errs[0] if errs else "No valid links found")
+                        return
+
+                dlg.accept()
+                self.refresh_ui()
+                if added_subs:
+                    for sid in added_subs:
+                        self.run_bg(lambda sub_id=sid: ctrl.sync_subscriptions(sub_id=sub_id))
+                if added_profs:
+                    self.set_status(f"+{added_profs}")
+
+            btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, page)
             ok_btn = btns.button(QDialogButtonBox.StandardButton.Ok)
             ok_btn.setText(self.t("sub_btn_add"))
             ok_btn.setObjectName("btnPrimary")
-            btns.accepted.connect(dlg.accept)
+            cancel_btn = btns.button(QDialogButtonBox.StandardButton.Cancel)
+            cancel_btn.setText(self.t("dlg_cancel"))
+            btns.accepted.connect(do_add)
             btns.rejected.connect(dlg.reject)
             lay.addWidget(btns)
+            return page
 
-            if dlg.exec() != QDialog.DialogCode.Accepted:
-                return
+        def open_add_dialog(self, initial_tab: str = "port") -> None:
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self.t("dlg_add_title"))
+            dlg.setMinimumWidth(400)
+            lay = QVBoxLayout(dlg)
+            lay.setContentsMargins(16, 12, 16, 14)
+            lay.setSpacing(8)
 
-            raw = txt.toPlainText().strip()
-            if not raw:
-                return
-            custom_name = name_ed.text().strip()
+            tab_row = QHBoxLayout()
+            tab_row.setSpacing(4)
+            tab_group = QButtonGroup(dlg)
+            tab_group.setExclusive(True)
+            btn_port = QPushButton(self.t("dlg_add_tab_port"), dlg)
+            btn_port.setObjectName("tabBtn")
+            btn_port.setCheckable(True)
+            btn_port.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_sub = QPushButton(self.t("dlg_add_tab_sub"), dlg)
+            btn_sub.setObjectName("tabBtn")
+            btn_sub.setCheckable(True)
+            btn_sub.setCursor(Qt.CursorShape.PointingHandCursor)
+            tab_group.addButton(btn_port, 0)
+            tab_group.addButton(btn_sub, 1)
+            tab_row.addWidget(btn_port)
+            tab_row.addWidget(btn_sub)
+            tab_row.addStretch(1)
+            lay.addLayout(tab_row)
 
-            sub_urls: list[str] = []
-            proxy_lines: list[str] = []
-            for line in raw.splitlines():
-                s = line.strip()
-                if not s or s.startswith("#"):
-                    continue
-                low = s.lower()
-                if low.startswith(("vless://", "vmess://", "trojan://", "ss://", "socks://", "socks5://")):
-                    proxy_lines.append(s)
-                elif low.startswith(("http://", "https://")):
-                    # HTTP proxy link (e.g. http://user:pass@192.168.1.5:20856) vs subscription URL
-                    parsed_u = urllib.parse.urlparse(s)
-                    has_port = parsed_u.port is not None
-                    is_plain_proxy = has_port and (parsed_u.path in ("", "/")) and not parsed_u.query
-                    if is_plain_proxy:
-                        proxy_lines.append(s)
-                    else:
-                        sub_urls.append(s)
+            port_page = self._build_port_form_page(dlg, None)
+            sub_page = self._build_sub_form_page(dlg)
+            lay.addWidget(port_page, 1)
+            lay.addWidget(sub_page, 1)
+
+            def switch_tab(idx: int) -> None:
+                is_sub = idx == 1
+                port_page.setVisible(not is_sub)
+                sub_page.setVisible(is_sub)
+                (btn_sub if is_sub else btn_port).setChecked(True)
+                if is_sub:
+                    dlg.resize(570, 410)
                 else:
-                    proxy_lines.append(s)
+                    dlg.resize(420, 310)
 
-            added_subs: list[str] = []
-            for u in sub_urls:
-                try:
-                    sub = store.add_subscription(custom_name if len(sub_urls) == 1 else "", u)
-                    added_subs.append(sub["id"])
-                except Exception as exc:
-                    QMessageBox.critical(self, self.t("msg_error"), str(exc))
+            btn_port.clicked.connect(lambda _ch=False: switch_tab(0))
+            btn_sub.clicked.connect(lambda _ch=False: switch_tab(1))
+            switch_tab(1 if initial_tab == "sub" else 0)
+            dlg.exec()
 
-            added_profs = 0
-            if proxy_lines:
-                parsed, errs = parse_subscription_content("\n".join(proxy_lines))
-                if parsed:
-                    store.add_manual_profiles(parsed, auto_assign=False, create_slots=False)
-                    added_profs = len(parsed)
-                elif not added_subs:
-                    QMessageBox.critical(self, self.t("msg_error"), errs[0] if errs else "No valid links found")
-                    return
-
-            self.refresh_ui()
-            if added_subs:
-                for sid in added_subs:
-                    self.run_bg(lambda sub_id=sid: ctrl.sync_subscriptions(sub_id=sub_id))
-            if added_profs:
-                self.set_status(f"+{added_profs}")
+        def open_add_sub_dialog(self) -> None:
+            self.open_add_dialog(initial_tab="sub")
 
         def open_settings_dialog(self) -> None:
             self.show_window()
