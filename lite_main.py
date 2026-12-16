@@ -5,6 +5,7 @@ import ctypes
 import hashlib
 import json
 import os
+import platform
 import secrets
 import subprocess
 import sys
@@ -150,14 +151,20 @@ QLabel#appTitle {
     font-size: 18px;
     font-weight: 700;
 }
-QLabel#verBadge {
+QPushButton#verBadge {
     background-color: #eaeef2;
     color: #57606a;
     border: 1px solid #d0d7de;
-    border-radius: 4px;
-    padding: 2px 7px;
+    border-radius: 5px;
+    padding: 2px 8px;
     font-family: monospace;
     font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#verBadge:hover {
+    background-color: #dfe5eb;
+    color: #1f2328;
+    border-color: #afb8c1;
 }
 QLabel#statusBadgeOn {
     background-color: #e3f5ec;
@@ -357,18 +364,21 @@ QPushButton#btnUpdateAvail:hover {
 QPushButton#tabBtn {
     background-color: transparent;
     color: #57606a;
-    border: none;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    padding: 5px 10px;
-    font-weight: 600;
+    border: 1px solid #e1e6eb;
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: 13px;
+    font-weight: 700;
 }
 QPushButton#tabBtn:hover {
     color: #1f2328;
+    background-color: #f3f6f9;
+    border-color: #d0d7de;
 }
 QPushButton#tabBtn:checked {
+    background-color: #edf4fc;
     color: #14539a;
-    border-bottom: 2px solid #7aaee6;
+    border: 1px solid #9ec5f0;
 }
 QPushButton#filterChip {
     background-color: #f6f8fa;
@@ -536,14 +546,20 @@ QLabel#appTitle {
     font-size: 18px;
     font-weight: 700;
 }
-QLabel#verBadge {
+QPushButton#verBadge {
     background-color: #21262d;
     color: #8b949e;
     border: 1px solid #30363d;
-    border-radius: 4px;
-    padding: 2px 7px;
+    border-radius: 5px;
+    padding: 2px 8px;
     font-family: monospace;
     font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#verBadge:hover {
+    background-color: #30363d;
+    color: #e6edf3;
+    border-color: #484f58;
 }
 QLabel#statusBadgeOn {
     background-color: #1a2b22;
@@ -743,18 +759,21 @@ QPushButton#btnUpdateAvail:hover {
 QPushButton#tabBtn {
     background-color: transparent;
     color: #8b949e;
-    border: none;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    padding: 5px 10px;
-    font-weight: 600;
+    border: 1px solid #262c36;
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: 13px;
+    font-weight: 700;
 }
 QPushButton#tabBtn:hover {
     color: #e6edf3;
+    background-color: #1c222b;
+    border-color: #30363d;
 }
 QPushButton#tabBtn:checked {
+    background-color: #162336;
     color: #79b8ff;
-    border-bottom: 2px solid #274c7d;
+    border: 1px solid #274c7d;
 }
 QPushButton#filterChip {
     background-color: #0d1117;
@@ -1328,7 +1347,9 @@ def run_gui(start_minimized: bool = False) -> int:
             self.log_paused = False
             self.last_log_seq = 0
             self._log_lines: list[str] = []
-            self.log_font_size = 12
+            self.log_font_size = 13
+            self._about_win: QDialog | None = None
+            self._about_meta: dict[str, str] = {}
             self._logs_fullscreen = False
             self._splitter_saved_sizes = [410, 175]
             self._force_quit = False
@@ -1465,19 +1486,18 @@ def run_gui(start_minimized: bool = False) -> int:
             title_row.setSpacing(8)
             self.lbl_app_title = QLabel("NodeFlowPC", self)
             self.lbl_app_title.setObjectName("appTitle")
-            self.lbl_ver_badge = QLabel(f"v{APP_VERSION}", self)
-            self.lbl_ver_badge.setObjectName("verBadge")
+            self.btn_ver_badge = QPushButton(f"v{APP_VERSION}", self)
+            self.btn_ver_badge.setObjectName("verBadge")
+            self.btn_ver_badge.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_ver_badge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_ver_badge.clicked.connect(self.open_about_dialog)
             self.lbl_engine_badge = QLabel("", self)
             self.lbl_engine_badge.setObjectName("statusBadgeOff")
             title_row.addWidget(self.lbl_app_title)
-            title_row.addWidget(self.lbl_ver_badge)
+            title_row.addWidget(self.btn_ver_badge)
             title_row.addWidget(self.lbl_engine_badge)
             title_row.addStretch(1)
             left_hdr.addLayout(title_row)
-
-            self.lbl_app_subtitle = QLabel("", self)
-            self.lbl_app_subtitle.setObjectName("appSubtitle")
-            left_hdr.addWidget(self.lbl_app_subtitle)
             hdr_row.addLayout(left_hdr, 1)
 
             right_hdr = QHBoxLayout()
@@ -1519,6 +1539,7 @@ def run_gui(start_minimized: bool = False) -> int:
             # Main page container (Main Card + Action Row)
             top_wrap = QWidget(self)
             self.top_wrap = top_wrap
+            top_wrap.setMinimumHeight(96)
             top_lay = QVBoxLayout(top_wrap)
             top_lay.setContentsMargins(0, 0, 0, 0)
             top_lay.setSpacing(10)
@@ -1526,13 +1547,14 @@ def run_gui(start_minimized: bool = False) -> int:
             # Card 1: Ports / Servers / Subs / General
             self.main_card = QFrame(top_wrap)
             self.main_card.setObjectName("card")
+            self.main_card.setMinimumHeight(52)
             mc_lay = QVBoxLayout(self.main_card)
             mc_lay.setContentsMargins(12, 8, 12, 10)
             mc_lay.setSpacing(8)
 
             # Card 1 Header: Tabs + Filter Chips + Search
             card_hdr = QHBoxLayout()
-            card_hdr.setSpacing(4)
+            card_hdr.setSpacing(6)
 
             self.tab_group = QButtonGroup(self)
             self.tab_group.setExclusive(True)
@@ -1583,9 +1605,11 @@ def run_gui(start_minimized: bool = False) -> int:
 
             # Stacked Pages inside Main Card
             self.main_stack = QStackedWidget(self.main_card)
+            self.main_stack.setMinimumHeight(0)
 
             # Page 0: Ports Table
             self.ports_tree = QTreeWidget(self.main_card)
+            self.ports_tree.setMinimumHeight(0)
             self.ports_tree.setColumnCount(7)
             self.ports_tree.setRootIsDecorated(False)
             self.ports_tree.setAlternatingRowColors(True)
@@ -1609,12 +1633,15 @@ def run_gui(start_minimized: bool = False) -> int:
             self.ports_tree.setColumnWidth(3, 240)
             self.ports_tree.setColumnWidth(4, 125)
             self.ports_tree.setColumnWidth(5, 72)
-            self.ports_tree.sortByColumn(1, Qt.SortOrder.AscendingOrder)
+            self.ports_tree.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
+            hdr.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
 
             self._build_tab_servers()
             self._build_tab_subs()
             self._build_tab_settings()
 
+            for page in (self.page_servers, self.page_subs, self.page_settings):
+                page.setMinimumHeight(0)
             self.main_stack.addWidget(self.ports_tree)
             self.main_stack.addWidget(self.page_servers)
             self.main_stack.addWidget(self.page_subs)
@@ -2014,6 +2041,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_log_font_dec.clicked.connect(lambda: self._set_log_font_size(-1))
             self.btn_log_font_inc.clicked.connect(lambda: self._set_log_font_size(1))
             self.chk_log_wrap = QCheckBox(self.log_full_tools)
+            self.chk_log_wrap.setChecked(True)
             self.chk_log_wrap.toggled.connect(self._toggle_log_wrap)
             bar2.addWidget(self.btn_log_font_dec)
             bar2.addWidget(self.btn_log_font_inc)
@@ -2025,7 +2053,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.log_box = QPlainTextEdit(self.log_card)
             self.log_box.setObjectName("logBox")
             self.log_box.setReadOnly(True)
-            self.log_box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+            self.log_box.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
             self._apply_log_font()
             lay.addWidget(self.log_box, 1)
 
@@ -2697,11 +2725,14 @@ def run_gui(start_minimized: bool = False) -> int:
                 lan_txt = f"{self.t('lan_badge_on')}: {self._cached_lan_ip or '0.0.0.0'}"
             else:
                 lan_txt = self.t("lan_badge_local")
-            self.lbl_app_subtitle.setText(
-                f"{self.t('sb_bar_core', core=eng_name)}  ·  "
-                f"{self.t('sb_bar_ports', active=active_cnt, total=len(ports_list))}  ·  "
-                f"{self.t('sb_bar_profs', count=len(profs_list))}  ·  {lan_txt}"
-            )
+            self._about_meta = {
+                "core": str(eng_name),
+                "ports": f"{active_cnt} / {len(ports_list)}",
+                "servers": str(len(profs_list)),
+                "lan": lan_txt,
+            }
+            if self._about_win is not None and self._about_win.isVisible():
+                self._update_about_dialog_labels()
 
             self.render_filter_chips()
 
@@ -3577,6 +3608,105 @@ def run_gui(start_minimized: bool = False) -> int:
             a_quit = self.tray_menu.addAction(self.t("menu_exit"))
             a_quit.triggered.connect(self.quit_app)
             self._style_menu_tree(self.tray_menu)
+
+        # ------------------------------------------------------------------
+        # ABOUT DIALOG (macOS "About This Mac" style)
+        # ------------------------------------------------------------------
+        def _update_about_dialog_labels(self) -> None:
+            win = self._about_win
+            if win is None:
+                return
+            meta = self._about_meta or {}
+            lbls = getattr(win, "_val_labels", None)
+            if not isinstance(lbls, dict):
+                return
+            lbls["core"].setText(meta.get("core") or "—")
+            lbls["ports"].setText(meta.get("ports") or "0 / 0")
+            lbls["servers"].setText(meta.get("servers") or "0")
+            lbls["lan"].setText(meta.get("lan") or self.t("lan_badge_local"))
+
+        def open_about_dialog(self) -> None:
+            if self._about_win is not None and self._about_win.isVisible():
+                self._about_win.raise_()
+                self._about_win.activateWindow()
+                self._update_about_dialog_labels()
+                return
+
+            dlg = QDialog(self, Qt.WindowType.Window)
+            dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+            dlg.setWindowTitle(f"NodeFlowPC v{APP_VERSION}")
+            dlg.setFixedSize(292, 316)
+
+            lay = QVBoxLayout(dlg)
+            lay.setContentsMargins(20, 18, 20, 16)
+            lay.setSpacing(10)
+
+            icon_lbl = QLabel(dlg)
+            icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            pm = app.windowIcon().pixmap(64, 64)
+            if not pm.isNull():
+                icon_lbl.setPixmap(pm)
+            lay.addWidget(icon_lbl)
+
+            title_lbl = QLabel("NodeFlowPC", dlg)
+            title_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            title_lbl.setStyleSheet("font-size: 18px; font-weight: 700;")
+            lay.addWidget(title_lbl)
+
+            ver_lbl = QLabel(f"v{APP_VERSION}", dlg)
+            ver_lbl.setObjectName("hintLbl")
+            ver_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lay.addWidget(ver_lbl)
+
+            lay.addSpacing(4)
+
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(12)
+            grid.setVerticalSpacing(6)
+            key_color = "#57606a" if self.theme_mode == "light" else "#8b949e"
+
+            rows = [
+                ("core", self.t("set_core").rstrip(":")),
+                ("ports", self.t("menu_ports")),
+                ("servers", self.t("btab_servers")),
+                ("lan", "LAN"),
+                ("os", "OS"),
+            ]
+            val_labels: dict[str, QLabel] = {}
+            for r_idx, (k_id, k_text) in enumerate(rows):
+                kl = QLabel(k_text, dlg)
+                kl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                kl.setStyleSheet(f"color: {key_color}; font-size: 12px;")
+                vl = QLabel("—", dlg)
+                vl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                vl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                vl.setStyleSheet("font-size: 12px;")
+                grid.addWidget(kl, r_idx, 0)
+                grid.addWidget(vl, r_idx, 1)
+                val_labels[k_id] = vl
+
+            os_name = "macOS" if sys.platform == "darwin" else ("Windows" if sys.platform == "win32" else sys.platform)
+            os_rel = platform.mac_ver()[0] if sys.platform == "darwin" else platform.release()
+            arch = platform.machine() or ""
+            val_labels["os"].setText(f"{os_name} {os_rel} ({arch})".strip())
+
+            grid.setColumnStretch(0, 1)
+            grid.setColumnStretch(1, 1)
+            lay.addLayout(grid)
+            lay.addStretch(1)
+
+            btn_close = QPushButton(self.t("btn_close"), dlg)
+            btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_close.setFixedWidth(100)
+            btn_close.clicked.connect(dlg.close)
+            lay.addWidget(btn_close, 0, Qt.AlignmentFlag.AlignHCenter)
+
+            dlg._val_labels = val_labels  # type: ignore[attr-defined]
+            self._about_win = dlg
+            dlg.destroyed.connect(lambda _obj=None: setattr(self, "_about_win", None))
+            self._update_about_dialog_labels()
+            self._apply_hand_cursors(dlg)
+            dlg.show()
 
         # ------------------------------------------------------------------
         # AUTO-UPDATE & UPDATES DIALOG
