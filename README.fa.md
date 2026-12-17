@@ -45,7 +45,7 @@
 ### پیش‌نمایش رابط کاربری
 
 <p align="center">
-  <img src="docs/screenshot-ui.png" alt="NodeFlowPC UI (Dark)" width="880">
+  <img src="docs/screenshot-ui-dark.png" alt="NodeFlowPC UI (Dark)" width="880">
 </p>
 <p align="center">
   <img src="docs/screenshot-ui-light.png" alt="NodeFlowPC UI (Light)" width="880">
