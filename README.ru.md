@@ -43,7 +43,10 @@
 ### Интерфейс программы
 
 <p align="center">
-  <img src="docs/screenshot-ui.png" alt="NodeFlowPC UI" width="880">
+  <img src="docs/screenshot-ui.png" alt="NodeFlowPC UI (Тёмная тема)" width="880">
+</p>
+<p align="center">
+  <img src="docs/screenshot-ui-light.png" alt="NodeFlowPC UI (Светлая тема)" width="880">
 </p>
 
 ---
