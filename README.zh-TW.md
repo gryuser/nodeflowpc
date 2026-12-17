@@ -43,10 +43,12 @@
 ### 介面預覽
 
 <p align="center">
-  <img src="docs/screenshot-ui-dark.png" alt="NodeFlowPC UI (Dark)" width="880">
-</p>
-<p align="center">
-  <img src="docs/screenshot-ui-light.png" alt="NodeFlowPC UI (Light)" width="880">
+  <a href="docs/screenshot-ui-dark.png">
+    <img src="docs/screenshot-ui-dark.png" alt="NodeFlowPC UI (Dark)" width="49%">
+  </a>
+  <a href="docs/screenshot-ui-light.png">
+    <img src="docs/screenshot-ui-light.png" alt="NodeFlowPC UI (Light)" width="49%">
+  </a>
 </p>
 
 ---
