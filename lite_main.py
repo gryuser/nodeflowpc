@@ -2875,10 +2875,14 @@ def run_gui(start_minimized: bool = False) -> int:
         def toggle_theme(self) -> None:
             self.theme_mode = "light" if self.theme_mode == "dark" else "dark"
             store.update_settings({"theme": self.theme_mode})
-            self._invalidate_table_caches()
-            self._apply_theme()
-            self._apply_texts()
-            self.refresh_ui()
+            self.setUpdatesEnabled(False)
+            try:
+                self._invalidate_table_caches()
+                self._apply_theme()
+                self._apply_texts()
+                self.refresh_ui()
+            finally:
+                self.setUpdatesEnabled(True)
 
         def set_language(self, code: str) -> None:
             self.lang_code = code
@@ -3301,18 +3305,21 @@ def run_gui(start_minimized: bool = False) -> int:
             self._set_btn_enabled(self.btn_start, not is_running)
             self._set_btn_enabled(self.btn_stop, is_running)
 
-            has_err = bool(st.get("last_error")) or any(self._slot_status_kind(s) == "error" for s in ports_list)
-            if not is_running:
+            err_cnt = sum(1 for s in ports_list if self._slot_status_kind(s) == "error")
+            if not is_running or bool(st.get("last_error")):
                 dot_state = "err"
-                dot_tip = self.t("status_stopped")
+                dot_tip = self.t("status_stopped") if not is_running else self.t("st_error")
                 if st.get("last_error"):
                     dot_tip += f"\n{str(st.get('last_error'))[:160]}"
-            elif has_err:
-                dot_state = "err"
-                dot_tip = self.t("st_error")
             elif active_cnt == 0:
                 dot_state = "idle"
                 dot_tip = self.t("status_running", engine=st.get("engine_kind") or "core") + " · " + self.t("st_empty")
+            elif err_cnt >= active_cnt:
+                dot_state = "err"
+                dot_tip = self.t("st_error")
+            elif err_cnt > 0:
+                dot_state = "idle"
+                dot_tip = f"{self.t('status_running', engine=st.get('engine_kind') or 'core')} · {self.t('st_error')}: {err_cnt}/{active_cnt}"
             else:
                 dot_state = "ok"
                 dot_tip = self.t("status_running", engine=st.get("engine_kind") or "core")

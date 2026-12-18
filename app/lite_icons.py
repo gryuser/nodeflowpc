@@ -129,9 +129,9 @@ _SVG_DEFS: dict[str, str] = {
             fill="none" stroke="#8b949e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>""",
     "update_avail": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="9.5" fill="#1a2838" fill-opacity="0.35" stroke="#79b8ff" stroke-width="1.7"/>
-      <path d="M12 16V8.2M8.5 11.5L12 8l3.5 3.5"
-            fill="none" stroke="#79b8ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="12" cy="12" r="10" fill="#1f6feb"/>
+      <path d="M12 16.5V8M8.2 11.6L12 7.8l3.8 3.8"
+            fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>""",
     "act_play": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
       <path d="M8 5.5v13l10.5-6.5L8 5.5z"
