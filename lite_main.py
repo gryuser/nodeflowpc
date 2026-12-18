@@ -1364,9 +1364,18 @@ def run_gui(start_minimized: bool = False) -> int:
             p.end()
 
     class StatusDot(QWidget):
-        """Tiny privacy-indicator style dot (macOS/iOS mic/camera) that softly breathes."""
+        """Tiny privacy-indicator style dot (macOS/iOS mic/camera) with breathing & alternating states."""
 
-        COLORS = {"ok": "#34c759", "idle": "#ffcc00", "err": "#ff453a"}
+        GREEN = "#34c759"
+        YELLOW = "#ffcc00"
+        RED = "#ff453a"
+        COLORS = {
+            "ok": (GREEN, GREEN),
+            "ok_warn": (GREEN, YELLOW),
+            "idle": (YELLOW, YELLOW),
+            "warn_err": (YELLOW, RED),
+            "err": (RED, RED),
+        }
 
         def __init__(self, parent: QWidget | None = None) -> None:
             super().__init__(parent)
@@ -1393,7 +1402,18 @@ def run_gui(start_minimized: bool = False) -> int:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             breath = 0.5 + 0.5 * math.cos(2.0 * math.pi * self._phase)
             alpha = 0.62 + 0.38 * breath
-            base = QColor(self.COLORS.get(self._state, "#8b949e"))
+            c1_hex, c2_hex = self.COLORS.get(self._state, ("#8b949e", "#8b949e"))
+            if c1_hex == c2_hex:
+                base = QColor(c1_hex)
+            else:
+                c1 = QColor(c1_hex)
+                c2 = QColor(c2_hex)
+                t = 1.0 - breath
+                base = QColor(
+                    round(c1.red() + (c2.red() - c1.red()) * t),
+                    round(c1.green() + (c2.green() - c1.green()) * t),
+                    round(c1.blue() + (c2.blue() - c1.blue()) * t),
+                )
             glow = QColor(base)
             glow.setAlphaF(0.20 * alpha)
             p.setPen(Qt.PenStyle.NoPen)
@@ -3305,7 +3325,15 @@ def run_gui(start_minimized: bool = False) -> int:
             self._set_btn_enabled(self.btn_start, not is_running)
             self._set_btn_enabled(self.btn_stop, is_running)
 
-            err_cnt = sum(1 for s in ports_list if self._slot_status_kind(s) == "error")
+            active_ports = [s for s in ports_list if s.get("enabled") and s.get("profile_id")]
+            active_err_cnt = sum(1 for s in active_ports if self._slot_status_kind(s) == "error")
+            inactive_err_cnt = sum(
+                1
+                for s in ports_list
+                if not (s.get("enabled") and s.get("profile_id")) and self._slot_status_kind(s) == "error"
+            )
+            sub_err_cnt = sum(1 for sb in subs_list if sb.get("last_error"))
+            eng_label = st.get("engine_kind") or "core"
             if not is_running or bool(st.get("last_error")):
                 dot_state = "err"
                 dot_tip = self.t("status_stopped") if not is_running else self.t("st_error")
@@ -3313,16 +3341,26 @@ def run_gui(start_minimized: bool = False) -> int:
                     dot_tip += f"\n{str(st.get('last_error'))[:160]}"
             elif active_cnt == 0:
                 dot_state = "idle"
-                dot_tip = self.t("status_running", engine=st.get("engine_kind") or "core") + " · " + self.t("st_empty")
-            elif err_cnt >= active_cnt:
+                dot_tip = self.t("status_running", engine=eng_label) + " · " + self.t("st_empty")
+                if sub_err_cnt or inactive_err_cnt:
+                    dot_tip += f" ({self.t('st_error')}: {sub_err_cnt + inactive_err_cnt})"
+            elif active_err_cnt >= active_cnt:
                 dot_state = "err"
-                dot_tip = self.t("st_error")
-            elif err_cnt > 0:
-                dot_state = "idle"
-                dot_tip = f"{self.t('status_running', engine=st.get('engine_kind') or 'core')} · {self.t('st_error')}: {err_cnt}/{active_cnt}"
+                dot_tip = f"{self.t('st_error')} ({active_err_cnt}/{active_cnt})"
+            elif active_err_cnt > 0:
+                dot_state = "warn_err"
+                dot_tip = f"{self.t('status_running', engine=eng_label)} · {self.t('st_error')}: {active_err_cnt}/{active_cnt}"
+            elif sub_err_cnt > 0 or inactive_err_cnt > 0:
+                dot_state = "ok_warn"
+                parts = []
+                if sub_err_cnt > 0:
+                    parts.append(f"{self.t('btab_subs')}: {sub_err_cnt}")
+                if inactive_err_cnt > 0:
+                    parts.append(f"{self.t('st_disabled')}: {inactive_err_cnt}")
+                dot_tip = f"{self.t('status_running', engine=eng_label)} · {', '.join(parts)}"
             else:
                 dot_state = "ok"
-                dot_tip = self.t("status_running", engine=st.get("engine_kind") or "core")
+                dot_tip = self.t("status_running", engine=eng_label)
             self.status_dot.set_state(dot_state)
             self.status_dot.setToolTip(dot_tip)
 
