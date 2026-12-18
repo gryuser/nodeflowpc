@@ -1364,7 +1364,7 @@ def run_gui(start_minimized: bool = False) -> int:
             p.end()
 
     class StatusDot(QWidget):
-        """Tiny privacy-indicator style dot (macOS/iOS mic/camera) with breathing & alternating states."""
+        """Dual privacy-indicator dots that always show two colors side by side."""
 
         GREEN = "#34c759"
         YELLOW = "#ffcc00"
@@ -1381,7 +1381,7 @@ def run_gui(start_minimized: bool = False) -> int:
             super().__init__(parent)
             self._state = "err"
             self._phase = 0.0
-            self.setFixedSize(12, 12)
+            self.setFixedSize(27, 12)
             self._timer = QTimer(self)
             self._timer.timeout.connect(self._tick)
             self._timer.start(85)
@@ -1400,29 +1400,21 @@ def run_gui(start_minimized: bool = False) -> int:
         def paintEvent(self, _event: Any) -> None:
             p = QPainter(self)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            breath = 0.5 + 0.5 * math.cos(2.0 * math.pi * self._phase)
-            alpha = 0.62 + 0.38 * breath
-            c1_hex, c2_hex = self.COLORS.get(self._state, ("#8b949e", "#8b949e"))
-            if c1_hex == c2_hex:
-                base = QColor(c1_hex)
-            else:
-                c1 = QColor(c1_hex)
-                c2 = QColor(c2_hex)
-                t = 1.0 - breath
-                base = QColor(
-                    round(c1.red() + (c2.red() - c1.red()) * t),
-                    round(c1.green() + (c2.green() - c1.green()) * t),
-                    round(c1.blue() + (c2.blue() - c1.blue()) * t),
-                )
-            glow = QColor(base)
-            glow.setAlphaF(0.20 * alpha)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(glow)
-            p.drawEllipse(0, 0, 12, 12)
-            core = QColor(base)
-            core.setAlphaF(alpha)
-            p.setBrush(core)
-            p.drawEllipse(3, 3, 6, 6)
+            c1_hex, c2_hex = self.COLORS.get(self._state, ("#8b949e", "#8b949e"))
+            for idx, (x0, col_hex) in enumerate(((0, c1_hex), (15, c2_hex))):
+                phase = (self._phase - idx * 0.12) % 1.0
+                breath = 0.5 + 0.5 * math.cos(2.0 * math.pi * phase)
+                alpha = 0.62 + 0.38 * breath
+                base = QColor(col_hex)
+                glow = QColor(base)
+                glow.setAlphaF(0.20 * alpha)
+                p.setBrush(glow)
+                p.drawEllipse(x0, 0, 12, 12)
+                core = QColor(base)
+                core.setAlphaF(alpha)
+                p.setBrush(core)
+                p.drawEllipse(x0 + 3, 3, 6, 6)
             p.end()
 
     class ThemedSplitterHandle(QSplitterHandle):

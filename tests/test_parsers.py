@@ -364,7 +364,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
     def test_brand_constants_and_semver_comparison(self) -> None:
         self.assertEqual(APP_NAME, "NodeFlowPC")
         self.assertEqual(APP_TITLE, "NodeFlowPC — Proxy Client")
-        self.assertEqual(APP_VERSION, "1.0.4")
+        self.assertEqual(APP_VERSION, "1.0.5")
         self.assertEqual(DEFAULT_UPDATE_REPO, "gryuser/nodeflowpc")
 
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
@@ -511,7 +511,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
             zip_path.write_bytes(b"FAKE_ZIP_BYTES")
 
             (stage_src / "NodeFlowPC.exe").write_bytes(b"NEW_EXE_1_0_2")
-            (stage_src / "_internal" / "ui" / "index.html").write_text("<html>v1.0.4</html>", encoding="utf-8")
+            (stage_src / "_internal" / "ui" / "index.html").write_text("<html>v1.0.5</html>", encoding="utf-8")
             (stage_src / "data" / "state.json").write_text('{"corrupted": true}', encoding="utf-8")
 
             # Spawn a dummy stuck child process simulating a hanging old NodeFlowPC.exe
@@ -543,7 +543,7 @@ class UpdaterAndVersionTests(unittest.TestCase):
                 self.assertEqual((app_dir / "NodeFlowPC.exe").read_bytes(), b"NEW_EXE_1_0_2")
                 self.assertEqual(
                     (app_dir / "_internal" / "ui" / "index.html").read_text(encoding="utf-8"),
-                    "<html>v1.0.4</html>",
+                    "<html>v1.0.5</html>",
                 )
 
                 # 3. User's data/state.json strictly untouched
