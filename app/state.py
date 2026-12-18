@@ -723,6 +723,42 @@ class StateStore:
             self.save()
             return copy.deepcopy(sub)
 
+    def update_subscription(
+        self,
+        sub_id: str,
+        *,
+        name: str | None = None,
+        url: str | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            sub = next((s for s in self._state["subscriptions"] if s["id"] == sub_id), None)
+            if not sub:
+                raise KeyError("Подписка не найдена")
+            if url is not None:
+                clean_url = url.strip()
+                if not clean_url.startswith(("http://", "https://")):
+                    raise ValueError("URL подписки должен начинаться с http:// или https://")
+                dup = next(
+                    (s for s in self._state["subscriptions"] if s["id"] != sub_id and s["url"] == clean_url),
+                    None,
+                )
+                if dup:
+                    raise ValueError("Подписка с таким URL уже существует")
+                if clean_url != sub["url"]:
+                    sub["url"] = clean_url
+                    sub["last_error"] = None
+            if name is not None:
+                clean_name = name.strip()
+                if clean_name:
+                    if clean_name != sub.get("name"):
+                        sub["name"] = clean_name
+                        sub["custom_name"] = True
+                elif url is not None:
+                    sub["name"] = self._default_sub_name_from_url(sub["url"]) or sub["name"]
+                    sub["custom_name"] = False
+            self.save()
+            return copy.deepcopy(sub)
+
     def delete_subscription(self, sub_id: str, remove_profiles: bool = True) -> bool:
         with self._lock:
             before = len(self._state["subscriptions"])

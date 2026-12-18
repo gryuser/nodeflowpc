@@ -1159,6 +1159,21 @@ class UpdaterAndVersionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 store.rename_subscription(sub["id"], "   ")
 
+            # Editing subscription URL & name in place preserves sub ID and rejects invalid/duplicate URLs
+            sub2 = store.add_subscription("Other", "https://other.example.com/sub")
+            updated = store.update_subscription(
+                sub["id"],
+                name="My GCP New",
+                url="https://new-host.example.com/sub/v2",
+            )
+            self.assertEqual(updated["id"], sub["id"])
+            self.assertEqual(updated["name"], "My GCP New")
+            self.assertEqual(updated["url"], "https://new-host.example.com/sub/v2")
+            with self.assertRaises(ValueError):
+                store.update_subscription(sub["id"], url="ftp://invalid.example.com/sub")
+            with self.assertRaises(ValueError):
+                store.update_subscription(sub["id"], url=sub2["url"])
+
     def test_two_stage_update_download_does_not_restart_until_apply(self) -> None:
         from unittest.mock import patch
         from app import updater

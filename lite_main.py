@@ -1078,6 +1078,7 @@ def run_gui(start_minimized: bool = False) -> int:
         QColor,
         QDesktopServices,
         QFont,
+        QFontMetrics,
         QIcon,
         QImage,
         QKeySequence,
@@ -1116,6 +1117,8 @@ def run_gui(start_minimized: bool = False) -> int:
         QScrollArea,
         QSizePolicy,
         QStyle,
+        QStyledItemDelegate,
+        QStyleOptionViewItem,
         QSplitter,
         QSplitterHandle,
         QStackedWidget,
@@ -1127,22 +1130,6 @@ def run_gui(start_minimized: bool = False) -> int:
         QVBoxLayout,
         QWidget,
     )
-
-    class HandCursorFilter(QObject):
-        """Show a pointing-hand cursor on every clickable control when hovered."""
-
-        def eventFilter(self, obj: Any, event: Any) -> bool:  # noqa: N802
-            etype = event.type()
-            if etype in (QEvent.Type.Enter, QEvent.Type.EnabledChange):
-                if isinstance(obj, (QAbstractButton, QComboBox)):
-                    cursor = (
-                        Qt.CursorShape.PointingHandCursor
-                        if obj.isEnabled()
-                        else Qt.CursorShape.ArrowCursor
-                    )
-                    if obj.cursor().shape() != cursor:
-                        obj.setCursor(cursor)
-            return False
 
     app = QApplication(sys.argv)
     app.setApplicationName("NodeFlowPC")
@@ -1176,8 +1163,6 @@ def run_gui(start_minimized: bool = False) -> int:
             native_style = next((s for s in ("windows11", "windowsvista") if s in available_styles), None)
         app.setStyle(native_style or "Fusion")
     app.setQuitOnLastWindowClosed(False)
-    hand_cursor_filter = HandCursorFilter(app)
-    app.installEventFilter(hand_cursor_filter)
 
     # App icon
     for icon_cand in (
@@ -1270,6 +1255,76 @@ def run_gui(start_minimized: bool = False) -> int:
                 line_h = max(line_h, isz.height())
             return y + line_h - rect.y() + m.bottom()
 
+    def _paint_toggle_switch(
+        p: QPainter,
+        x0: int,
+        y0: int,
+        w: int,
+        h: int,
+        *,
+        checked: bool,
+        enabled: bool,
+        frozen: bool,
+        hovered: bool,
+        dark_mode: bool,
+    ) -> None:
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not enabled and not frozen:
+            p.setOpacity(0.42)
+        elif frozen:
+            p.setOpacity(0.85)
+        p.translate(x0, y0)
+        is_mac = sys.platform == "darwin"
+        if is_mac:
+            rect = QRect(1, 1, w - 2, h - 2)
+            r = rect.height() / 2.0
+            if checked and frozen:
+                track = QColor("#3d444e" if hovered else "#363c45") if dark_mode else QColor("#bfc7d0" if hovered else "#c9d0d8")
+                border = QColor("#4d5562") if dark_mode else QColor("#b3bcc6")
+            elif checked:
+                track = QColor("#296846" if hovered else "#23593d") if dark_mode else QColor("#7bc79e" if hovered else "#8fd4b0")
+                border = QColor("#36855a") if dark_mode else QColor("#6eb992")
+            else:
+                track = QColor("#434b57" if hovered else "#363d47") if dark_mode else QColor("#c5cdd6" if hovered else "#d0d7de")
+                border = QColor("#4d5562") if dark_mode else QColor("#bcc5cf")
+            p.setPen(border)
+            p.setBrush(track)
+            p.drawRoundedRect(rect, r, r)
+
+            tw, th = 18, 14
+            tx = (w - tw - 3) if checked else 3
+            ty = (h - th) // 2
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#f0f6fc") if dark_mode else QColor("#ffffff"))
+            p.drawRoundedRect(QRect(tx, ty, tw, th), th / 2.0, th / 2.0)
+        else:
+            rect = QRect(1, 2, w - 2, h - 4)
+            r = rect.height() / 2.0
+            if checked and frozen:
+                track = QColor("#3d444e" if hovered else "#363c45") if dark_mode else QColor("#bfc7d0" if hovered else "#c9d0d8")
+                border = QColor("#4d5562") if dark_mode else QColor("#b3bcc6")
+                thumb = QColor("#9aa4b0") if dark_mode else QColor("#f6f8fa")
+            elif checked:
+                track = QColor("#296846" if hovered else "#23593d") if dark_mode else QColor("#7bc79e" if hovered else "#8fd4b0")
+                border = QColor("#36855a") if dark_mode else QColor("#6eb992")
+                thumb = QColor("#f0f6fc") if dark_mode else QColor("#ffffff")
+            else:
+                track = QColor("#1c222b" if hovered else "#0d1117") if dark_mode else QColor("#eaeef2" if hovered else "#f6f8fa")
+                border = QColor("#8b949e" if hovered else "#6e7681") if dark_mode else QColor("#6e7681" if hovered else "#8c959f")
+                thumb = QColor("#c9d1d9" if hovered else "#8b949e") if dark_mode else QColor("#424a53" if hovered else "#57606a")
+            p.setPen(border)
+            p.setBrush(track)
+            p.drawRoundedRect(rect, r, r)
+
+            d = 10
+            tx = (w - d - 4) if checked else 4
+            ty = (h - d) // 2
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(thumb)
+            p.drawEllipse(tx, ty, d, d)
+        p.restore()
+
     class PortToggleSwitch(QAbstractButton):
         """OS-native toggle switch (macOS pill / Windows 11 track) in muted Start-Core green."""
 
@@ -1294,66 +1349,18 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def paintEvent(self, _event: Any) -> None:
             p = QPainter(self)
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            if not self.isEnabled() and not self.frozen:
-                p.setOpacity(0.42)
-            elif self.frozen:
-                p.setOpacity(0.85)
-
-            w, h = self.width(), self.height()
-            is_mac = sys.platform == "darwin"
-            checked = self.isChecked()
-            hovered = self.underMouse() and self.isEnabled()
-
-            if is_mac:
-                rect = QRect(1, 1, w - 2, h - 2)
-                r = rect.height() / 2.0
-                if checked and self.frozen:
-                    track = QColor("#3d444e" if hovered else "#363c45") if self.dark_mode else QColor("#bfc7d0" if hovered else "#c9d0d8")
-                    border = QColor("#4d5562") if self.dark_mode else QColor("#b3bcc6")
-                elif checked:
-                    track = QColor("#296846" if hovered else "#23593d") if self.dark_mode else QColor("#7bc79e" if hovered else "#8fd4b0")
-                    border = QColor("#36855a") if self.dark_mode else QColor("#6eb992")
-                else:
-                    track = QColor("#434b57" if hovered else "#363d47") if self.dark_mode else QColor("#c5cdd6" if hovered else "#d0d7de")
-                    border = QColor("#4d5562") if self.dark_mode else QColor("#bcc5cf")
-                p.setPen(border)
-                p.setBrush(track)
-                p.drawRoundedRect(rect, r, r)
-
-                # macOS thumb: slightly elongated pill
-                tw, th = 18, 14
-                tx = (w - tw - 3) if checked else 3
-                ty = (h - th) // 2
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor("#f0f6fc") if self.dark_mode else QColor("#ffffff"))
-                p.drawRoundedRect(QRect(tx, ty, tw, th), th / 2.0, th / 2.0)
-            else:
-                # Windows 11 style switch: outline track when off, muted green fill when on
-                rect = QRect(1, 2, w - 2, h - 4)
-                r = rect.height() / 2.0
-                if checked and self.frozen:
-                    track = QColor("#3d444e" if hovered else "#363c45") if self.dark_mode else QColor("#bfc7d0" if hovered else "#c9d0d8")
-                    border = QColor("#4d5562") if self.dark_mode else QColor("#b3bcc6")
-                    thumb = QColor("#9aa4b0") if self.dark_mode else QColor("#f6f8fa")
-                elif checked:
-                    track = QColor("#296846" if hovered else "#23593d") if self.dark_mode else QColor("#7bc79e" if hovered else "#8fd4b0")
-                    border = QColor("#36855a") if self.dark_mode else QColor("#6eb992")
-                    thumb = QColor("#f0f6fc") if self.dark_mode else QColor("#ffffff")
-                else:
-                    track = QColor("#1c222b" if hovered else "#0d1117") if self.dark_mode else QColor("#eaeef2" if hovered else "#f6f8fa")
-                    border = QColor("#8b949e" if hovered else "#6e7681") if self.dark_mode else QColor("#6e7681" if hovered else "#8c959f")
-                    thumb = QColor("#c9d1d9" if hovered else "#8b949e") if self.dark_mode else QColor("#424a53" if hovered else "#57606a")
-                p.setPen(border)
-                p.setBrush(track)
-                p.drawRoundedRect(rect, r, r)
-
-                d = 10
-                tx = (w - d - 4) if checked else 4
-                ty = (h - d) // 2
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(thumb)
-                p.drawEllipse(tx, ty, d, d)
+            _paint_toggle_switch(
+                p,
+                0,
+                0,
+                self.width(),
+                self.height(),
+                checked=self.isChecked(),
+                enabled=self.isEnabled(),
+                frozen=self.frozen,
+                hovered=self.underMouse() and self.isEnabled(),
+                dark_mode=self.dark_mode,
+            )
             p.end()
 
     class StatusDot(QWidget):
@@ -1368,7 +1375,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.setFixedSize(12, 12)
             self._timer = QTimer(self)
             self._timer.timeout.connect(self._tick)
-            self._timer.start(60)
+            self._timer.start(85)
 
         def set_state(self, state: str) -> None:
             if state != self._state:
@@ -1378,7 +1385,7 @@ def run_gui(start_minimized: bool = False) -> int:
         def _tick(self) -> None:
             if not self.isVisible():
                 return
-            self._phase = (self._phase + 0.06 / 2.8) % 1.0
+            self._phase = (self._phase + 0.085 / 2.8) % 1.0
             self.update()
 
         def paintEvent(self, _event: Any) -> None:
@@ -1519,6 +1526,293 @@ def run_gui(start_minimized: bool = False) -> int:
                 return a < b
             return self.text(col).lower() < other.text(col).lower()
 
+    PORT_META_ROLE = Qt.ItemDataRole.UserRole + 2
+
+    def _compute_port_qr_rect(cell_rect: QRect, meta: dict[str, Any], base_font: QFont) -> QRect | None:
+        if not meta or not meta.get("is_lan"):
+            return None
+        host_txt = f"{meta['host']} : "
+        port_txt = str(meta["port"])
+        lan_txt = " [LAN 🔒]" if meta.get("lan_locked") else " [LAN]"
+
+        fm_norm = QFontMetrics(base_font)
+        bold_font = QFont(base_font)
+        bold_font.setBold(True)
+        fm_bold = QFontMetrics(bold_font)
+        badge_font = QFont(base_font)
+        badge_font.setPixelSize(10)
+        badge_font.setWeight(QFont.Weight.DemiBold)
+        fm_badge = QFontMetrics(badge_font)
+
+        x = cell_rect.left() + 6
+        x += fm_norm.horizontalAdvance(host_txt)
+        x += fm_bold.horizontalAdvance(port_txt)
+        x += fm_badge.horizontalAdvance(lan_txt) + 6
+        btn_w = max(26, fm_badge.horizontalAdvance("QR") + 12)
+        btn_h = 19
+        by = cell_rect.top() + (cell_rect.height() - btn_h) // 2
+        if x + btn_w > cell_rect.right() - 2:
+            x = max(cell_rect.left() + 4, cell_rect.right() - btn_w - 4)
+        return QRect(x, by, btn_w, btn_h)
+
+    class PortsItemDelegate(QStyledItemDelegate):
+        """Zero-widget high-speed delegate for Ports table (switch, host:port+QR, server picker)."""
+
+        def __init__(self, tree: Any) -> None:
+            super().__init__(tree)
+            self._tree = tree
+
+        def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: Any) -> None:
+            col = index.column()
+            if col not in (0, 1, 3):
+                super().paint(painter, option, index)
+                return
+
+            idx0 = index.siblingAtColumn(0)
+            meta = idx0.data(PORT_META_ROLE)
+            if not isinstance(meta, dict):
+                super().paint(painter, option, index)
+                return
+
+            opt = QStyleOptionViewItem(option)
+            self.initStyleOption(opt, index)
+            opt.text = ""
+            widget = opt.widget
+            style = widget.style() if widget is not None else QApplication.style()
+            style.drawPrimitive(QStyle.PrimitiveElement.PE_PanelItemViewItem, opt, painter, widget)
+
+            dark = bool(getattr(self._tree, "dark_mode", True))
+            sid = meta.get("id")
+            is_hover_cell = (
+                getattr(self._tree, "_hover_sid", None) == sid
+                and getattr(self._tree, "_hover_col", -1) == col
+            )
+            rect = opt.rect
+
+            if col == 0:
+                sw_w, sw_h = 36, 20
+                sx = rect.left() + (rect.width() - sw_w) // 2
+                sy = rect.top() + (rect.height() - sw_h) // 2
+                enabled = bool(meta.get("has_prof")) and bool(meta.get("engine_running"))
+                _paint_toggle_switch(
+                    painter,
+                    sx,
+                    sy,
+                    sw_w,
+                    sw_h,
+                    checked=bool(meta.get("is_on")),
+                    enabled=enabled,
+                    frozen=not bool(meta.get("engine_running")),
+                    hovered=is_hover_cell and enabled,
+                    dark_mode=dark,
+                )
+                return
+
+            if col == 1:
+                painter.save()
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.setClipRect(rect.adjusted(2, 0, -2, 0))
+                host_color = QColor("#8b949e" if dark else "#6e7681")
+                port_color = QColor("#f0f6fc" if dark else "#1f2328")
+
+                base_font = opt.font
+                fm_norm = QFontMetrics(base_font)
+                bold_font = QFont(base_font)
+                bold_font.setBold(True)
+                fm_bold = QFontMetrics(bold_font)
+
+                x = rect.left() + 6
+                host_txt = f"{meta['host']} : "
+                painter.setFont(base_font)
+                painter.setPen(host_color)
+                w_host = fm_norm.horizontalAdvance(host_txt)
+                painter.drawText(
+                    QRect(x, rect.top(), w_host + 4, rect.height()),
+                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                    host_txt,
+                )
+                x += w_host
+
+                port_txt = str(meta["port"])
+                painter.setFont(bold_font)
+                painter.setPen(port_color)
+                w_port = fm_bold.horizontalAdvance(port_txt)
+                painter.drawText(
+                    QRect(x, rect.top(), w_port + 4, rect.height()),
+                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                    port_txt,
+                )
+                x += w_port
+
+                if meta.get("is_lan"):
+                    badge_font = QFont(base_font)
+                    badge_font.setPixelSize(10)
+                    badge_font.setWeight(QFont.Weight.DemiBold)
+                    fm_badge = QFontMetrics(badge_font)
+                    lan_txt = " [LAN 🔒]" if meta.get("lan_locked") else " [LAN]"
+                    painter.setFont(badge_font)
+                    painter.setPen(QColor("#58a6ff" if dark else "#0969da"))
+                    w_lan = fm_badge.horizontalAdvance(lan_txt)
+                    painter.drawText(
+                        QRect(x, rect.top(), w_lan + 4, rect.height()),
+                        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                        lan_txt,
+                    )
+
+                    qr_rect = _compute_port_qr_rect(rect, meta, base_font)
+                    if qr_rect is not None:
+                        qr_hover = is_hover_cell and bool(getattr(self._tree, "_hover_qr", False))
+                        if dark:
+                            bg = QColor("#2a323d" if qr_hover else "#21262d")
+                            bd = QColor("#58a6ff" if qr_hover else "#30363d")
+                            fg = QColor("#f0f6fc" if qr_hover else "#c9d1d9")
+                        else:
+                            bg = QColor("#eaeef2" if qr_hover else "#f6f8fa")
+                            bd = QColor("#0969da" if qr_hover else "#d0d7de")
+                            fg = QColor("#0969da" if qr_hover else "#24292f")
+                        painter.setPen(QPen(bd, 1))
+                        painter.setBrush(bg)
+                        painter.drawRoundedRect(qr_rect.adjusted(0, 0, -1, -1), 4, 4)
+                        painter.setPen(fg)
+                        painter.drawText(qr_rect, Qt.AlignmentFlag.AlignCenter, "QR")
+                painter.restore()
+                return
+
+            if col == 3:
+                painter.save()
+                if is_hover_cell:
+                    painter.fillRect(
+                        rect,
+                        QColor(255, 255, 255, 16) if dark else QColor(0, 0, 0, 12),
+                    )
+                fg_brush = index.data(Qt.ItemDataRole.ForegroundRole)
+                fg_col = fg_brush.color() if isinstance(fg_brush, QColor) else (
+                    fg_brush.color() if hasattr(fg_brush, "color") else QColor("#c9d1d9" if dark else "#1f2328")
+                )
+                arrow_col = QColor("#8b949e" if dark else "#6e7681")
+                text_rect = rect.adjusted(6, 0, -20, 0)
+                fm = QFontMetrics(opt.font)
+                elided = fm.elidedText(
+                    str(meta.get("srv_txt") or ""),
+                    Qt.TextElideMode.ElideRight,
+                    max(0, text_rect.width()),
+                )
+                painter.setFont(opt.font)
+                painter.setPen(fg_col)
+                painter.drawText(
+                    text_rect,
+                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                    elided,
+                )
+                painter.setPen(arrow_col)
+                painter.drawText(
+                    rect.adjusted(0, 0, -6, 0),
+                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                    "▾",
+                )
+                painter.restore()
+
+    class PortsTreeWidget(QTreeWidget):
+        """QTreeWidget with delegate-backed toggle, QR pill, and server picker (no item widgets)."""
+
+        def __init__(self, parent: QWidget | None = None) -> None:
+            super().__init__(parent)
+            self.dark_mode = True
+            self._hover_sid: str | None = None
+            self._hover_col: int = -1
+            self._hover_qr: bool = False
+            self._on_toggle_cb: Any = None
+            self._on_qr_cb: Any = None
+            self._on_pick_srv_cb: Any = None
+            self.setMouseTracking(True)
+            self.viewport().setMouseTracking(True)
+            self.setItemDelegate(PortsItemDelegate(self))
+
+        def _update_hover(self, pos: QPoint | None) -> None:
+            new_sid: str | None = None
+            new_col = -1
+            new_qr = False
+            hand = False
+            if pos is not None:
+                idx = self.indexAt(pos)
+                if idx.isValid():
+                    idx0 = idx.siblingAtColumn(0)
+                    meta = idx0.data(PORT_META_ROLE)
+                    if isinstance(meta, dict):
+                        new_sid = meta.get("id")
+                        new_col = idx.column()
+                        if new_col == 0 and meta.get("has_prof") and meta.get("engine_running"):
+                            hand = True
+                        elif new_col == 1 and meta.get("is_lan"):
+                            qr_rect = _compute_port_qr_rect(self.visualRect(idx), meta, self.font())
+                            if qr_rect is not None and qr_rect.contains(pos):
+                                new_qr = True
+                                hand = True
+                        elif new_col == 3:
+                            hand = True
+
+            cur_shape = self.viewport().cursor().shape()
+            want_shape = Qt.CursorShape.PointingHandCursor if hand else Qt.CursorShape.ArrowCursor
+            if cur_shape != want_shape:
+                self.viewport().setCursor(want_shape)
+
+            if (new_sid, new_col, new_qr) != (self._hover_sid, self._hover_col, self._hover_qr):
+                self._hover_sid = new_sid
+                self._hover_col = new_col
+                self._hover_qr = new_qr
+                self.viewport().update()
+
+        def mouseMoveEvent(self, event: Any) -> None:  # noqa: N802
+            self._update_hover(event.position().toPoint() if hasattr(event, "position") else event.pos())
+            super().mouseMoveEvent(event)
+
+        def leaveEvent(self, event: Any) -> None:  # noqa: N802
+            self._update_hover(None)
+            super().leaveEvent(event)
+
+        def mousePressEvent(self, event: Any) -> None:  # noqa: N802
+            if event.button() == Qt.MouseButton.LeftButton:
+                pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                idx = self.indexAt(pos)
+                if idx.isValid():
+                    idx0 = idx.siblingAtColumn(0)
+                    meta = idx0.data(PORT_META_ROLE)
+                    if isinstance(meta, dict):
+                        col = idx.column()
+                        if col == 0:
+                            if meta.get("has_prof") and meta.get("engine_running") and self._on_toggle_cb:
+                                self._on_toggle_cb(meta["id"], not bool(meta.get("is_on")))
+                            event.accept()
+                            return
+                        if col == 1 and meta.get("is_lan"):
+                            qr_rect = _compute_port_qr_rect(self.visualRect(idx), meta, self.font())
+                            if qr_rect is not None and qr_rect.contains(pos) and self._on_qr_cb:
+                                self._on_qr_cb(meta["id"])
+                                event.accept()
+                                return
+                        if col == 3 and self._on_pick_srv_cb:
+                            cell_rect = self.visualRect(idx)
+                            global_pt = self.viewport().mapToGlobal(cell_rect.bottomLeft())
+                            self._on_pick_srv_cb(meta["id"], global_pt)
+                            event.accept()
+                            return
+            super().mousePressEvent(event)
+
+        def mouseDoubleClickEvent(self, event: Any) -> None:  # noqa: N802
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            idx = self.indexAt(pos)
+            if idx.isValid() and idx.column() in (0, 3):
+                event.accept()
+                return
+            if idx.isValid() and idx.column() == 1:
+                meta = idx.siblingAtColumn(0).data(PORT_META_ROLE)
+                if isinstance(meta, dict) and meta.get("is_lan"):
+                    qr_rect = _compute_port_qr_rect(self.visualRect(idx), meta, self.font())
+                    if qr_rect is not None and qr_rect.contains(pos):
+                        event.accept()
+                        return
+            super().mouseDoubleClickEvent(event)
+
     class NodeFlowLiteWindow(QMainWindow):
         def __init__(self) -> None:
             super().__init__()
@@ -1558,6 +1852,9 @@ def run_gui(start_minimized: bool = False) -> int:
             self._last_ports_sig: str | None = None
             self._last_profs_sig: str | None = None
             self._last_subs_sig: str | None = None
+            self._ports_dirty = False
+            self._profs_dirty = False
+            self._subs_dirty = False
             self._active_sub_filter: str | None = None
             self._active_sub_title: str = ""
             self.update_info: dict[str, Any] | None = None
@@ -1832,8 +2129,12 @@ def run_gui(start_minimized: bool = False) -> int:
             self.main_stack = QStackedWidget(self.main_card)
             self.main_stack.setMinimumHeight(0)
 
-            # Page 0: Ports Table
-            self.ports_tree = QTreeWidget(self.main_card)
+            # Page 0: Ports Table (delegate-backed, zero child item widgets)
+            self.ports_tree = PortsTreeWidget(self.main_card)
+            self.ports_tree.dark_mode = self.theme_mode == "dark"
+            self.ports_tree._on_toggle_cb = self._toggle_port_switch
+            self.ports_tree._on_qr_cb = self._open_port_qr_by_id
+            self.ports_tree._on_pick_srv_cb = self._open_port_server_menu_by_id
             self.ports_tree.setMinimumHeight(0)
             self.ports_tree.setColumnCount(7)
             self.ports_tree.setRootIsDecorated(False)
@@ -1964,10 +2265,26 @@ def run_gui(start_minimized: bool = False) -> int:
             for widget in root.findChildren(QComboBox):
                 widget.setCursor(Qt.CursorShape.PointingHandCursor)
 
+        def _set_btn_enabled(self, btn: QAbstractButton, enabled: bool) -> None:
+            btn.setEnabled(enabled)
+            btn.setCursor(
+                Qt.CursorShape.PointingHandCursor if enabled else Qt.CursorShape.ArrowCursor
+            )
+
         def _switch_main_tab(self, idx: int) -> None:
             if idx == 1 and self.main_stack.currentIndex() == 1 and hasattr(self, "subs_stack"):
                 if self.subs_stack.currentIndex() != 0:
                     self._close_sub_servers()
+            if idx == 0 and self._ports_dirty:
+                self._ports_dirty = False
+                self.render_ports_table()
+            elif idx == 1 and hasattr(self, "subs_stack"):
+                if self.subs_stack.currentIndex() == 0 and self._subs_dirty:
+                    self._subs_dirty = False
+                    self.render_subs_table()
+                elif self.subs_stack.currentIndex() == 1 and self._profs_dirty:
+                    self._profs_dirty = False
+                    self.render_profiles_table()
             self.main_stack.setCurrentIndex(idx)
 
         def _set_status_filter(self, st_key: str) -> None:
@@ -2261,6 +2578,9 @@ def run_gui(start_minimized: bool = False) -> int:
         def _close_sub_servers(self) -> None:
             self._active_sub_filter = None
             self._active_sub_title = ""
+            if self._subs_dirty:
+                self._subs_dirty = False
+                self.render_subs_table()
             self.subs_stack.setCurrentIndex(0)
 
         def _build_log_card(self) -> None:
@@ -2454,6 +2774,9 @@ def run_gui(start_minimized: bool = False) -> int:
                 pal.setColor(QPalette.ColorRole.ToolTipText, QColor("#1f2328"))
             app.setPalette(pal)
             app.setStyleSheet(DARK_QSS if self.theme_mode == "dark" else LIGHT_QSS)
+            if hasattr(self, "ports_tree"):
+                self.ports_tree.dark_mode = self.theme_mode == "dark"
+                self.ports_tree.viewport().update()
             if hasattr(self, "v_splitter"):
                 self.v_splitter.dark_mode = self.theme_mode == "dark"
                 self.v_splitter.update()
@@ -2724,179 +3047,131 @@ def run_gui(start_minimized: bool = False) -> int:
             }
 
             was_sorting = self.ports_tree.isSortingEnabled()
+            self.ports_tree.setUpdatesEnabled(False)
             self.ports_tree.setSortingEnabled(False)
             self.ports_tree.blockSignals(True)
-            self.ports_tree.clear()
+            try:
+                self.ports_tree.clear()
 
-            c_active = QColor("#1a5fb4" if self.theme_mode == "light" else "#6cb6ff")
-            c_disabled = QColor("#7a7a7a")
-            c_empty = QColor("#666666" if self.theme_mode == "light" else "#9a9a9a")
-            c_error = QColor("#c62828" if self.theme_mode == "light" else "#f48771")
+                c_active = QColor("#1a5fb4" if self.theme_mode == "light" else "#6cb6ff")
+                c_disabled = QColor("#7a7a7a")
+                c_empty = QColor("#666666" if self.theme_mode == "light" else "#9a9a9a")
+                c_error = QColor("#c62828" if self.theme_mode == "light" else "#f48771")
 
-            selected_items: list[QTreeWidgetItem] = []
-            first_item: QTreeWidgetItem | None = None
+                engine_running = bool((self.snapshot.get("engine") or {}).get("running"))
+                selected_items: list[QTreeWidgetItem] = []
 
-            for s in ports:
-                sk = self._slot_status_kind(s)
-                is_lan = bool(s.get("allow_lan"))
-                if self.filter_status == "active" and sk != "active":
-                    continue
-                elif self.filter_status == "disabled" and sk != "disabled":
-                    continue
-                elif self.filter_status == "empty" and sk != "empty":
-                    continue
-                elif self.filter_status == "lan" and not is_lan:
-                    continue
-                elif self.filter_status == "error" and sk != "error":
-                    continue
-
-                if self.filter_group != "__all__" and self._port_group_key(s) != self.filter_group:
-                    continue
-
-                if self.filter_proto != "__all__":
-                    pr = self._profile_by_id(s.get("profile_id"))
-                    if not pr or str(pr.get("protocol") or "").lower() != self.filter_proto:
+                for s in ports:
+                    sk = self._slot_status_kind(s)
+                    is_lan = bool(s.get("allow_lan"))
+                    if self.filter_status == "active" and sk != "active":
+                        continue
+                    elif self.filter_status == "disabled" and sk != "disabled":
+                        continue
+                    elif self.filter_status == "empty" and sk != "empty":
+                        continue
+                    elif self.filter_status == "lan" and not is_lan:
+                        continue
+                    elif self.filter_status == "error" and sk != "error":
                         continue
 
-                host = "0.0.0.0" if is_lan else "127.0.0.1"
-                port_txt = f"{host}:{s['port']}" + (" [LAN]" if is_lan else "")
-                srv_txt = s.get("profile_name") or self.t("empty_slot")
-                grp_txt = "—"
-                if s.get("profile_id"):
-                    grp_txt = (
-                        self.t("source_manual")
-                        if s.get("profile_source_type") == "manual"
-                        else (s.get("profile_source_name") or "—")
+                    if self.filter_group != "__all__" and self._port_group_key(s) != self.filter_group:
+                        continue
+
+                    if self.filter_proto != "__all__":
+                        pr = self._profile_by_id(s.get("profile_id"))
+                        if not pr or str(pr.get("protocol") or "").lower() != self.filter_proto:
+                            continue
+
+                    host = "0.0.0.0" if is_lan else "127.0.0.1"
+                    srv_txt = s.get("profile_name") or self.t("empty_slot")
+                    grp_txt = "—"
+                    if s.get("profile_id"):
+                        grp_txt = (
+                            self.t("source_manual")
+                            if s.get("profile_source_type") == "manual"
+                            else (s.get("profile_source_name") or "—")
+                        )
+
+                    chk = s.get("last_check") or {}
+                    if not chk:
+                        prof_chk = (self._profile_by_id(s.get("profile_id")) or {}).get("last_check") or {}
+                        if isinstance(prof_chk, dict) and prof_chk.get("ping_ms") is not None:
+                            chk = {"ping_ms": prof_chk.get("ping_ms")}
+                    if sk == "active":
+                        st_txt, fg = self.t("st_active"), c_active
+                    elif sk == "disabled":
+                        st_txt, fg = self.t("st_disabled"), c_disabled
+                    elif sk == "error":
+                        st_txt, fg = self.t("st_error"), c_error
+                    else:
+                        st_txt, fg = self.t("st_empty"), c_empty
+
+                    ms_val = chk.get("ping_ms")
+                    ping_txt = f"{ms_val} ms" if ms_val is not None else "—"
+                    if chk.get("ok"):
+                        cc = f" [{chk['country_code']}]" if chk.get("country_code") else ""
+                        info_txt = f"{chk.get('ip', 'OK')}{cc}"
+                    elif chk.get("error"):
+                        info_txt = str(chk["error"])[:56]
+                    else:
+                        info_txt = "—"
+
+                    has_prof = bool(s.get("profile_id"))
+                    is_on = bool(s.get("enabled")) and has_prof
+                    lan_locked = bool(
+                        is_lan
+                        and s.get("lan_auth_enabled")
+                        and str(s.get("lan_user") or "").strip()
+                        and str(s.get("lan_pass") or "").strip()
                     )
 
-                chk = s.get("last_check") or {}
-                if not chk:
-                    prof_chk = (self._profile_by_id(s.get("profile_id")) or {}).get("last_check") or {}
-                    if isinstance(prof_chk, dict) and prof_chk.get("ping_ms") is not None:
-                        chk = {"ping_ms": prof_chk.get("ping_ms")}
-                if sk == "active":
-                    st_txt, st_icon, fg = self.t("st_active"), "dot_green", c_active
-                elif sk == "disabled":
-                    st_txt, st_icon, fg = self.t("st_disabled"), "dot_gray", c_disabled
-                elif sk == "error":
-                    st_txt, st_icon, fg = self.t("st_error"), "dot_red", c_error
+                    item = NumericTreeItem(["", "", s.get("label") or "", "", grp_txt, ping_txt, info_txt])
+                    item.setData(0, Qt.ItemDataRole.UserRole, 1 if is_on else 0)
+                    item.setData(0, Qt.ItemDataRole.UserRole + 1, s["id"])
+                    item.setData(
+                        0,
+                        PORT_META_ROLE,
+                        {
+                            "id": s["id"],
+                            "has_prof": has_prof,
+                            "is_on": is_on,
+                            "engine_running": engine_running,
+                            "host": host,
+                            "port": str(s["port"]),
+                            "is_lan": is_lan,
+                            "lan_locked": lan_locked,
+                            "srv_txt": srv_txt,
+                        },
+                    )
+                    item.setData(1, Qt.ItemDataRole.UserRole, int(s.get("port") or 0))
+                    item.setData(3, Qt.ItemDataRole.UserRole, srv_txt.lower())
+                    item.setData(5, Qt.ItemDataRole.UserRole, int(ms_val) if ms_val is not None else 999999)
+                    item.setToolTip(0, st_txt)
+                    if is_lan:
+                        item.setToolTip(1, self.t("ctx_show_lan_qr"))
+                    item.setTextAlignment(5, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    item.setSizeHint(0, QSize(0, 30))
+                    for col in range(7):
+                        item.setForeground(col, fg)
+
+                    self.ports_tree.addTopLevelItem(item)
+                    if s["id"] in keep_ids:
+                        selected_items.append(item)
+
+                self.ports_tree.setSortingEnabled(was_sorting)
+                if selected_items:
+                    for item in selected_items:
+                        item.setSelected(True)
+                    target = selected_items[0]
                 else:
-                    st_txt, st_icon, fg = self.t("st_empty"), "dot_orange", c_empty
-
-                ms_val = chk.get("ping_ms")
-                ping_txt = f"{ms_val} ms" if ms_val is not None else "—"
-                if chk.get("ok"):
-                    cc = f" [{chk['country_code']}]" if chk.get("country_code") else ""
-                    info_txt = f"{chk.get('ip', 'OK')}{cc}"
-                elif chk.get("error"):
-                    info_txt = str(chk["error"])[:56]
-                else:
-                    info_txt = "—"
-
-                item = NumericTreeItem(["", "", s.get("label") or "", "", grp_txt, ping_txt, info_txt])
-                item.setData(0, Qt.ItemDataRole.UserRole, 1 if (s.get("enabled") and s.get("profile_id")) else 0)
-                item.setData(0, Qt.ItemDataRole.UserRole + 1, s["id"])
-                item.setData(1, Qt.ItemDataRole.UserRole, int(s.get("port") or 0))
-                item.setData(5, Qt.ItemDataRole.UserRole, int(ms_val) if ms_val is not None else 999999)
-                item.setTextAlignment(5, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                item.setSizeHint(0, QSize(0, 30))
-                for col in range(7):
-                    item.setForeground(col, fg)
-
-                self.ports_tree.addTopLevelItem(item)
-
-                # Column 0: fixed toggle switch (per-port independent on/off)
-                sw_wrap = QWidget(self.ports_tree)
-                sw_wrap.setStyleSheet("background: transparent;")
-                sw_lay = QHBoxLayout(sw_wrap)
-                sw_lay.setContentsMargins(0, 0, 0, 0)
-                sw_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                engine_running = bool((self.snapshot.get("engine") or {}).get("running"))
-                has_prof = bool(s.get("profile_id"))
-                is_on = bool(s.get("enabled")) and has_prof
-                sw = PortToggleSwitch(is_on, dark_mode=(self.theme_mode == "dark"), parent=sw_wrap)
-                sw.frozen = not engine_running
-                sw.setEnabled(has_prof and engine_running)
-                sw.setToolTip(st_txt)
-                sw.clicked.connect(lambda checked, sid=s["id"]: self._toggle_port_switch(sid, checked))
-                sw_lay.addWidget(sw)
-                self.ports_tree.setItemWidget(item, 0, sw_wrap)
-
-                # Column 1: separated host + bold port
-                host_color = "#6e7681" if self.theme_mode == "light" else "#8b949e"
-                port_color = "#1f2328" if self.theme_mode == "light" else "#f0f6fc"
-                lan_locked = bool(
-                    is_lan
-                    and s.get("lan_auth_enabled")
-                    and str(s.get("lan_user") or "").strip()
-                    and str(s.get("lan_pass") or "").strip()
+                    target = None
+                self.selected_port_id = (
+                    target.data(0, Qt.ItemDataRole.UserRole + 1) if target is not None else None
                 )
-                lan_badge = (
-                    f" <span style='color:#0969da; font-size:10px; font-weight:600;'>"
-                    f"[LAN{' 🔒' if lan_locked else ''}]</span>"
-                    if is_lan
-                    else ""
-                )
-                port_wrap = QWidget(self.ports_tree)
-                port_wrap.setStyleSheet("background: transparent;")
-                port_row = QHBoxLayout(port_wrap)
-                port_row.setContentsMargins(4, 0, 4, 0)
-                port_row.setSpacing(5)
-                port_lbl = QLabel(
-                    f"<span style='color:{host_color};'>{host} :</span> "
-                    f"<b style='color:{port_color};'>{s['port']}</b>{lan_badge}",
-                    port_wrap,
-                )
-                port_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-                port_row.addWidget(port_lbl)
-                if is_lan:
-                    qr_btn = QPushButton("QR", port_wrap)
-                    qr_btn.setObjectName("cellQrBtn")
-                    qr_btn.setFixedHeight(19)
-                    qr_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                    qr_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-                    qr_btn.setToolTip(self.t("ctx_show_lan_qr"))
-                    qr_btn.clicked.connect(lambda _ch=False, sl=s: self.show_lan_qr(sl))
-                    port_row.addWidget(qr_btn)
-                port_row.addStretch(1)
-                self.ports_tree.setItemWidget(item, 1, port_wrap)
-
-                # Column 3: full-cell transparent dropdown button (blends seamlessly with row)
-                srv_btn = QPushButton(self.ports_tree)
-                srv_btn.setObjectName("cellServerBtn")
-                srv_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                srv_lay = QHBoxLayout(srv_btn)
-                srv_lay.setContentsMargins(6, 0, 6, 0)
-                srv_lay.setSpacing(6)
-                srv_lbl = QLabel(srv_txt, srv_btn)
-                srv_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-                srv_arr = QLabel("▾", srv_btn)
-                srv_arr.setObjectName("cellArrowLbl")
-                srv_arr.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-                srv_lay.addWidget(srv_lbl, 1)
-                srv_lay.addWidget(srv_arr)
-                srv_btn.clicked.connect(
-                    lambda _ch=False, sl=s, btn=srv_btn: self._open_port_server_menu(sl, btn)
-                )
-                self.ports_tree.setItemWidget(item, 3, srv_btn)
-
-                if first_item is None:
-                    first_item = item
-                if s["id"] in keep_ids:
-                    selected_items.append(item)
-
-            self.ports_tree.setSortingEnabled(was_sorting)
-            if selected_items:
-                for item in selected_items:
-                    item.setSelected(True)
-                target = selected_items[0]
-            else:
-                target = None
-            if target is not None:
-                self.selected_port_id = target.data(0, Qt.ItemDataRole.UserRole + 1)
-            else:
-                self.selected_port_id = None
-            self.ports_tree.blockSignals(False)
+            finally:
+                self.ports_tree.blockSignals(False)
+                self.ports_tree.setUpdatesEnabled(True)
 
         def render_profiles_table(self) -> None:
             profs = list(self.snapshot.get("profiles") or [])
@@ -2910,45 +3185,49 @@ def run_gui(start_minimized: bool = False) -> int:
             }
 
             was_sorting = self.profs_tree.isSortingEnabled()
+            self.profs_tree.setUpdatesEnabled(False)
             self.profs_tree.setSortingEnabled(False)
-            self.profs_tree.clear()
+            try:
+                self.profs_tree.clear()
 
-            active_sub = self._active_sub_filter
-            for pr in profs:
-                if active_sub == "__manual__":
-                    if pr.get("source_type") != "manual":
-                        continue
-                elif active_sub and active_sub.startswith("__prof__:"):
-                    if pr["id"] != active_sub[len("__prof__:"):]:
-                        continue
-                elif active_sub and active_sub != "__all__":
-                    pr_sid = str(pr.get("source_id") or "")
-                    pr_sname = str(pr.get("source_name") or "")
-                    if pr_sid != active_sub and pr_sname != self._active_sub_title:
-                        continue
-                if self.filter_proto != "__all__" and str(pr.get("protocol") or "").lower() != self.filter_proto:
-                    continue
-
-                grp = self.t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "—")
-                if q:
-                    hay = f"{pr.get('name', '')} {pr.get('protocol', '')} {grp}".lower()
-                    if q not in hay:
+                active_sub = self._active_sub_filter
+                for pr in profs:
+                    if active_sub == "__manual__":
+                        if pr.get("source_type") != "manual":
+                            continue
+                    elif active_sub and active_sub.startswith("__prof__:"):
+                        if pr["id"] != active_sub[len("__prof__:"):]:
+                            continue
+                    elif active_sub and active_sub != "__all__":
+                        pr_sid = str(pr.get("source_id") or "")
+                        pr_sname = str(pr.get("source_name") or "")
+                        if pr_sid != active_sub and pr_sname != self._active_sub_title:
+                            continue
+                    if self.filter_proto != "__all__" and str(pr.get("protocol") or "").lower() != self.filter_proto:
                         continue
 
-                bound = ", ".join(f":{b['port']}" for b in (pr.get("bound_ports") or [])) or "—"
-                pchk = pr.get("last_check") or {}
-                ms = pchk.get("ping_ms")
-                ping_txt = f"{ms} ms" if ms is not None else "—"
+                    grp = self.t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "—")
+                    if q:
+                        hay = f"{pr.get('name', '')} {pr.get('protocol', '')} {grp}".lower()
+                        if q not in hay:
+                            continue
 
-                it = NumericTreeItem([pr["name"], str(pr["protocol"]).upper(), ping_txt, bound])
-                it.setData(0, Qt.ItemDataRole.UserRole + 1, pr["id"])
-                it.setData(2, Qt.ItemDataRole.UserRole, int(ms) if ms is not None else 999999)
-                it.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                self.profs_tree.addTopLevelItem(it)
-                if pr["id"] in keep_ids:
-                    it.setSelected(True)
+                    bound = ", ".join(f":{b['port']}" for b in (pr.get("bound_ports") or [])) or "—"
+                    pchk = pr.get("last_check") or {}
+                    ms = pchk.get("ping_ms")
+                    ping_txt = f"{ms} ms" if ms is not None else "—"
 
-            self.profs_tree.setSortingEnabled(was_sorting)
+                    it = NumericTreeItem([pr["name"], str(pr["protocol"]).upper(), ping_txt, bound])
+                    it.setData(0, Qt.ItemDataRole.UserRole + 1, pr["id"])
+                    it.setData(2, Qt.ItemDataRole.UserRole, int(ms) if ms is not None else 999999)
+                    it.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    self.profs_tree.addTopLevelItem(it)
+                    if pr["id"] in keep_ids:
+                        it.setSelected(True)
+
+                self.profs_tree.setSortingEnabled(was_sorting)
+            finally:
+                self.profs_tree.setUpdatesEnabled(True)
 
         def render_subs_table(self) -> None:
             prev_sel = self.subs_tree.selectedItems()
@@ -2957,35 +3236,39 @@ def run_gui(start_minimized: bool = False) -> int:
                 for it in prev_sel
                 if it.data(0, Qt.ItemDataRole.UserRole + 1)
             }
-            self.subs_tree.clear()
-            url_font = QFont("Consolas" if sys.platform == "win32" else "Menlo", 11)
-            url_fg = QColor("#57606a" if self.theme_mode == "light" else "#8b949e")
-            for sub in self.snapshot.get("subscriptions") or []:
-                it = QTreeWidgetItem([sub["name"], sub["url"], str(sub.get("last_count", 0)), sub.get("last_sync") or "—"])
-                it.setData(0, Qt.ItemDataRole.UserRole + 1, sub["id"])
-                it.setData(1, Qt.ItemDataRole.UserRole, sub["url"])
-                it.setFont(1, url_font)
-                it.setForeground(1, url_fg)
-                self.subs_tree.addTopLevelItem(it)
-                if sub["id"] in keep_ids:
-                    it.setSelected(True)
+            self.subs_tree.setUpdatesEnabled(False)
+            try:
+                self.subs_tree.clear()
+                url_font = QFont("Consolas" if sys.platform == "win32" else "Menlo", 11)
+                url_fg = QColor("#57606a" if self.theme_mode == "light" else "#8b949e")
+                for sub in self.snapshot.get("subscriptions") or []:
+                    it = QTreeWidgetItem([sub["name"], sub["url"], str(sub.get("last_count", 0)), sub.get("last_sync") or "—"])
+                    it.setData(0, Qt.ItemDataRole.UserRole + 1, sub["id"])
+                    it.setData(1, Qt.ItemDataRole.UserRole, sub["url"])
+                    it.setFont(1, url_font)
+                    it.setForeground(1, url_fg)
+                    self.subs_tree.addTopLevelItem(it)
+                    if sub["id"] in keep_ids:
+                        it.setSelected(True)
 
-            # Standalone links (vless:// / socks5:// / http://) on the same level as subscriptions
-            for pr in self.snapshot.get("profiles") or []:
-                if pr.get("source_type") != "manual":
-                    continue
-                link = str(pr.get("raw_link") or "").strip() or (
-                    f"{str(pr.get('protocol') or '').lower()}://{pr.get('server')}:{pr.get('server_port')}"
-                )
-                key = f"__prof__:{pr['id']}"
-                it = QTreeWidgetItem([pr["name"], link, "1", "—"])
-                it.setData(0, Qt.ItemDataRole.UserRole + 1, key)
-                it.setData(1, Qt.ItemDataRole.UserRole, link)
-                it.setFont(1, url_font)
-                it.setForeground(1, url_fg)
-                self.subs_tree.addTopLevelItem(it)
-                if key in keep_ids:
-                    it.setSelected(True)
+                # Standalone links (vless:// / socks5:// / http://) on the same level as subscriptions
+                for pr in self.snapshot.get("profiles") or []:
+                    if pr.get("source_type") != "manual":
+                        continue
+                    link = str(pr.get("raw_link") or "").strip() or (
+                        f"{str(pr.get('protocol') or '').lower()}://{pr.get('server')}:{pr.get('server_port')}"
+                    )
+                    key = f"__prof__:{pr['id']}"
+                    it = QTreeWidgetItem([pr["name"], link, "1", "—"])
+                    it.setData(0, Qt.ItemDataRole.UserRole + 1, key)
+                    it.setData(1, Qt.ItemDataRole.UserRole, link)
+                    it.setFont(1, url_font)
+                    it.setForeground(1, url_fg)
+                    self.subs_tree.addTopLevelItem(it)
+                    if key in keep_ids:
+                        it.setSelected(True)
+            finally:
+                self.subs_tree.setUpdatesEnabled(True)
 
         def _refresh_lan_ip_async(self) -> None:
             now = time.monotonic()
@@ -3015,8 +3298,8 @@ def run_gui(start_minimized: bool = False) -> int:
             is_running = bool(st.get("running"))
             active_cnt = sum(1 for s in ports_list if is_running and s.get("enabled") and s.get("profile_id"))
 
-            self.btn_start.setEnabled(not is_running)
-            self.btn_stop.setEnabled(is_running)
+            self._set_btn_enabled(self.btn_start, not is_running)
+            self._set_btn_enabled(self.btn_stop, is_running)
 
             has_err = bool(st.get("last_error")) or any(self._slot_status_kind(s) == "error" for s in ports_list)
             if not is_running:
@@ -3053,7 +3336,10 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.btn_subs_all_servers.setText(f"{self.t('btab_servers')} ({len(profs_list)})")
 
-            # Differential table rendering: never tear down/rebuild QTreeWidget widgets when nothing changed!
+            # Differential & lazy table rendering: skip rebuilding hidden tabs until opened
+            cur_tab = self.main_stack.currentIndex()
+            cur_sub_tab = self.subs_stack.currentIndex() if hasattr(self, "subs_stack") else 0
+
             ports_sig = json.dumps(
                 [is_running, self.theme_mode, self.lang_code, self.filter_status, self.filter_group, self.filter_proto, ports_list],
                 sort_keys=True,
@@ -3061,7 +3347,11 @@ def run_gui(start_minimized: bool = False) -> int:
             )
             if ports_sig != self._last_ports_sig:
                 self._last_ports_sig = ports_sig
-                self.render_ports_table()
+                if cur_tab == 0:
+                    self._ports_dirty = False
+                    self.render_ports_table()
+                else:
+                    self._ports_dirty = True
 
             profs_sig = json.dumps(
                 [self.theme_mode, self.lang_code, self._active_sub_filter, self.filter_group, self.filter_proto, self.srv_search.text(), profs_list],
@@ -3070,7 +3360,11 @@ def run_gui(start_minimized: bool = False) -> int:
             )
             if profs_sig != self._last_profs_sig:
                 self._last_profs_sig = profs_sig
-                self.render_profiles_table()
+                if cur_tab == 1 and cur_sub_tab == 1:
+                    self._profs_dirty = False
+                    self.render_profiles_table()
+                else:
+                    self._profs_dirty = True
 
             manual_sig = [
                 (pr.get("id"), pr.get("name"), pr.get("raw_link"))
@@ -3084,7 +3378,11 @@ def run_gui(start_minimized: bool = False) -> int:
             )
             if subs_sig != self._last_subs_sig:
                 self._last_subs_sig = subs_sig
-                self.render_subs_table()
+                if cur_tab == 1 and cur_sub_tab == 0:
+                    self._subs_dirty = False
+                    self.render_subs_table()
+                else:
+                    self._subs_dirty = True
 
             if not self.log_paused:
                 log_payload = engine.get_logs_since(self.last_log_seq)
@@ -3101,10 +3399,18 @@ def run_gui(start_minimized: bool = False) -> int:
             items = self.ports_tree.selectedItems()
             self.selected_port_id = items[0].data(0, Qt.ItemDataRole.UserRole + 1) if items else None
 
-        def _open_port_server_menu(self, slot: dict[str, Any], anchor_btn: QWidget) -> None:
+        def _open_port_server_menu_by_id(self, slot_id: str, global_pt: QPoint) -> None:
+            slot = next((s for s in (self.snapshot.get("ports") or []) if s["id"] == slot_id), None)
+            if not slot:
+                return
             menu = self._make_menu(self)
             self._populate_pick_server_menu(menu, slot)
-            self._exec_menu(menu, anchor_btn.mapToGlobal(anchor_btn.rect().bottomLeft()))
+            self._exec_menu(menu, global_pt)
+
+        def _open_port_qr_by_id(self, slot_id: str) -> None:
+            slot = next((s for s in (self.snapshot.get("ports") or []) if s["id"] == slot_id), None)
+            if slot:
+                self.show_lan_qr(slot)
 
         def _toggle_port_switch(self, slot_id: str, checked: bool) -> None:
             store.update_port(slot_id, enabled=bool(checked))
@@ -3262,6 +3568,8 @@ def run_gui(start_minimized: bool = False) -> int:
             menu = self._make_menu(self)
             a_sync = menu.addAction(self.icons["sync"], self.t("sub_btn_sync"))
             a_sync.triggered.connect(lambda: self.run_bg(lambda: ctrl.sync_subscriptions(sub_id=sub["id"])))
+            a_edit = menu.addAction(self.t("sub_btn_edit"))
+            a_edit.triggered.connect(lambda: self._edit_sub(sub))
             a_ren = menu.addAction(self.t("sub_btn_rename"))
             a_ren.triggered.connect(lambda: self._rename_sub(sub))
             a_copy = menu.addAction(self.t("sub_btn_copy"))
@@ -3377,6 +3685,59 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.run_bg(ctrl.ping_profiles)
 
         # --- Subscription actions ---
+        def _edit_sub(self, sub: dict[str, Any]) -> None:
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self.t("dlg_sub_edit"))
+            dlg.setMinimumWidth(460)
+            lay = QVBoxLayout(dlg)
+            lay.setContentsMargins(16, 14, 16, 14)
+            lay.setSpacing(10)
+
+            form = QFormLayout()
+            form.setSpacing(8)
+            name_ed = QLineEdit(str(sub.get("name") or ""), dlg)
+            name_ed.setPlaceholderText(self.t("sub_name_optional"))
+            url_ed = QLineEdit(str(sub.get("url") or ""), dlg)
+            url_ed.setFont(QFont("Consolas" if sys.platform == "win32" else "Menlo", 9))
+            url_ed.setPlaceholderText("https://...")
+            form.addRow(self.t("sub_add_name"), name_ed)
+            form.addRow(self.t("sub_edit_url"), url_ed)
+            lay.addLayout(form)
+
+            btns = QDialogButtonBox(
+                QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel,
+                dlg,
+            )
+            save_btn = btns.button(QDialogButtonBox.StandardButton.Save)
+            save_btn.setText(self.t("dlg_save"))
+            save_btn.setObjectName("btnPrimary")
+            cancel_btn = btns.button(QDialogButtonBox.StandardButton.Cancel)
+            cancel_btn.setText(self.t("dlg_cancel"))
+            lay.addWidget(btns)
+
+            old_url = str(sub.get("url") or "").strip()
+
+            def do_save() -> None:
+                new_url = url_ed.text().strip()
+                new_name = name_ed.text().strip()
+                try:
+                    store.update_subscription(sub["id"], name=new_name, url=new_url)
+                except Exception as exc:
+                    QMessageBox.critical(dlg, self.t("msg_error"), str(exc))
+                    return
+                dlg.accept()
+                self._last_subs_sig = None
+                self.refresh_ui()
+                if new_url != old_url:
+                    self.run_bg(lambda sub_id=sub["id"]: ctrl.sync_subscriptions(sub_id=sub_id))
+
+            btns.accepted.connect(do_save)
+            btns.rejected.connect(dlg.reject)
+            self._apply_hand_cursors(dlg)
+            url_ed.setFocus()
+            url_ed.selectAll()
+            dlg.exec()
+
         def _rename_sub(self, sub: dict[str, Any]) -> None:
             new_n, ok = QInputDialog.getText(self, self.t("sub_btn_rename"), self.t("col_sub_name"), text=sub["name"])
             if ok and new_n.strip():
@@ -4067,7 +4428,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if isinstance(info, dict) and info.get("status") == "update_available":
                 ver = str(info.get("tag_name") or info.get("latest_version") or "")
                 self.btn_update.setIcon(self.icons["update_avail"])
-                self.btn_update.setEnabled(True)
+                self._set_btn_enabled(self.btn_update, True)
                 self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
                 self.btn_update.setToolTip(self.t("upd_pill", ver=ver))
                 if self.btn_update.objectName() != "btnUpdateAvail":
@@ -4076,7 +4437,7 @@ def run_gui(start_minimized: bool = False) -> int:
                     self.btn_update.style().polish(self.btn_update)
             else:
                 self.btn_update.setIcon(self.icons["update_idle"])
-                self.btn_update.setEnabled(False)
+                self._set_btn_enabled(self.btn_update, False)
                 self.btn_update.setCursor(Qt.CursorShape.ArrowCursor)
                 self.btn_update.setToolTip(self.t("upd_up_to_date", ver=f"v{APP_VERSION}"))
                 if self.btn_update.objectName() != "btnUpdateIdle":
