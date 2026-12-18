@@ -3337,14 +3337,13 @@ def run_gui(start_minimized: bool = False) -> int:
                 if sub_err_cnt or inactive_err_cnt:
                     dot_tip += f" ({self.t('st_error')}: {sub_err_cnt + inactive_err_cnt})"
             elif active_err_cnt >= active_cnt:
-                dot_state = "err"
-                dot_tip = f"{self.t('st_error')} ({active_err_cnt}/{active_cnt})"
-            elif active_err_cnt > 0:
                 dot_state = "warn_err"
                 dot_tip = f"{self.t('status_running', engine=eng_label)} · {self.t('st_error')}: {active_err_cnt}/{active_cnt}"
-            elif sub_err_cnt > 0 or inactive_err_cnt > 0:
+            elif active_err_cnt > 0 or sub_err_cnt > 0 or inactive_err_cnt > 0:
                 dot_state = "ok_warn"
                 parts = []
+                if active_err_cnt > 0:
+                    parts.append(f"{self.t('st_error')}: {active_err_cnt}/{active_cnt}")
                 if sub_err_cnt > 0:
                     parts.append(f"{self.t('btab_subs')}: {sub_err_cnt}")
                 if inactive_err_cnt > 0:
