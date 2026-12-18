@@ -133,6 +133,9 @@ def write_apply_update_script(
         f"  $exePath = Join-Path $AppDir {_ps_quote(exe_name)}",
         "  if (Test-Path $exePath) {",
         "    Write-UpdateLog \"Launching updated $exePath\"",
+        "    Remove-Item Env:_MEIPASS2 -ErrorAction SilentlyContinue",
+        "    Get-ChildItem Env: | Where-Object { $_.Name -like '_PYI_*' } | ForEach-Object { Remove-Item \"Env:$($_.Name)\" -ErrorAction SilentlyContinue }",
+        "    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'",
         "    Start-Process -FilePath $exePath -WorkingDirectory $AppDir",
         "  } else {",
         "    Write-UpdateLog \"WARNING: $exePath not found after robocopy.\"",
@@ -249,6 +252,9 @@ def write_onefile_apply_update_script(
         "# 5. Launch updated executable at the exact same path",
         "if ($LaunchExe -and (Test-Path -LiteralPath $CurrentExe)) {",
         "  Write-UpdateLog \"Launching updated $CurrentExe\"",
+        "  Remove-Item Env:_MEIPASS2 -ErrorAction SilentlyContinue",
+        "  Get-ChildItem Env: | Where-Object { $_.Name -like '_PYI_*' } | ForEach-Object { Remove-Item \"Env:$($_.Name)\" -ErrorAction SilentlyContinue }",
+        "  $env:PYINSTALLER_RESET_ENVIRONMENT = '1'",
         "  Start-Process -FilePath $CurrentExe -WorkingDirectory $WorkDir",
         "}",
         "Write-UpdateLog 'SUCCESS: Onefile update applied cleanly.'",
@@ -257,6 +263,17 @@ def write_onefile_apply_update_script(
     ps1_path.parent.mkdir(parents=True, exist_ok=True)
     ps1_path.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8-sig"))
     return ps1_path
+
+
+def _clean_updater_env() -> dict[str, str]:
+    """Strip PyInstaller bootstrap vars so the restarted exe unpacks a fresh _MEI dir."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "_MEIPASS2" and not k.startswith("_PYI_")
+    }
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
 
 
 def launch_apply_update_script(ps1_path: Path) -> subprocess.Popen[bytes]:
@@ -273,6 +290,7 @@ def launch_apply_update_script(ps1_path: Path) -> subprocess.Popen[bytes]:
             "-File",
             str(ps1_path),
         ],
+        env=_clean_updater_env(),
         creationflags=CREATE_NO_WINDOW,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
