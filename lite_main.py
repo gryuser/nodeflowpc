@@ -2116,7 +2116,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 return
             bar = QWidget(self.container)
             bar.setStyleSheet("background: transparent;")
-            fl = FlowLayout(bar, margin=0, h_spacing=6, v_spacing=6)
+            fl = FlowLayout(bar, spacing=6)
             for act in self.actions_cfg:
                 btn = QPushButton("", bar)
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
