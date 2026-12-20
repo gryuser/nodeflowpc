@@ -2375,6 +2375,8 @@ def run_gui(start_minimized: bool = False) -> int:
             state_field = str(self.status_list_cfg.get("state_field") or "state")
             counter_fields = self.status_list_cfg.get("counter_fields") or []
             badge_map = self.status_list_cfg.get("badge_map") if isinstance(self.status_list_cfg.get("badge_map"), dict) else {}
+            state_labels = self.status_list_cfg.get("state_labels") if isinstance(self.status_list_cfg.get("state_labels"), dict) else {}
+            label_labels = self.status_list_cfg.get("label_labels") if isinstance(self.status_list_cfg.get("label_labels"), dict) else {}
 
             for r in rows:
                 row_w = QWidget(self.status_list_card)
@@ -2386,14 +2388,17 @@ def run_gui(start_minimized: bool = False) -> int:
                 state_val = str(r.get(state_field) or "unknown")
                 kind = str(badge_map.get(state_val) or "muted")
                 bg, fg = self._badge_palette(kind)
-                badge = QLabel(state_val, row_w)
+                badge_text = self._lt(state_labels.get(state_val), state_val)
+                badge = QLabel(badge_text, row_w)
                 badge.setStyleSheet(
                     f"background: {bg}; color: {fg}; font-size: 10px; font-weight: 700;"
                     " padding: 2px 6px; border-radius: 5px;"
                 )
                 rl.addWidget(badge)
 
-                name_lbl = QLabel(str(r.get(lbl_field) or "—"), row_w)
+                raw_lbl = str(r.get(lbl_field) or "—")
+                disp_lbl = self._lt(label_labels.get(raw_lbl), raw_lbl)
+                name_lbl = QLabel(disp_lbl, row_w)
                 name_lbl.setStyleSheet("font-size: 12px; font-weight: 600;")
                 rl.addWidget(name_lbl)
 
@@ -2410,9 +2415,10 @@ def run_gui(start_minimized: bool = False) -> int:
                 if isinstance(counter_fields, list) and len(counter_fields) >= 2:
                     c_a = r.get(counter_fields[0], "")
                     c_b = r.get(counter_fields[1], "")
-                    c_lbl = QLabel(f"{c_a}/{c_b}", row_w)
-                    c_lbl.setObjectName("hintLbl")
-                    rl.addWidget(c_lbl)
+                    if str(c_a) != "" or str(c_b) != "":
+                        c_lbl = QLabel(f"{c_a}/{c_b}", row_w)
+                        c_lbl.setObjectName("hintLbl")
+                        rl.addWidget(c_lbl)
 
                 self.status_items_lay.addWidget(row_w)
 
@@ -2438,8 +2444,11 @@ def run_gui(start_minimized: bool = False) -> int:
                 detail_parts.append(str(data["backend"]))
             if not detail_parts and data.get("summary"):
                 detail_parts.append(str(data["summary"]))
-            w["lbl_detail"].setText(" · ".join(detail_parts))
-            w["lbl_detail"].setVisible(bool(detail_parts))
+            detail_txt = " · ".join(detail_parts)
+            if detail_txt:
+                detail_txt = format_module_log(detail_txt, self.ui.get("log_i18n"), self.win.lang_code)
+            w["lbl_detail"].setText(detail_txt)
+            w["lbl_detail"].setVisible(bool(detail_txt))
 
             btn_lbl = self._lt(svc.get("off_label") if enabled else svc.get("on_label"))
             if not btn_lbl:
@@ -2476,7 +2485,33 @@ def run_gui(start_minimized: bool = False) -> int:
                         elif isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
                             self._render_status_rows([r for r in parsed["items"] if isinstance(r, dict)])
                     except Exception:
-                        self.append_log(out)
+                        pats = (self.status_list_cfg or {}).get("items_patterns")
+                        if isinstance(pats, list) and pats:
+                            parsed_rows: list[dict[str, Any]] = []
+                            for line in out.splitlines():
+                                for pat in pats:
+                                    try:
+                                        m = re.match(str(pat), line)
+                                    except re.error:
+                                        continue
+                                    if m:
+                                        gd = m.groupdict()
+                                        row_item: dict[str, Any] = {
+                                            str((self.status_list_cfg or {}).get("state_field") or "state"): gd.get("state") or "info",
+                                            str((self.status_list_cfg or {}).get("label_field") or "label"): gd.get("label") or "",
+                                            str((self.status_list_cfg or {}).get("path_field") or "path"): gd.get("path") or "",
+                                        }
+                                        cfields = (self.status_list_cfg or {}).get("counter_fields") or []
+                                        if isinstance(cfields, list) and len(cfields) >= 2:
+                                            if gd.get("c1") is not None:
+                                                row_item[cfields[0]] = gd.get("c1")
+                                            if gd.get("c2") is not None:
+                                                row_item[cfields[1]] = gd.get("c2")
+                                        parsed_rows.append(row_item)
+                                        break
+                            self._render_status_rows(parsed_rows)
+                        else:
+                            self.append_log(out)
 
                 self.win.run_bg(_work_items, _done_items)
 
