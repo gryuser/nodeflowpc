@@ -309,13 +309,36 @@ jobs:
           DMG_PATH="${OUT_DIR}/${DMG_NAME}"
           ZIP_PATH="${OUT_DIR}/${ZIP_NAME}"
 
-          # Build compressed .dmg with Applications drag-and-drop symlink
+          # Build branded compressed .dmg with create-dmg (fallback to plain hdiutil)
           DMG_STAGE="${RUNNER_TEMP}/dmg_stage_${{ matrix.arch }}"
-          rm -rf "$DMG_STAGE"
+          rm -rf "$DMG_STAGE" "$DMG_PATH"
           mkdir -p "$DMG_STAGE"
           ditto dist/NodeFlowPC.app "${DMG_STAGE}/NodeFlowPC.app"
-          ln -s /Applications "${DMG_STAGE}/Applications"
-          hdiutil create -volname "NodeFlowPC" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+          if command -v brew >/dev/null 2>&1; then
+            brew install create-dmg || true
+          fi
+          if command -v create-dmg >/dev/null 2>&1; then
+            create-dmg \
+              --volname "NodeFlowPC" \
+              --volicon "build/nodeflow.icns" \
+              --background "ui/dmg-bg.png" \
+              --window-pos 200 140 \
+              --window-size 660 400 \
+              --icon-size 108 \
+              --text-size 13 \
+              --icon "NodeFlowPC.app" 185 226 \
+              --hide-extension "NodeFlowPC.app" \
+              --app-drop-link 475 226 \
+              --no-internet-enable \
+              "$DMG_PATH" \
+              "$DMG_STAGE" || {
+                ln -sf /Applications "${DMG_STAGE}/Applications"
+                hdiutil create -volname "NodeFlowPC" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+              }
+          else
+            ln -s /Applications "${DMG_STAGE}/Applications"
+            hdiutil create -volname "NodeFlowPC" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+          fi
 
           # Also create .zip preserving symlinks and executable permissions (for 1-click updater)
           ditto -c -k --sequesterRsrc --keepParent dist/NodeFlowPC.app "$ZIP_PATH"
