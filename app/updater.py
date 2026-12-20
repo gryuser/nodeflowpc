@@ -42,7 +42,7 @@ def _extract_mei_matchers(mei_dir: Path | str | None) -> tuple[str, str]:
     if not raw:
         return "", ""
     norm = raw.rstrip("\\/")
-    leaf = os.path.basename(norm)
+    leaf = norm.replace("\\", "/").rsplit("/", 1)[-1]
     mei_leaf = leaf.lower() if leaf.lower().startswith("_mei") else ""
     return norm, mei_leaf
 
