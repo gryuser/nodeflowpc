@@ -4382,7 +4382,7 @@ def run_gui(start_minimized: bool = False) -> int:
             dlg = QDialog(self, Qt.WindowType.Window)
             dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
             dlg.setWindowTitle(f"NodeFlowPC v{APP_VERSION}")
-            dlg.setFixedSize(292, 316)
+            dlg.setFixedSize(292, 344)
 
             lay = QVBoxLayout(dlg)
             lay.setContentsMargins(20, 18, 20, 16)
@@ -4442,6 +4442,69 @@ def run_gui(start_minimized: bool = False) -> int:
             lay.addLayout(grid)
             lay.addStretch(1)
 
+            link_color = "#0969da" if self.theme_mode == "light" else "#58a6ff"
+            ok_color = "#1a7f37" if self.theme_mode == "light" else "#3fb950"
+            err_color = "#cf222e" if self.theme_mode == "light" else "#f85149"
+
+            btn_upd = QPushButton(self.t("menu_check_updates").rstrip(".…"), dlg)
+            btn_upd.setFlat(True)
+            btn_upd.setCursor(Qt.CursorShape.PointingHandCursor)
+
+            def _style_upd_btn(color: str, *, underline: bool = True, bold: bool = False) -> None:
+                weight = "600" if bold else "400"
+                deco = "underline" if underline else "none"
+                btn_upd.setStyleSheet(
+                    f"QPushButton {{ border: none; background: transparent; padding: 1px 4px;"
+                    f" color: {color}; font-size: 11px; font-weight: {weight}; text-decoration: none; }}"
+                    f"QPushButton:hover {{ text-decoration: {deco}; }}"
+                    f"QPushButton:disabled {{ color: {key_color}; }}"
+                )
+
+            _style_upd_btn(link_color)
+            if isinstance(self.update_info, dict) and self.update_info.get("status") == "update_available":
+                avail_ver = str(self.update_info.get("tag_name") or self.update_info.get("latest_version") or "")
+                btn_upd.setText(self.t("upd_available", ver=avail_ver))
+                _style_upd_btn(link_color, bold=True)
+
+            alive = {"ok": True}
+
+            def _on_upd_click() -> None:
+                cur_info = self.update_info
+                if isinstance(cur_info, dict) and cur_info.get("status") == "update_available":
+                    self.open_updates_dialog()
+                    return
+                btn_upd.setEnabled(False)
+                btn_upd.setText(self.t("upd_checking"))
+                _style_upd_btn(key_color, underline=False)
+
+                def _cb(info: dict[str, Any]) -> None:
+                    if not alive["ok"]:
+                        return
+                    try:
+                        btn_upd.setEnabled(True)
+                        st_kind = info.get("status")
+                        if st_kind == "update_available":
+                            ver = str(info.get("tag_name") or info.get("latest_version") or "")
+                            btn_upd.setText(self.t("upd_available", ver=ver))
+                            _style_upd_btn(link_color, bold=True)
+                            self.open_updates_dialog()
+                        elif st_kind == "up_to_date":
+                            btn_upd.setText(self.t("upd_up_to_date", ver=f"v{APP_VERSION}"))
+                            _style_upd_btn(ok_color)
+                        else:
+                            msg = str(info.get("message") or "Error").strip().splitlines()[0]
+                            if len(msg) > 42:
+                                msg = msg[:39] + "…"
+                            btn_upd.setText(msg)
+                            _style_upd_btn(err_color)
+                    except RuntimeError:
+                        pass
+
+                self.check_updates_bg(silent=False, on_done=_cb)
+
+            btn_upd.clicked.connect(_on_upd_click)
+            lay.addWidget(btn_upd, 0, Qt.AlignmentFlag.AlignHCenter)
+
             btn_close = QPushButton(self.t("btn_close"), dlg)
             btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_close.setFixedWidth(100)
@@ -4450,7 +4513,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
             dlg._val_labels = val_labels  # type: ignore[attr-defined]
             self._about_win = dlg
-            dlg.destroyed.connect(lambda _obj=None: setattr(self, "_about_win", None))
+            dlg.destroyed.connect(lambda _obj=None: (alive.__setitem__("ok", False), setattr(self, "_about_win", None)))
             self._update_about_dialog_labels()
             self._apply_hand_cursors(dlg)
             dlg.show()
