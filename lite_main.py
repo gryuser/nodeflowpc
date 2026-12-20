@@ -35,6 +35,7 @@ from app.paths import (
 )
 from app.plugins import (
     PluginManager,
+    format_module_log,
     localize_text,
     read_json_file,
     resolve_config_path,
@@ -2163,7 +2164,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.root_lay.addWidget(card)
 
         def append_log(self, text: str) -> None:
-            clean = (text or "").rstrip("\r\n")
+            clean = format_module_log(text, self.ui.get("log_i18n"), self.win.lang_code)
             if not clean:
                 return
             self.log_box.appendPlainText(clean)

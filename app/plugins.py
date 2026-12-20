@@ -78,6 +78,36 @@ def localize_text(val: Any, lang: str = "en") -> str:
     return ""
 
 
+def format_module_log(text: str, log_i18n: Any, lang: str = "en") -> str:
+    """Translate raw module stdout/stderr using a declarative `log_i18n` mapping."""
+    clean = (text or "").rstrip("\r\n")
+    if not clean or not isinstance(log_i18n, dict) or not log_i18n:
+        return clean
+
+    items = sorted(
+        ((str(k), v) for k, v in log_i18n.items() if str(k)),
+        key=lambda kv: len(kv[0]),
+        reverse=True,
+    )
+    out_lines: list[str] = []
+    for line in clean.splitlines():
+        cur = line
+        for key, val in items:
+            localized = localize_text(val, lang)
+            if not localized:
+                continue
+            if key.startswith("re:"):
+                pattern = key[3:]
+                try:
+                    cur = re.sub(pattern, localized, cur)
+                except re.error:
+                    continue
+            elif key in cur:
+                cur = cur.replace(key, localized)
+        out_lines.append(cur)
+    return "\n".join(out_lines)
+
+
 def _b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 

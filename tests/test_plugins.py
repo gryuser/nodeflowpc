@@ -18,6 +18,7 @@ from app.plugins import (
     decode_module_key,
     encode_module_key,
     extract_sha256_from_release,
+    format_module_log,
     localize_text,
     read_json_file,
     resolve_config_path,
@@ -101,6 +102,22 @@ class TestPluginCodec(unittest.TestCase):
         self.assertEqual(localize_text(data, "zh-TW"), "你好")
         self.assertEqual(localize_text(data, "fa"), "Hello")
         self.assertEqual(localize_text("Plain", "ru"), "Plain")
+
+    def test_format_module_log(self) -> None:
+        mapping = {
+            "Action:": {"ru": "Действие:", "en": "Action:"},
+            "status_ok": {"ru": "успешно", "en": "done"},
+            "re:n=(\\d+)": {"ru": "шт=\\1", "en": "n=\\1"},
+        }
+        raw = "Action:\n  target: status_ok (n=3)\n"
+        self.assertEqual(
+            format_module_log(raw, mapping, "ru"),
+            "Действие:\n  target: успешно (шт=3)",
+        )
+        self.assertEqual(
+            format_module_log(raw, mapping, "en"),
+            "Action:\n  target: done (n=3)",
+        )
 
 
 class TestPluginAssetsAndHashes(unittest.TestCase):
