@@ -36,6 +36,17 @@ def _ps_quote(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _extract_mei_matchers(mei_dir: Path | str | None) -> tuple[str, str]:
+    """Return normalized _MEIPASS full path and leaf dir name (if _MEI*) for scoped cleanup."""
+    raw = str(mei_dir or "").strip()
+    if not raw:
+        return "", ""
+    norm = raw.rstrip("\\/")
+    leaf = os.path.basename(norm)
+    mei_leaf = leaf.lower() if leaf.lower().startswith("_mei") else ""
+    return norm, mei_leaf
+
+
 def write_apply_update_script(
     ps1_path: Path,
     *,
@@ -48,17 +59,21 @@ def write_apply_update_script(
     wait_iterations: int = 10,
     launch_exe: bool = True,
     exe_name: str = "NodeFlowPC.exe",
+    mei_dir: Path | str | None = None,
 ) -> Path:
     """
     Generate a 100% hidden UTF-8-with-BOM PowerShell self-updater script.
     UTF-8 BOM is mandatory so Windows PowerShell 5.1 handles Cyrillic paths cleanly.
     """
     launch_flag = "$true" if launch_exe else "$false"
+    old_mei_dir, old_mei_leaf = _extract_mei_matchers(mei_dir)
     lines = [
         "$ErrorActionPreference = 'Continue'",
         f"$OldPid = {int(old_pid)}",
         f"$SrcDir = {_ps_quote(str(src_dir.resolve()))}",
         f"$AppDir = {_ps_quote(str(app_dir.resolve()))}",
+        f"$OldMeiDir = {_ps_quote(old_mei_dir)}",
+        f"$OldMeiLeaf = {_ps_quote(old_mei_leaf)}",
         f"$ZipPath = {_ps_quote(str(zip_path.resolve()))}",
         f"$StageDir = {_ps_quote(str(stage_dir.resolve()))}",
         f"$LogPath = {_ps_quote(str(log_path.resolve()))}",
@@ -96,14 +111,16 @@ def write_apply_update_script(
         "}",
         "try {",
         "  $normApp = $AppDir.TrimEnd('\\').ToLowerInvariant()",
+        "  $normMei = if ($OldMeiDir) { $OldMeiDir.TrimEnd('\\').ToLowerInvariant() } else { '' }",
         "  $cores = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {",
-        "    ($_.Name -match '^(xray|sing-box)\\.exe$') -and (",
-        "      ($_.ParentProcessId -eq $OldPid) -or",
-        "      ($_.ExecutablePath -and (",
-        "        $_.ExecutablePath.ToLowerInvariant().StartsWith($normApp) -or",
-        "        ($_.ExecutablePath.ToLowerInvariant() -match '\\\\_mei[0-9a-f]+\\\\bin\\\\(xray|sing-box)\\.exe$')",
-        "      ))",
-        "    )",
+        "    if (-not ($_.Name -match '^(xray|sing-box)\\.exe$')) { return $false }",
+        "    if ($_.ParentProcessId -eq $OldPid) { return $true }",
+        "    if (-not $_.ExecutablePath) { return $false }",
+        "    $ep = $_.ExecutablePath.ToLowerInvariant()",
+        "    if ($ep.StartsWith($normApp + '\\')) { return $true }",
+        "    if ($normMei -and $ep.StartsWith($normMei + '\\')) { return $true }",
+        "    if ($OldMeiLeaf -and ($ep -like ('*\\' + $OldMeiLeaf + '\\*'))) { return $true }",
+        "    return $false",
         "  }",
         "  foreach ($c in $cores) {",
         "    Write-UpdateLog \"Stopping lingering core process $($c.Name) (PID $($c.ProcessId))\"",
@@ -161,6 +178,7 @@ def write_onefile_apply_update_script(
     log_path: Path,
     wait_iterations: int = 16,
     launch_exe: bool = True,
+    mei_dir: Path | str | None = None,
 ) -> Path:
     """
     Generate a hidden UTF-8-with-BOM PowerShell self-updater for Windows --onefile binaries.
@@ -168,6 +186,7 @@ def write_onefile_apply_update_script(
     """
     launch_flag = "$true" if launch_exe else "$false"
     backup_exe = str(current_exe.resolve()) + ".old"
+    old_mei_dir, old_mei_leaf = _extract_mei_matchers(mei_dir)
     lines = [
         "$ErrorActionPreference = 'Continue'",
         f"$OldPid = {int(old_pid)}",
@@ -175,6 +194,8 @@ def write_onefile_apply_update_script(
         f"$CurrentExe = {_ps_quote(str(current_exe.resolve()))}",
         f"$BackupExe = {_ps_quote(backup_exe)}",
         f"$WorkDir = {_ps_quote(str(current_exe.resolve().parent))}",
+        f"$OldMeiDir = {_ps_quote(old_mei_dir)}",
+        f"$OldMeiLeaf = {_ps_quote(old_mei_leaf)}",
         f"$ZipPath = {_ps_quote(str(zip_path.resolve()))}",
         f"$StageDir = {_ps_quote(str(stage_dir.resolve()))}",
         f"$LogPath = {_ps_quote(str(log_path.resolve()))}",
@@ -204,13 +225,17 @@ def write_onefile_apply_update_script(
         "  Start-Sleep -Milliseconds 350",
         "}",
         "",
-        "# 2. Stop any lingering core binaries spawned from _MEI temp dir",
+        "# 2. Stop only lingering core binaries spawned by THIS process or its own _MEI temp dir",
         "try {",
+        "  $normMei = if ($OldMeiDir) { $OldMeiDir.TrimEnd('\\').ToLowerInvariant() } else { '' }",
         "  $cores = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {",
-        "    ($_.Name -match '^(xray|sing-box)\\.exe$') -and (",
-        "      ($_.ParentProcessId -eq $OldPid) -or",
-        "      ($_.ExecutablePath -and ($_.ExecutablePath.ToLowerInvariant() -match '\\\\_mei[0-9a-f]+\\\\bin\\\\(xray|sing-box)\\.exe$'))",
-        "    )",
+        "    if (-not ($_.Name -match '^(xray|sing-box)\\.exe$')) { return $false }",
+        "    if ($_.ParentProcessId -eq $OldPid) { return $true }",
+        "    if (-not $_.ExecutablePath) { return $false }",
+        "    $ep = $_.ExecutablePath.ToLowerInvariant()",
+        "    if ($normMei -and $ep.StartsWith($normMei + '\\')) { return $true }",
+        "    if ($OldMeiLeaf -and ($ep -like ('*\\' + $OldMeiLeaf + '\\*'))) { return $true }",
+        "    return $false",
         "  }",
         "  foreach ($c in $cores) {",
         "    Stop-Process -Id $c.ProcessId -Force -ErrorAction SilentlyContinue",
@@ -867,6 +892,7 @@ def apply_staged_update(
             return {"ok": False, "error": f"В папке обновления не найден {exe_name}"}
 
         new_exe = exe_matches[0].resolve()
+        current_mei = getattr(sys, "_MEIPASS", None)
         if is_onefile_build():
             write_onefile_apply_update_script(
                 ps1_path,
@@ -878,6 +904,7 @@ def apply_staged_update(
                 log_path=log_path,
                 wait_iterations=16,
                 launch_exe=True,
+                mei_dir=current_mei,
             )
         else:
             src_dir = new_exe.parent
@@ -893,6 +920,7 @@ def apply_staged_update(
                 wait_iterations=10,
                 launch_exe=True,
                 exe_name=exe_name,
+                mei_dir=current_mei,
             )
         launch_apply_update_script(ps1_path)
 

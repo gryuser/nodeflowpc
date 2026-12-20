@@ -1363,6 +1363,42 @@ class UpdaterAndVersionTests(unittest.TestCase):
             time.sleep(0.15)
             self.assertEqual(len(restarts), 2)
 
+    def test_updater_scripts_do_not_kill_foreign_mei_cores(self) -> None:
+        from app.updater import write_apply_update_script, write_onefile_apply_update_script
+
+        with tempfile.TemporaryDirectory(prefix="nfpc_mei_scope_") as td:
+            root = Path(td)
+            ps1_dir = root / "apply_dir.ps1"
+            ps1_one = root / "apply_one.ps1"
+            write_apply_update_script(
+                ps1_dir,
+                old_pid=12345,
+                src_dir=root / "src",
+                app_dir=root / "app",
+                zip_path=root / "pkg.zip",
+                stage_dir=root / "stage",
+                log_path=root / "update.log",
+                mei_dir=r"C:\Users\MRGR~1\AppData\Local\Temp\_MEI0000cafe2",
+            )
+            write_onefile_apply_update_script(
+                ps1_one,
+                old_pid=12345,
+                new_exe=root / "new.exe",
+                current_exe=root / "cur.exe",
+                zip_path=root / "pkg.zip",
+                stage_dir=root / "stage",
+                log_path=root / "update.log",
+                mei_dir=None,
+            )
+            dir_text = ps1_dir.read_text(encoding="utf-8-sig")
+            one_text = ps1_one.read_text(encoding="utf-8-sig")
+            # Must never use global _mei regex that kills other running NodeFlowPC instances
+            self.assertNotIn("_mei[0-9a-f]+", dir_text)
+            self.assertNotIn("_mei[0-9a-f]+", one_text)
+            # Scoped leaf matcher is populated when mei_dir is given, empty otherwise
+            self.assertIn("$OldMeiLeaf = '_mei0000cafe2'", dir_text)
+            self.assertIn("$OldMeiLeaf = ''", one_text)
+
 
 if __name__ == "__main__":
     unittest.main()

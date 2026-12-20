@@ -249,8 +249,9 @@ class PortRouterController:
         self._user_stopped = False
         self._watchdog_lock = threading.Lock()
         self._watchdog_attempts = 0
-        self._watchdog_max_attempts = 3
+        self._watchdog_max_attempts = 6
         self._watchdog_delay_sec = 1.5
+        self._watchdog_max_delay_sec = 30.0
         self._watchdog_last_start_ts = 0.0
         self._watchdog_timer: threading.Timer | None = None
         if hasattr(self.engine, "set_on_unexpected_exit"):
@@ -418,7 +419,8 @@ class PortRouterController:
             if self._user_stopped or self._stop_event.is_set():
                 return
             now = time.monotonic()
-            if self._watchdog_last_start_ts and (now - self._watchdog_last_start_ts) > 30.0:
+            uptime_sec = (now - self._watchdog_last_start_ts) if self._watchdog_last_start_ts else 0.0
+            if self._watchdog_last_start_ts and uptime_sec > 30.0:
                 self._watchdog_attempts = 0
             if self._watchdog_attempts >= self._watchdog_max_attempts:
                 self.engine._append_log(
@@ -427,7 +429,10 @@ class PortRouterController:
                 return
             self._watchdog_attempts += 1
             attempt = self._watchdog_attempts
-            delay = self._watchdog_delay_sec
+            delay = min(
+                self._watchdog_delay_sec * (2 ** (attempt - 1)),
+                self._watchdog_max_delay_sec,
+            )
             if self._watchdog_timer is not None:
                 self._watchdog_timer.cancel()
 
@@ -443,8 +448,9 @@ class PortRouterController:
                 except Exception as exc:
                     self.engine._append_log(f"[NodeFlowPC] Watchdog: ошибка автоперезапуска: {exc}")
 
+            uptime_note = f", uptime={uptime_sec:.1f}с" if self._watchdog_last_start_ts else ""
             self.engine._append_log(
-                f"[NodeFlowPC] Watchdog: неожиданный выход {kind} (code={code}), автоперезапуск через {delay:.1f}с ({attempt}/{self._watchdog_max_attempts})..."
+                f"[NodeFlowPC] Watchdog: неожиданный выход {kind} (code={code}{uptime_note}), автоперезапуск через {delay:.1f}с ({attempt}/{self._watchdog_max_attempts})..."
             )
             timer = threading.Timer(delay, _do_restart)
             timer.daemon = True
