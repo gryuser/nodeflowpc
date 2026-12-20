@@ -7,6 +7,7 @@ import json
 import math
 import os
 import platform
+import re
 import secrets
 import subprocess
 import sys
@@ -26,10 +27,18 @@ from app.paths import (
     get_app_home_dir,
     get_app_install_dir,
     get_data_dir,
+    get_plugins_dir,
     get_runtime_dir,
     get_singbox_bin,
     get_state_path,
     get_xray_bin,
+)
+from app.plugins import (
+    PluginManager,
+    localize_text,
+    read_json_file,
+    resolve_config_path,
+    update_json_file,
 )
 from app.singbox import SingBoxManager
 from app.state import StateStore, get_local_lan_ip
@@ -1114,6 +1123,7 @@ def run_gui(start_minimized: bool = False) -> int:
         QPlainTextEdit,
         QProxyStyle,
         QPushButton,
+        QRadioButton,
         QScrollArea,
         QSizePolicy,
         QStyle,
@@ -1185,6 +1195,7 @@ def run_gui(start_minimized: bool = False) -> int:
             pass
     engine = SingBoxManager()
     ctrl = PortRouterController(store, engine)
+    plugin_mgr = PluginManager()
     ctrl.auto_start_if_enabled()
     ctrl.start_background_tasks()
 
@@ -1825,6 +1836,845 @@ def run_gui(start_minimized: bool = False) -> int:
                         return
             super().mouseDoubleClickEvent(event)
 
+    class ExtensionTabWidget(QScrollArea):
+        """Declarative native Qt 6 page rendered for an installed extension module."""
+
+        def __init__(self, win: Any, mod_record: dict[str, Any]) -> None:
+            super().__init__(win)
+            self.win = win
+            self.mod = dict(mod_record)
+            self.mod_id = str(mod_record.get("id") or "")
+            self.mod_dir = plugin_mgr.get_module_dir(self.mod_id)
+            self.ui = dict(mod_record.get("ui") or {})
+            self.dark_mode = win.theme_mode == "dark"
+            self._initial_refreshed = False
+            self._busy = False
+            self._ports_sig = ""
+            self._service_states: dict[str, dict[str, Any]] = {}
+            self._service_widgets: dict[str, dict[str, Any]] = {}
+            self._action_buttons: list[tuple[dict[str, Any], QPushButton]] = []
+            self._status_rows_data: list[dict[str, Any]] = []
+            self._syncing_proxy_ui = False
+
+            self.setWidgetResizable(True)
+            self.setFrameShape(QFrame.Shape.NoFrame)
+            self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.setStyleSheet("QScrollArea { background: transparent; }")
+
+            self.container = QWidget(self)
+            self.container.setObjectName("extPage")
+            self.container.setStyleSheet("QWidget#extPage { background: transparent; }")
+            self.setWidget(self.container)
+            self.viewport().setAutoFillBackground(False)
+
+            self.root_lay = QVBoxLayout(self.container)
+            self.root_lay.setContentsMargins(6, 4, 6, 8)
+            self.root_lay.setSpacing(8)
+
+            self._build_header_card()
+            self._build_status_list_card()
+            self._build_proxy_card()
+            self._build_services_card()
+            self._build_actions_bar()
+            self._build_log_card()
+            self.root_lay.addStretch(1)
+
+            self.apply_theme(self.dark_mode)
+            self.apply_texts(win.lang_code)
+            self.update_ports(win.snapshot.get("ports") or [])
+
+        def _t(self, key: str, **kw: Any) -> str:
+            return self.win.t(key, **kw)
+
+        def _lt(self, val: Any, fallback: str = "") -> str:
+            txt = localize_text(val, self.win.lang_code)
+            return txt if txt else fallback
+
+        def _make_card(self) -> tuple[QFrame, QVBoxLayout]:
+            card = QFrame(self.container)
+            card.setObjectName("settingsGroup")
+            lay = QVBoxLayout(card)
+            lay.setContentsMargins(12, 10, 12, 10)
+            lay.setSpacing(6)
+            return card, lay
+
+        def _make_section_title(self, parent: QWidget, text: str = "") -> QLabel:
+            lbl = QLabel(text, parent)
+            lbl.setStyleSheet("font-size: 11px; font-weight: 700; letter-spacing: 0.4px;")
+            return lbl
+
+        def _build_header_card(self) -> None:
+            card, lay = self._make_card()
+            row = QHBoxLayout()
+            row.setSpacing(8)
+
+            info_col = QVBoxLayout()
+            info_col.setSpacing(2)
+            title_row = QHBoxLayout()
+            title_row.setSpacing(8)
+            self.lbl_title = QLabel("", card)
+            self.lbl_title.setStyleSheet("font-size: 14px; font-weight: 700;")
+            title_row.addWidget(self.lbl_title)
+            self.lbl_ver = QLabel(str(self.mod.get("version") or ""), card)
+            self.lbl_ver.setObjectName("hintLbl")
+            self.lbl_ver.setStyleSheet("font-size: 11px; padding: 1px 6px; border-radius: 6px;")
+            title_row.addWidget(self.lbl_ver)
+            title_row.addStretch(1)
+            info_col.addLayout(title_row)
+
+            self.lbl_sub = QLabel("", card)
+            self.lbl_sub.setObjectName("hintLbl")
+            self.lbl_sub.setWordWrap(True)
+            info_col.addWidget(self.lbl_sub)
+            row.addLayout(info_col, 1)
+
+            self.btn_refresh = QPushButton("", card)
+            self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_refresh.clicked.connect(self.refresh_status)
+            row.addWidget(self.btn_refresh)
+
+            self.btn_update = QPushButton("", card)
+            self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_update.clicked.connect(lambda: self.win._on_ext_update_clicked(self.mod_id))
+            row.addWidget(self.btn_update)
+
+            self.btn_remove = QPushButton("", card)
+            self.btn_remove.setObjectName("btnDanger")
+            self.btn_remove.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_remove.clicked.connect(lambda: self.win._on_ext_remove_clicked(self.mod_id))
+            row.addWidget(self.btn_remove)
+
+            lay.addLayout(row)
+            self.root_lay.addWidget(card)
+
+        def _build_status_list_card(self) -> None:
+            sl_cfg = self.ui.get("status_list")
+            self.status_list_cfg = sl_cfg if isinstance(sl_cfg, dict) else None
+            self.status_list_card: QFrame | None = None
+            if not self.status_list_cfg:
+                return
+            card, lay = self._make_card()
+            self.status_list_card = card
+            self.lbl_status_hdr = self._make_section_title(card)
+            lay.addWidget(self.lbl_status_hdr)
+            self.status_items_lay = QVBoxLayout()
+            self.status_items_lay.setSpacing(4)
+            lay.addLayout(self.status_items_lay)
+            self.root_lay.addWidget(card)
+            self._render_status_rows([])
+
+        def _build_proxy_card(self) -> None:
+            pb_cfg = self.ui.get("proxy_binding")
+            self.proxy_cfg = pb_cfg if isinstance(pb_cfg, dict) else None
+            self.proxy_card: QFrame | None = None
+            if not self.proxy_cfg:
+                return
+
+            card, lay = self._make_card()
+            self.proxy_card = card
+            self.lbl_proxy_hdr = self._make_section_title(card)
+            lay.addWidget(self.lbl_proxy_hdr)
+
+            fields = self.proxy_cfg.get("fields") if isinstance(self.proxy_cfg.get("fields"), dict) else {}
+            self._pf_host = str(fields.get("host") or "proxy_host")
+            self._pf_port = str(fields.get("port") or "proxy_port")
+            self._pf_mode = str(fields.get("mode") or "proxy_mode")
+            self._proxy_cfg_path = resolve_config_path(self.proxy_cfg.get("config_file"), self.mod_dir)
+            existing = read_json_file(self._proxy_cfg_path)
+
+            init_host = str(existing.get(self._pf_host) or "127.0.0.1").strip()
+            try:
+                init_port = int(existing.get(self._pf_port) or 0)
+            except Exception:
+                init_port = 0
+            init_mode = str(existing.get(self._pf_mode) or "auto").strip().lower()
+            if init_mode not in ("auto", "on", "off"):
+                init_mode = "auto"
+
+            r1 = QHBoxLayout()
+            r1.setSpacing(8)
+            self.lbl_proxy_socket = QLabel("", card)
+            r1.addWidget(self.lbl_proxy_socket)
+            self.cb_socket = LiteComboBox(card)
+            self.cb_socket.setMinimumWidth(210)
+            self.win._style_combo(self.cb_socket)
+            self.cb_socket.currentIndexChanged.connect(self._on_socket_selected)
+            r1.addWidget(self.cb_socket, 1)
+            lay.addLayout(r1)
+
+            r2 = QHBoxLayout()
+            r2.setSpacing(8)
+            self.lbl_proxy_host = QLabel("", card)
+            r2.addWidget(self.lbl_proxy_host)
+            self.in_host = QLineEdit(init_host, card)
+            self.in_host.setFixedWidth(135)
+            self.in_host.textEdited.connect(self._on_manual_proxy_edited)
+            r2.addWidget(self.in_host)
+
+            self.lbl_proxy_port = QLabel("", card)
+            r2.addWidget(self.lbl_proxy_port)
+            self.in_port = QLineEdit(str(init_port) if init_port > 0 else "", card)
+            self.in_port.setFixedWidth(74)
+            self.in_port.textEdited.connect(self._on_manual_proxy_edited)
+            r2.addWidget(self.in_port)
+
+            r2.addStretch(1)
+            self.btn_proxy_save = QPushButton("", card)
+            self.btn_proxy_save.setObjectName("btnPrimary")
+            self.btn_proxy_save.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_proxy_save.clicked.connect(lambda: self.save_proxy_config(notify=True))
+            r2.addWidget(self.btn_proxy_save)
+            lay.addLayout(r2)
+
+            r3 = QHBoxLayout()
+            r3.setSpacing(12)
+            self.lbl_proxy_mode = QLabel("", card)
+            r3.addWidget(self.lbl_proxy_mode)
+            self.rb_mode_auto = QRadioButton("", card)
+            self.rb_mode_on = QRadioButton("", card)
+            self.rb_mode_off = QRadioButton("", card)
+            self.mode_group = QButtonGroup(card)
+            for rb in (self.rb_mode_auto, self.rb_mode_on, self.rb_mode_off):
+                rb.setCursor(Qt.CursorShape.PointingHandCursor)
+                self.mode_group.addButton(rb)
+                r3.addWidget(rb)
+            if init_mode == "on":
+                self.rb_mode_on.setChecked(True)
+            elif init_mode == "off":
+                self.rb_mode_off.setChecked(True)
+            else:
+                self.rb_mode_auto.setChecked(True)
+            r3.addStretch(1)
+            lay.addLayout(r3)
+
+            self.root_lay.addWidget(card)
+
+        def _build_services_card(self) -> None:
+            svcs = self.ui.get("services")
+            self.services_cfg = [s for s in svcs if isinstance(s, dict)] if isinstance(svcs, list) else []
+            self.services_card: QFrame | None = None
+            if not self.services_cfg:
+                return
+
+            card, lay = self._make_card()
+            self.services_card = card
+            for idx, svc in enumerate(self.services_cfg):
+                if idx > 0:
+                    sep = QFrame(card)
+                    sep.setObjectName("settingsSep")
+                    sep.setFrameShape(QFrame.Shape.HLine)
+                    lay.addWidget(sep)
+                svc_id = str(svc.get("id") or f"svc_{idx}")
+                row = QHBoxLayout()
+                row.setSpacing(8)
+
+                left = QVBoxLayout()
+                left.setSpacing(1)
+                top = QHBoxLayout()
+                top.setSpacing(8)
+                lbl_name = QLabel("", card)
+                lbl_name.setStyleSheet("font-size: 12px; font-weight: 600;")
+                top.addWidget(lbl_name)
+                lbl_pill = QLabel("—", card)
+                lbl_pill.setStyleSheet("font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 5px;")
+                top.addWidget(lbl_pill)
+                top.addStretch(1)
+                left.addLayout(top)
+                lbl_detail = QLabel("", card)
+                lbl_detail.setObjectName("hintLbl")
+                lbl_detail.setWordWrap(True)
+                left.addWidget(lbl_detail)
+                row.addLayout(left, 1)
+
+                btn_cfg: QPushButton | None = None
+                if isinstance(svc.get("config_dialog"), dict):
+                    btn_cfg = QPushButton("", card)
+                    btn_cfg.setCursor(Qt.CursorShape.PointingHandCursor)
+                    btn_cfg.clicked.connect(lambda _ch=False, s=svc: self._open_service_config_dialog(s))
+                    row.addWidget(btn_cfg)
+
+                btn_toggle = QPushButton("", card)
+                btn_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn_toggle.clicked.connect(lambda _ch=False, s=svc, sid=svc_id: self._on_service_toggle(sid, s))
+                row.addWidget(btn_toggle)
+
+                lay.addLayout(row)
+                self._service_widgets[svc_id] = {
+                    "cfg": svc,
+                    "lbl_name": lbl_name,
+                    "lbl_pill": lbl_pill,
+                    "lbl_detail": lbl_detail,
+                    "btn_cfg": btn_cfg,
+                    "btn_toggle": btn_toggle,
+                }
+            self.root_lay.addWidget(card)
+
+        def _build_actions_bar(self) -> None:
+            acts = self.ui.get("actions")
+            self.actions_cfg = [a for a in acts if isinstance(a, dict)] if isinstance(acts, list) else []
+            if not self.actions_cfg:
+                return
+            bar = QWidget(self.container)
+            bar.setStyleSheet("background: transparent;")
+            fl = FlowLayout(bar, margin=0, h_spacing=6, v_spacing=6)
+            for act in self.actions_cfg:
+                btn = QPushButton("", bar)
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                style = str(act.get("style") or "").lower()
+                if style == "start":
+                    btn.setObjectName("btnStart")
+                elif style == "primary":
+                    btn.setObjectName("btnPrimary")
+                elif style == "danger":
+                    btn.setObjectName("btnDanger")
+                btn.clicked.connect(lambda _ch=False, a=act: self._on_action_clicked(a))
+                fl.addWidget(btn)
+                self._action_buttons.append((act, btn))
+            self.root_lay.addWidget(bar)
+
+        def _build_log_card(self) -> None:
+            card, lay = self._make_card()
+            hdr = QHBoxLayout()
+            hdr.setSpacing(6)
+            self.lbl_log_hdr = self._make_section_title(card)
+            hdr.addWidget(self.lbl_log_hdr)
+            hdr.addStretch(1)
+            self.btn_log_copy = QPushButton("", card)
+            self.btn_log_copy.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_log_copy.clicked.connect(
+                lambda: QApplication.clipboard().setText(self.log_box.toPlainText())
+            )
+            hdr.addWidget(self.btn_log_copy)
+            self.btn_log_clear = QPushButton("", card)
+            self.btn_log_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_log_clear.clicked.connect(lambda: self.log_box.clear())
+            hdr.addWidget(self.btn_log_clear)
+            lay.addLayout(hdr)
+
+            self.log_box = QPlainTextEdit(card)
+            self.log_box.setReadOnly(True)
+            self.log_box.setMaximumHeight(130)
+            self.log_box.setMinimumHeight(80)
+            mono = QFont("Menlo" if sys.platform == "darwin" else "Consolas")
+            mono.setStyleHint(QFont.StyleHint.Monospace)
+            mono.setPointSize(10 if sys.platform == "darwin" else 9)
+            self.log_box.setFont(mono)
+            lay.addWidget(self.log_box)
+            self.root_lay.addWidget(card)
+
+        def append_log(self, text: str) -> None:
+            clean = (text or "").rstrip("\r\n")
+            if not clean:
+                return
+            self.log_box.appendPlainText(clean)
+            sb = self.log_box.verticalScrollBar()
+            if sb is not None:
+                sb.setValue(sb.maximum())
+
+        def _current_proxy_mode(self) -> str:
+            if not self.proxy_cfg:
+                return "auto"
+            if self.rb_mode_on.isChecked():
+                return "on"
+            if self.rb_mode_off.isChecked():
+                return "off"
+            return "auto"
+
+        def _current_proxy_vars(self) -> dict[str, Any]:
+            if not self.proxy_cfg:
+                return {}
+            host = self.in_host.text().strip() or "127.0.0.1"
+            port_txt = self.in_port.text().strip()
+            try:
+                port_num = int(port_txt) if port_txt else 0
+            except ValueError:
+                port_num = 0
+            mode = self._current_proxy_mode()
+            url = f"http://{host}:{port_num}" if (mode != "off" and port_num > 0) else ""
+            return {
+                "proxy_host": host,
+                "proxy_port": port_num,
+                "proxy_mode": mode,
+                "proxy_url": url,
+            }
+
+        def save_proxy_config(self, *, notify: bool = False) -> None:
+            if not self.proxy_cfg or self._proxy_cfg_path is None:
+                return
+            v = self._current_proxy_vars()
+            patch: dict[str, Any] = {
+                self._pf_host: v["proxy_host"],
+                self._pf_mode: v["proxy_mode"],
+            }
+            if int(v["proxy_port"]) > 0:
+                patch[self._pf_port] = int(v["proxy_port"])
+            try:
+                update_json_file(self._proxy_cfg_path, patch)
+                if notify:
+                    msg = self._t("msg_settings_saved")
+                    self.append_log(f"✓ {msg}")
+                    self.win.set_status(msg)
+            except Exception as exc:
+                self.append_log(f"ERROR: {exc}")
+
+        def update_ports(self, ports: list[dict[str, Any]]) -> None:
+            if not self.proxy_cfg:
+                return
+            sig = json.dumps(
+                [(p.get("local_port"), p.get("label"), p.get("enabled"), self.win.lang_code) for p in ports],
+                sort_keys=True,
+                default=str,
+            )
+            if sig == self._ports_sig:
+                return
+            self._ports_sig = sig
+            cur_host = self.in_host.text().strip()
+            cur_port = self.in_port.text().strip()
+
+            self._syncing_proxy_ui = True
+            try:
+                self.cb_socket.blockSignals(True)
+                self.cb_socket.clear()
+                matched_idx = -1
+                for idx, p in enumerate(ports):
+                    p_num = int(p.get("local_port") or 0)
+                    lbl = str(p.get("label") or "").strip()
+                    caption = f"127.0.0.1:{p_num}" + (f" — {lbl}" if lbl else "")
+                    self.cb_socket.addItem(caption, p_num)
+                    if cur_host == "127.0.0.1" and cur_port == str(p_num):
+                        matched_idx = idx
+                self.cb_socket.addItem(self._t("ext_proxy_custom"), -1)
+                custom_idx = self.cb_socket.count() - 1
+                self.cb_socket.setCurrentIndex(matched_idx if matched_idx >= 0 else custom_idx)
+                self.cb_socket.blockSignals(False)
+            finally:
+                self._syncing_proxy_ui = False
+
+        def _on_socket_selected(self, idx: int) -> None:
+            if self._syncing_proxy_ui or not self.proxy_cfg or idx < 0:
+                return
+            p_num = self.cb_socket.itemData(idx)
+            if isinstance(p_num, int) and p_num > 0:
+                self._syncing_proxy_ui = True
+                try:
+                    self.in_host.setText("127.0.0.1")
+                    self.in_port.setText(str(p_num))
+                finally:
+                    self._syncing_proxy_ui = False
+
+        def _on_manual_proxy_edited(self) -> None:
+            if self._syncing_proxy_ui or not self.proxy_cfg:
+                return
+            h = self.in_host.text().strip()
+            p_txt = self.in_port.text().strip()
+            matched = -1
+            if h == "127.0.0.1" and p_txt.isdigit():
+                p_num = int(p_txt)
+                for i in range(self.cb_socket.count()):
+                    if self.cb_socket.itemData(i) == p_num:
+                        matched = i
+                        break
+            target = matched if matched >= 0 else self.cb_socket.count() - 1
+            if self.cb_socket.currentIndex() != target:
+                self.cb_socket.blockSignals(True)
+                self.cb_socket.setCurrentIndex(target)
+                self.cb_socket.blockSignals(False)
+
+        def apply_theme(self, dark_mode: bool) -> None:
+            self.dark_mode = dark_mode
+            ver_bg = "#21262d" if dark_mode else "#eaeef2"
+            ver_fg = "#8b949e" if dark_mode else "#57606a"
+            self.lbl_ver.setStyleSheet(
+                f"font-size: 11px; padding: 1px 6px; border-radius: 5px; background: {ver_bg}; color: {ver_fg};"
+            )
+            if self.status_list_cfg:
+                self._render_status_rows(self._status_rows_data)
+            for sid in list(self._service_widgets.keys()):
+                self._render_service_state(sid, self._service_states.get(sid) or {})
+
+        def apply_texts(self, lang: str) -> None:
+            self.lbl_title.setText(self._lt(self.mod.get("name"), self.mod_id))
+            sub = self._lt(self.mod.get("subtitle"))
+            self.lbl_sub.setText(sub)
+            self.lbl_sub.setVisible(bool(sub))
+            self.lbl_ver.setText(str(self.mod.get("version") or ""))
+            self.btn_refresh.setText(self._t("ext_btn_refresh"))
+            self.btn_update.setText(self._t("ext_btn_update"))
+            self.btn_remove.setText(self._t("ext_btn_remove"))
+
+            if self.status_list_cfg:
+                self.lbl_status_hdr.setText(self._lt(self.status_list_cfg.get("title"), "STATUS").upper())
+                self._render_status_rows(self._status_rows_data)
+
+            if self.proxy_cfg:
+                self.lbl_proxy_hdr.setText(self._t("ext_proxy_title").upper())
+                self.lbl_proxy_socket.setText(self._t("ext_proxy_socket"))
+                self.lbl_proxy_host.setText(self._t("ext_proxy_host"))
+                self.lbl_proxy_port.setText(self._t("ext_proxy_port"))
+                self.lbl_proxy_mode.setText(self._t("ext_proxy_mode"))
+                self.rb_mode_auto.setText(self._t("ext_mode_auto"))
+                self.rb_mode_on.setText(self._t("ext_mode_on"))
+                self.rb_mode_off.setText(self._t("ext_mode_off"))
+                self.btn_proxy_save.setText(self._t("ext_btn_save"))
+                self._ports_sig = ""
+                self.update_ports(self.win.snapshot.get("ports") or [])
+
+            for sid, w in self._service_widgets.items():
+                svc = w["cfg"]
+                w["lbl_name"].setText(self._lt(svc.get("label"), sid))
+                if w["btn_cfg"] is not None:
+                    w["btn_cfg"].setText(self._t("ext_btn_configure"))
+                self._render_service_state(sid, self._service_states.get(sid) or {})
+
+            for act, btn in self._action_buttons:
+                btn.setText(self._lt(act.get("label"), str(act.get("id") or "Run")))
+
+            self.lbl_log_hdr.setText(self._t("ext_log_title").upper())
+            self.btn_log_copy.setText(self._t("ext_btn_copy"))
+            self.btn_log_clear.setText(self._t("ext_btn_clear"))
+
+        def _badge_palette(self, kind: str) -> tuple[str, str]:
+            if self.dark_mode:
+                return {
+                    "ok": ("#122d1b", "#3fb950"),
+                    "warn": ("#2f2410", "#d29922"),
+                    "err": ("#3a1619", "#f85149"),
+                }.get(kind, ("#21262d", "#8b949e"))
+            return {
+                "ok": ("#dafbe1", "#1a7f37"),
+                "warn": ("#fff8c5", "#9a6700"),
+                "err": ("#ffebe9", "#cf222e"),
+            }.get(kind, ("#eaeef2", "#57606a"))
+
+        def _render_status_rows(self, rows: list[dict[str, Any]]) -> None:
+            if not self.status_list_cfg:
+                return
+            self._status_rows_data = list(rows)
+            while self.status_items_lay.count():
+                item = self.status_items_lay.takeAt(0)
+                w = item.widget()
+                if w is not None:
+                    w.deleteLater()
+                sub = item.layout()
+                if sub is not None:
+                    while sub.count():
+                        ch = sub.takeAt(0)
+                        cw = ch.widget()
+                        if cw is not None:
+                            cw.deleteLater()
+
+            if not rows:
+                empty_lbl = QLabel(self._t("ext_items_empty"), self.status_list_card)
+                empty_lbl.setObjectName("hintLbl")
+                self.status_items_lay.addWidget(empty_lbl)
+                return
+
+            lbl_field = str(self.status_list_cfg.get("label_field") or "label")
+            path_field = str(self.status_list_cfg.get("path_field") or "path")
+            state_field = str(self.status_list_cfg.get("state_field") or "state")
+            counter_fields = self.status_list_cfg.get("counter_fields") or []
+            badge_map = self.status_list_cfg.get("badge_map") if isinstance(self.status_list_cfg.get("badge_map"), dict) else {}
+
+            for r in rows:
+                row_w = QWidget(self.status_list_card)
+                row_w.setStyleSheet("background: transparent;")
+                rl = QHBoxLayout(row_w)
+                rl.setContentsMargins(0, 2, 0, 2)
+                rl.setSpacing(8)
+
+                state_val = str(r.get(state_field) or "unknown")
+                kind = str(badge_map.get(state_val) or "muted")
+                bg, fg = self._badge_palette(kind)
+                badge = QLabel(state_val, row_w)
+                badge.setStyleSheet(
+                    f"background: {bg}; color: {fg}; font-size: 10px; font-weight: 700;"
+                    " padding: 2px 6px; border-radius: 5px;"
+                )
+                rl.addWidget(badge)
+
+                name_lbl = QLabel(str(r.get(lbl_field) or "—"), row_w)
+                name_lbl.setStyleSheet("font-size: 12px; font-weight: 600;")
+                rl.addWidget(name_lbl)
+
+                path_val = str(r.get(path_field) or "")
+                if path_val:
+                    short_p = path_val if len(path_val) <= 56 else ("…" + path_val[-55:])
+                    p_lbl = QLabel(short_p, row_w)
+                    p_lbl.setObjectName("hintLbl")
+                    p_lbl.setToolTip(path_val)
+                    rl.addWidget(p_lbl, 1)
+                else:
+                    rl.addStretch(1)
+
+                if isinstance(counter_fields, list) and len(counter_fields) >= 2:
+                    c_a = r.get(counter_fields[0], "")
+                    c_b = r.get(counter_fields[1], "")
+                    c_lbl = QLabel(f"{c_a}/{c_b}", row_w)
+                    c_lbl.setObjectName("hintLbl")
+                    rl.addWidget(c_lbl)
+
+                self.status_items_lay.addWidget(row_w)
+
+        def _render_service_state(self, svc_id: str, data: dict[str, Any]) -> None:
+            w = self._service_widgets.get(svc_id)
+            if not w:
+                return
+            svc = w["cfg"]
+            field = str(svc.get("enabled_field") or "enabled")
+            enabled = bool(data.get(field, False))
+            bg, fg = self._badge_palette("ok" if enabled else "muted")
+            w["lbl_pill"].setText(self._t("ext_status_on") if enabled else self._t("ext_status_off"))
+            w["lbl_pill"].setStyleSheet(
+                f"background: {bg}; color: {fg}; font-size: 10px; font-weight: 700;"
+                " padding: 1px 6px; border-radius: 5px;"
+            )
+            detail_parts: list[str] = []
+            if data.get("pacUrl"):
+                detail_parts.append(str(data["pacUrl"]))
+            if isinstance(data.get("domains"), list):
+                detail_parts.append(f"{len(data['domains'])} domains")
+            if data.get("backend"):
+                detail_parts.append(str(data["backend"]))
+            if not detail_parts and data.get("summary"):
+                detail_parts.append(str(data["summary"]))
+            w["lbl_detail"].setText(" · ".join(detail_parts))
+            w["lbl_detail"].setVisible(bool(detail_parts))
+
+            btn_lbl = self._lt(svc.get("off_label") if enabled else svc.get("on_label"))
+            if not btn_lbl:
+                btn_lbl = self._t("ext_status_off") if enabled else self._t("ext_status_on")
+            w["btn_toggle"].setText(btn_lbl)
+
+        def ensure_initial_refresh(self) -> None:
+            if not self._initial_refreshed:
+                self._initial_refreshed = True
+                self.refresh_status()
+
+        def refresh_status(self) -> None:
+            if self._busy:
+                return
+            vars_map = self._current_proxy_vars()
+            if self.status_list_cfg and isinstance(self.status_list_cfg.get("items_cmd"), list):
+                cmd = list(self.status_list_cfg["items_cmd"])
+
+                def _work_items() -> dict[str, Any]:
+                    return plugin_mgr.run_module_command(self.mod_id, cmd, vars_map=vars_map, timeout=20.0)
+
+                def _done_items(res: Any, err: Any) -> None:
+                    if err or not isinstance(res, dict):
+                        self.append_log(f"ERROR: {err or 'status failed'}")
+                        return
+                    out = str(res.get("stdout") or "").strip()
+                    if not out:
+                        self._render_status_rows([])
+                        return
+                    try:
+                        parsed = json.loads(out)
+                        if isinstance(parsed, list):
+                            self._render_status_rows([r for r in parsed if isinstance(r, dict)])
+                        elif isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+                            self._render_status_rows([r for r in parsed["items"] if isinstance(r, dict)])
+                    except Exception:
+                        self.append_log(out)
+
+                self.win.run_bg(_work_items, _done_items)
+
+            for svc_id, w in self._service_widgets.items():
+                svc = w["cfg"]
+                s_cmd = svc.get("status_cmd")
+                if not isinstance(s_cmd, list) or not s_cmd:
+                    continue
+
+                def _work_svc(c: list[str] = list(s_cmd)) -> dict[str, Any]:
+                    return plugin_mgr.run_module_command(self.mod_id, c, vars_map=vars_map, timeout=15.0)
+
+                def _done_svc(res: Any, err: Any, sid: str = svc_id, cfg: dict[str, Any] = svc) -> None:
+                    if err or not isinstance(res, dict):
+                        return
+                    out = str(res.get("stdout") or "").strip()
+                    if not out:
+                        return
+                    try:
+                        parsed = json.loads(out)
+                        if isinstance(parsed, dict):
+                            self._service_states[sid] = parsed
+                            self._render_service_state(sid, parsed)
+                    except Exception:
+                        match_tok = str(cfg.get("status_on_match") or "").strip()
+                        if match_tok:
+                            enabled_val = match_tok.lower() in out.lower()
+                            parsed = {
+                                str(cfg.get("enabled_field") or "enabled"): enabled_val,
+                                "summary": out.splitlines()[0].strip(),
+                            }
+                            self._service_states[sid] = parsed
+                            self._render_service_state(sid, parsed)
+
+                self.win.run_bg(_work_svc, _done_svc)
+
+        def _set_busy(self, busy: bool) -> None:
+            self._busy = busy
+            self.btn_refresh.setEnabled(not busy)
+            for _a, b in self._action_buttons:
+                b.setEnabled(not busy)
+            for w in self._service_widgets.values():
+                w["btn_toggle"].setEnabled(not busy)
+
+        def _on_action_clicked(self, act: dict[str, Any]) -> None:
+            cmd = act.get("cmd")
+            if not isinstance(cmd, list) or not cmd or self._busy:
+                return
+            if act.get("sync_config_before"):
+                self.save_proxy_config(notify=False)
+            vars_map = self._current_proxy_vars()
+            self._set_busy(True)
+            label = self._lt(act.get("label"), "action")
+            self.append_log(f"→ {label}…")
+
+            def _work() -> dict[str, Any]:
+                return plugin_mgr.run_module_command(self.mod_id, list(cmd), vars_map=vars_map, timeout=60.0)
+
+            def _done(res: Any, err: Any) -> None:
+                self._set_busy(False)
+                if err or not isinstance(res, dict):
+                    self.append_log(f"ERROR: {err or 'Command failed'}")
+                else:
+                    out = (str(res.get("stdout") or "") + "\n" + str(res.get("stderr") or "")).strip()
+                    if out:
+                        self.append_log(out)
+                    elif res.get("ok"):
+                        self.append_log("✓ OK")
+                if act.get("refresh_after", True):
+                    self.refresh_status()
+
+            self.win.run_bg(_work, _done)
+
+        def _on_service_toggle(self, svc_id: str, svc: dict[str, Any]) -> None:
+            if self._busy:
+                return
+            cur = self._service_states.get(svc_id) or {}
+            field = str(svc.get("enabled_field") or "enabled")
+            enabled = bool(cur.get(field, False))
+            cmd = svc.get("off_cmd") if enabled else svc.get("on_cmd")
+            if not isinstance(cmd, list) or not cmd:
+                return
+            if svc.get("sync_config_before", True):
+                self.save_proxy_config(notify=False)
+            vars_map = self._current_proxy_vars()
+            self._set_busy(True)
+
+            def _work() -> dict[str, Any]:
+                return plugin_mgr.run_module_command(self.mod_id, list(cmd), vars_map=vars_map, timeout=45.0)
+
+            def _done(res: Any, err: Any) -> None:
+                self._set_busy(False)
+                if err or not isinstance(res, dict):
+                    self.append_log(f"ERROR: {err or 'Toggle failed'}")
+                else:
+                    out = (str(res.get("stdout") or "") + "\n" + str(res.get("stderr") or "")).strip()
+                    if out:
+                        self.append_log(out)
+                self.refresh_status()
+
+            self.win.run_bg(_work, _done)
+
+        def _open_service_config_dialog(self, svc: dict[str, Any]) -> None:
+            cfg_spec = svc.get("config_dialog")
+            if not isinstance(cfg_spec, dict):
+                return
+            cfg_path = resolve_config_path(cfg_spec.get("config_file"), self.mod_dir)
+            if cfg_path is None:
+                return
+            cur_data = read_json_file(cfg_path)
+            fields = [f for f in (cfg_spec.get("fields") or []) if isinstance(f, dict)]
+
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self._lt(cfg_spec.get("title"), self._lt(svc.get("label"), self.mod_id)))
+            dlg.resize(420, 320)
+            lay = QVBoxLayout(dlg)
+            lay.setContentsMargins(16, 14, 16, 14)
+            lay.setSpacing(10)
+
+            editors: list[tuple[dict[str, Any], Any]] = []
+            for f in fields:
+                key = str(f.get("key") or "").strip()
+                if not key:
+                    continue
+                ftype = str(f.get("type") or "bool").lower()
+                flabel = self._lt(f.get("label"), key)
+                if ftype == "bool":
+                    cb = QCheckBox(flabel, dlg)
+                    cb.setChecked(bool(cur_data.get(key, f.get("default", False))))
+                    cb.setCursor(Qt.CursorShape.PointingHandCursor)
+                    lay.addWidget(cb)
+                    editors.append((f, cb))
+                elif ftype == "string_list":
+                    lbl = QLabel(flabel, dlg)
+                    lay.addWidget(lbl)
+                    box = QPlainTextEdit(dlg)
+                    box.setMaximumHeight(110)
+                    raw_val = cur_data.get(key, f.get("default", []))
+                    if isinstance(raw_val, list):
+                        box.setPlainText("\n".join(str(x) for x in raw_val))
+                    elif isinstance(raw_val, str):
+                        box.setPlainText(raw_val)
+                    lay.addWidget(box)
+                    editors.append((f, box))
+                elif ftype == "int":
+                    row = QHBoxLayout()
+                    lbl = QLabel(flabel, dlg)
+                    row.addWidget(lbl)
+                    inp = QLineEdit(str(cur_data.get(key, f.get("default", ""))), dlg)
+                    inp.setFixedWidth(100)
+                    row.addWidget(inp)
+                    row.addStretch(1)
+                    lay.addLayout(row)
+                    editors.append((f, inp))
+
+            lay.addStretch(1)
+            btn_row = QHBoxLayout()
+            btn_row.addStretch(1)
+            btn_save = QPushButton(self._t("ext_btn_save"), dlg)
+            btn_save.setObjectName("btnPrimary")
+            btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_cancel = QPushButton(self._t("btn_close"), dlg)
+            btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_cancel.clicked.connect(dlg.reject)
+
+            def _save_dlg() -> None:
+                patch: dict[str, Any] = {}
+                for f, ed in editors:
+                    k = str(f.get("key") or "")
+                    ft = str(f.get("type") or "bool").lower()
+                    if ft == "bool":
+                        patch[k] = bool(ed.isChecked())
+                    elif ft == "string_list":
+                        seen: set[str] = set()
+                        items: list[str] = []
+                        for tok in re.split(r"[\s,;]+", ed.toPlainText()):
+                            t_clean = tok.strip()
+                            if t_clean and t_clean not in seen:
+                                seen.add(t_clean)
+                                items.append(t_clean)
+                        patch[k] = items
+                    elif ft == "int":
+                        txt = ed.text().strip()
+                        if txt.isdigit():
+                            patch[k] = int(txt)
+                try:
+                    update_json_file(cfg_path, patch)
+                    self.append_log(f"✓ {self._t('msg_settings_saved')}")
+                    dlg.accept()
+                    self.refresh_status()
+                except Exception as exc:
+                    QMessageBox.critical(dlg, self._t("msg_error"), str(exc))
+
+            btn_save.clicked.connect(_save_dlg)
+            btn_row.addWidget(btn_save)
+            btn_row.addWidget(btn_cancel)
+            lay.addLayout(btn_row)
+            dlg.exec()
+
     class NodeFlowLiteWindow(QMainWindow):
         def __init__(self) -> None:
             super().__init__()
@@ -1871,8 +2721,10 @@ def run_gui(start_minimized: bool = False) -> int:
             self._active_sub_title: str = ""
             self.update_info: dict[str, Any] | None = None
             self.staged_update_tag: str | None = None
+            self.ext_tabs: dict[str, dict[str, Any]] = {}
 
             self._build_layout()
+            self._rebuild_extension_tabs()
             self._build_tray()
 
             self._apply_theme()
@@ -2065,6 +2917,8 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.tab_group = QButtonGroup(self)
             self.tab_group.setExclusive(True)
+            self.tabs_bar_layout = QHBoxLayout()
+            self.tabs_bar_layout.setSpacing(8)
             self.tab_buttons: list[QPushButton] = []
             for tab_idx in range(3):
                 tb = QPushButton("", self.main_card)
@@ -2086,9 +2940,10 @@ def run_gui(start_minimized: bool = False) -> int:
                     plus_btn.clicked.connect(lambda _ch=False, k=add_kind: self.open_add_dialog(k))
                     tb_lay.addWidget(plus_btn)
                 self.tab_group.addButton(tb, tab_idx)
-                card_hdr.addWidget(tb)
+                self.tabs_bar_layout.addWidget(tb)
                 self.tab_buttons.append(tb)
             self.tab_buttons[0].setChecked(True)
+            card_hdr.addLayout(self.tabs_bar_layout)
 
             card_hdr.addStretch(1)
 
@@ -2298,6 +3153,9 @@ def run_gui(start_minimized: bool = False) -> int:
                     self._profs_dirty = False
                     self.render_profiles_table()
             self.main_stack.setCurrentIndex(idx)
+            w = self.main_stack.widget(idx)
+            if isinstance(w, ExtensionTabWidget):
+                w.ensure_initial_refresh()
 
         def _set_status_filter(self, st_key: str) -> None:
             self.filter_status = st_key
@@ -2400,7 +3258,254 @@ def run_gui(start_minimized: bool = False) -> int:
             btn_row.addWidget(self.lbl_set_saved)
             btn_row.addStretch(1)
             lay.addLayout(btn_row)
+
+            # Extensions / Modules card
+            ext_grp = QFrame(self.page_settings)
+            ext_grp.setObjectName("settingsGroup")
+            ext_grp.setMaximumWidth(520)
+            ext_lay = QVBoxLayout(ext_grp)
+            ext_lay.setContentsMargins(12, 10, 12, 10)
+            ext_lay.setSpacing(8)
+
+            self.lbl_ext_title = QLabel(ext_grp)
+            self.lbl_ext_title.setStyleSheet("font-size: 12px; font-weight: 700;")
+            ext_lay.addWidget(self.lbl_ext_title)
+
+            self.lbl_ext_hint = QLabel(ext_grp)
+            self.lbl_ext_hint.setObjectName("hintLbl")
+            self.lbl_ext_hint.setWordWrap(True)
+            ext_lay.addWidget(self.lbl_ext_hint)
+
+            ext_input_row = QHBoxLayout()
+            ext_input_row.setSpacing(6)
+            self.ext_key_input = QLineEdit(ext_grp)
+            self.ext_key_input.returnPressed.connect(self._on_ext_add_clicked)
+            ext_input_row.addWidget(self.ext_key_input, 1)
+            self.btn_ext_add = QPushButton(ext_grp)
+            self.btn_ext_add.setObjectName("btnPrimary")
+            self.btn_ext_add.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_ext_add.clicked.connect(self._on_ext_add_clicked)
+            ext_input_row.addWidget(self.btn_ext_add)
+            ext_lay.addLayout(ext_input_row)
+
+            self.lbl_ext_status = QLabel("", ext_grp)
+            self.lbl_ext_status.setObjectName("hintLbl")
+            self.lbl_ext_status.setWordWrap(True)
+            self.lbl_ext_status.hide()
+            ext_lay.addWidget(self.lbl_ext_status)
+
+            self.ext_list_container = QWidget(ext_grp)
+            self.ext_list_container.setStyleSheet("background: transparent;")
+            self.ext_list_layout = QVBoxLayout(self.ext_list_container)
+            self.ext_list_layout.setContentsMargins(0, 2, 0, 0)
+            self.ext_list_layout.setSpacing(6)
+            ext_lay.addWidget(self.ext_list_container)
+
+            lay.addWidget(ext_grp)
             lay.addStretch(1)
+
+        def _rebuild_extension_tabs(self, select_mod_id: str | None = None) -> None:
+            prev_widget = self.main_stack.currentWidget()
+            prev_mod_id = prev_widget.mod_id if isinstance(prev_widget, ExtensionTabWidget) else None
+
+            for entry in list(self.ext_tabs.values()):
+                btn = entry.get("btn")
+                page = entry.get("page")
+                if btn is not None:
+                    self.tab_group.removeButton(btn)
+                    self.tabs_bar_layout.removeWidget(btn)
+                    btn.deleteLater()
+                if page is not None:
+                    self.main_stack.removeWidget(page)
+                    page.deleteLater()
+            self.ext_tabs.clear()
+
+            modules = plugin_mgr.list_modules()
+            for mod in modules:
+                mod_id = str(mod.get("id") or "")
+                if not mod_id:
+                    continue
+                page = ExtensionTabWidget(self, mod)
+                page.setMinimumHeight(0)
+                self.main_stack.addWidget(page)
+
+                tab_label = localize_text(mod.get("name"), self.lang_code) or mod_id
+                btn = QPushButton(tab_label, self.main_card)
+                btn.setObjectName("tabBtn")
+                btn.setCheckable(True)
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.clicked.connect(lambda _ch=False, p=page: self._switch_main_tab(self.main_stack.indexOf(p)))
+                self.tab_group.addButton(btn)
+                self.tabs_bar_layout.addWidget(btn)
+
+                self.ext_tabs[mod_id] = {"btn": btn, "page": page}
+
+            self._render_ext_settings_list()
+            self._apply_hand_cursors(self.main_card)
+
+            target_id = select_mod_id or prev_mod_id
+            if target_id and target_id in self.ext_tabs:
+                self._open_ext_tab(target_id)
+            elif prev_mod_id is not None:
+                self.tab_buttons[2].setChecked(True)
+                self._switch_main_tab(2)
+
+        def _open_ext_tab(self, mod_id: str) -> None:
+            entry = self.ext_tabs.get(mod_id)
+            if not entry:
+                return
+            btn = entry["btn"]
+            page = entry["page"]
+            idx = self.main_stack.indexOf(page)
+            if idx >= 0:
+                btn.setChecked(True)
+                self._switch_main_tab(idx)
+
+        def _render_ext_settings_list(self) -> None:
+            if not hasattr(self, "ext_list_layout"):
+                return
+            while self.ext_list_layout.count():
+                item = self.ext_list_layout.takeAt(0)
+                w = item.widget()
+                if w is not None:
+                    w.deleteLater()
+
+            modules = plugin_mgr.list_modules()
+            if not modules:
+                lbl = QLabel(self.t("ext_empty"), self.ext_list_container)
+                lbl.setObjectName("hintLbl")
+                self.ext_list_layout.addWidget(lbl)
+                return
+
+            for mod in modules:
+                mod_id = str(mod.get("id") or "")
+                mod_name = localize_text(mod.get("name"), self.lang_code) or mod_id
+                ver = str(mod.get("version") or "")
+                row_w = QWidget(self.ext_list_container)
+                row_w.setStyleSheet("background: transparent;")
+                rl = QHBoxLayout(row_w)
+                rl.setContentsMargins(0, 2, 0, 2)
+                rl.setSpacing(6)
+
+                name_lbl = QLabel(f"{mod_name}  ({ver})" if ver else mod_name, row_w)
+                name_lbl.setStyleSheet("font-size: 12px; font-weight: 600;")
+                rl.addWidget(name_lbl, 1)
+
+                btn_open = QPushButton(self.t("ext_btn_open"), row_w)
+                btn_open.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn_open.clicked.connect(lambda _ch=False, mid=mod_id: self._open_ext_tab(mid))
+                rl.addWidget(btn_open)
+
+                btn_upd = QPushButton(self.t("ext_btn_update"), row_w)
+                btn_upd.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn_upd.clicked.connect(lambda _ch=False, mid=mod_id: self._on_ext_update_clicked(mid))
+                rl.addWidget(btn_upd)
+
+                btn_rem = QPushButton(self.t("ext_btn_remove"), row_w)
+                btn_rem.setObjectName("btnDanger")
+                btn_rem.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn_rem.clicked.connect(lambda _ch=False, mid=mod_id: self._on_ext_remove_clicked(mid))
+                rl.addWidget(btn_rem)
+
+                self.ext_list_layout.addWidget(row_w)
+
+        def _set_ext_status(self, text: str) -> None:
+            if not hasattr(self, "lbl_ext_status"):
+                return
+            if text:
+                self.lbl_ext_status.setText(text)
+                self.lbl_ext_status.show()
+            else:
+                self.lbl_ext_status.hide()
+
+        def _on_ext_add_clicked(self) -> None:
+            key = self.ext_key_input.text().strip()
+            if not key:
+                return
+            self.btn_ext_add.setEnabled(False)
+            self._set_ext_status(self.t("ext_installing"))
+
+            def _work() -> dict[str, Any]:
+                targets = ctrl.get_active_proxy_targets()
+                proxy_target = targets[0] if targets else None
+                return plugin_mgr.install_or_update_module(key, proxy_port=proxy_target)
+
+            def _done(res: Any, err: Any) -> None:
+                self.btn_ext_add.setEnabled(True)
+                if err or not isinstance(res, dict):
+                    msg = self.t("ext_invalid_key", err=str(err or "error"))
+                    self._set_ext_status(msg)
+                    self.set_status(msg)
+                    return
+                self.ext_key_input.clear()
+                m_id = str(res.get("id") or "")
+                m_name = localize_text(res.get("name"), self.lang_code) or m_id
+                m_ver = str(res.get("version") or "")
+                ok_msg = self.t("ext_installed", name=m_name, ver=m_ver)
+                self._set_ext_status(f"✓ {ok_msg}")
+                self.set_status(ok_msg)
+                self._rebuild_extension_tabs(select_mod_id=m_id)
+
+            self.run_bg(_work, _done)
+
+        def _on_ext_update_clicked(self, mod_id: str) -> None:
+            self._set_ext_status(self.t("ext_checking"))
+            entry = self.ext_tabs.get(mod_id)
+            if entry and isinstance(entry.get("page"), ExtensionTabWidget):
+                entry["page"].append_log(self.t("ext_checking"))
+
+            def _work() -> dict[str, Any]:
+                targets = ctrl.get_active_proxy_targets()
+                proxy_target = targets[0] if targets else None
+                chk = plugin_mgr.check_module_update(mod_id, proxy_port=proxy_target)
+                if not chk.get("has_update"):
+                    return {"status": "up_to_date", "version": chk.get("current_version") or ""}
+                rec = plugin_mgr.install_or_update_module(mod_id, proxy_port=proxy_target)
+                return {"status": "updated", "record": rec}
+
+            def _done(res: Any, err: Any) -> None:
+                if err or not isinstance(res, dict):
+                    msg = f"{self.t('msg_error')}: {err or 'error'}"
+                    self._set_ext_status(msg)
+                    self.set_status(msg)
+                    return
+                if res.get("status") == "up_to_date":
+                    msg = self.t("ext_up_to_date", ver=str(res.get("version") or ""))
+                    self._set_ext_status(f"✓ {msg}")
+                    self.set_status(msg)
+                    cur_entry = self.ext_tabs.get(mod_id)
+                    if cur_entry and isinstance(cur_entry.get("page"), ExtensionTabWidget):
+                        cur_entry["page"].append_log(f"✓ {msg}")
+                    return
+                rec = res.get("record") or {}
+                m_name = localize_text(rec.get("name"), self.lang_code) or mod_id
+                m_ver = str(rec.get("version") or "")
+                msg = self.t("ext_updated", name=m_name, ver=m_ver)
+                self._set_ext_status(f"✓ {msg}")
+                self.set_status(msg)
+                self._rebuild_extension_tabs(select_mod_id=mod_id)
+
+            self.run_bg(_work, _done)
+
+        def _on_ext_remove_clicked(self, mod_id: str) -> None:
+            mod = plugin_mgr.get_module(mod_id)
+            if not mod:
+                return
+            m_name = localize_text(mod.get("name"), self.lang_code) or mod_id
+            ans = QMessageBox.question(
+                self,
+                self.t("ext_title"),
+                self.t("ext_confirm_remove", name=m_name),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+            plugin_mgr.uninstall_module(mod_id)
+            msg = self.t("ext_removed", name=m_name)
+            self._set_ext_status(msg)
+            self.set_status(msg)
+            self._rebuild_extension_tabs()
 
         def _save_inline_settings(self) -> None:
             wanted = {
@@ -2802,6 +3907,10 @@ def run_gui(start_minimized: bool = False) -> int:
                     sw.update()
             if hasattr(self, "log_box"):
                 self._render_logs()
+            for entry in getattr(self, "ext_tabs", {}).values():
+                page = entry.get("page")
+                if page is not None:
+                    page.apply_theme(self.theme_mode == "dark")
 
         def _apply_texts(self) -> None:
             self.setWindowTitle(f"{self.t('app_title')} v{APP_VERSION}")
@@ -2862,6 +3971,20 @@ def run_gui(start_minimized: bool = False) -> int:
             self.lbl_set_upd.setText(self.t("set_auto_updates"))
             self.btn_set_save.setText(self.t("btn_save"))
             self.lbl_set_saved.hide()
+            if hasattr(self, "lbl_ext_title"):
+                self.lbl_ext_title.setText(self.t("ext_title"))
+                self.lbl_ext_hint.setText(self.t("ext_hint"))
+                self.ext_key_input.setPlaceholderText(self.t("ext_key_ph"))
+                self.btn_ext_add.setText(self.t("ext_btn_add"))
+                self._render_ext_settings_list()
+            for mid, entry in getattr(self, "ext_tabs", {}).items():
+                mod = plugin_mgr.get_module(mid)
+                btn = entry.get("btn")
+                page = entry.get("page")
+                if btn is not None and mod is not None:
+                    btn.setText(localize_text(mod.get("name"), self.lang_code) or mid)
+                if page is not None:
+                    page.apply_texts(self.lang_code)
 
             self.btn_logs_back.setText(f"← {self.t('btn_back')}")
             self.btn_log_title.setText(self.t("btab_logs").upper())
@@ -3371,6 +4494,10 @@ def run_gui(start_minimized: bool = False) -> int:
                 self._update_about_dialog_labels()
 
             self.btn_subs_all_servers.setText(f"{self.t('btab_servers')} ({len(profs_list)})")
+            for entry in getattr(self, "ext_tabs", {}).values():
+                page = entry.get("page")
+                if page is not None:
+                    page.update_ports(ports_list)
 
             # Differential & lazy table rendering: skip rebuilding hidden tabs until opened
             cur_tab = self.main_stack.currentIndex()

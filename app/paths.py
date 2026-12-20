@@ -126,6 +126,12 @@ def get_runtime_dir() -> Path:
     return d
 
 
+def get_plugins_dir() -> Path:
+    d = get_data_dir() / "plugins"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def get_state_path() -> Path:
     state_file = get_data_dir() / "state.json"
     # If running from dist\PortRouter\ and no local state exists yet, seed from project data/state.json if present
