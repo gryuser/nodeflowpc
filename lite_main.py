@@ -2386,6 +2386,14 @@ def run_gui(start_minimized: bool = False) -> int:
             info_col.addWidget(self.lbl_sub)
             row.addLayout(info_col, 1)
 
+            self.btn_proxy_save: QPushButton | None = None
+            if isinstance(self.ui.get("proxy_settings"), dict):
+                self.btn_proxy_save = QPushButton("", card)
+                self.btn_proxy_save.setObjectName("btnPrimary")
+                self.btn_proxy_save.setCursor(Qt.CursorShape.PointingHandCursor)
+                self.btn_proxy_save.clicked.connect(lambda: self.save_proxy_config(notify=True))
+                row.addWidget(self.btn_proxy_save)
+
             self.btn_refresh = QPushButton("", card)
             self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_refresh.clicked.connect(self._on_refresh_and_update_clicked)
@@ -2447,10 +2455,11 @@ def run_gui(start_minimized: bool = False) -> int:
             self.lbl_proxy_socket = QLabel("", card)
             r1.addWidget(self.lbl_proxy_socket)
             self.cb_socket = LiteComboBox(card)
-            self.cb_socket.setMinimumWidth(210)
+            self.cb_socket.setFixedSize(210, 24)
             self.win._style_combo(self.cb_socket)
             self.cb_socket.currentIndexChanged.connect(self._on_socket_selected)
-            r1.addWidget(self.cb_socket, 1)
+            r1.addWidget(self.cb_socket)
+            r1.addStretch(1)
             lay.addLayout(r1)
 
             r2 = QHBoxLayout()
@@ -2470,11 +2479,6 @@ def run_gui(start_minimized: bool = False) -> int:
             r2.addWidget(self.in_port)
 
             r2.addStretch(1)
-            self.btn_proxy_save = QPushButton("", card)
-            self.btn_proxy_save.setObjectName("btnPrimary")
-            self.btn_proxy_save.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_proxy_save.clicked.connect(lambda: self.save_proxy_config(notify=True))
-            r2.addWidget(self.btn_proxy_save)
             lay.addLayout(r2)
 
             r3 = QHBoxLayout()
@@ -2779,7 +2783,8 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.rb_mode_auto.setText(self._t("ext_mode_auto"))
                 self.rb_mode_on.setText(self._t("ext_mode_on"))
                 self.rb_mode_off.setText(self._t("ext_mode_off"))
-                self.btn_proxy_save.setText(self._t("ext_btn_save"))
+                if self.btn_proxy_save is not None:
+                    self.btn_proxy_save.setText(self._t("ext_btn_save"))
                 self._ports_sig = ""
                 self.update_ports(self.win.snapshot.get("ports") or [])
 
