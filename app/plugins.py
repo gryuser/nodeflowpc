@@ -49,9 +49,107 @@ DEFAULT_ASSET_PATTERNS: dict[str, list[str]] = {
 }
 
 
+_FALLBACK_PLUGIN_I18N: dict[str, dict[str, str]] = {
+    "unlocker": {
+        "ru": "Анлокер",
+        "en": "Unlocker",
+        "zh-CN": "解锁工具",
+        "zh-TW": "解鎖工具",
+        "fa": "آنلاکر",
+    },
+    "local patcher & proxy launcher": {
+        "ru": "Локальный патч и запуск с прокси NodeFlowPC",
+        "en": "Local patcher & proxy launcher",
+        "zh-CN": "本地补丁与 NodeFlowPC 代理启动器",
+        "zh-TW": "本地修補與 NodeFlowPC 代理啟動器",
+        "fa": "پچ محلی و اجراکننده با پروکسی NodeFlowPC",
+    },
+    "targets & components": {
+        "ru": "Цели и компоненты",
+        "en": "Targets & components",
+        "zh-CN": "目标与组件",
+        "zh-TW": "目標與元件",
+        "fa": "اهداف و اجزا",
+    },
+    "component": {
+        "ru": "Компонент",
+        "en": "Component",
+        "zh-CN": "组件",
+        "zh-TW": "元件",
+        "fa": "جزء",
+    },
+    "auto-patch": {
+        "ru": "Автопатч",
+        "en": "Auto-patch",
+        "zh-CN": "自动补丁",
+        "zh-TW": "自動修補",
+        "fa": "پچ خودکار",
+    },
+    "enable": {
+        "ru": "Включить",
+        "en": "Enable",
+        "zh-CN": "启用",
+        "zh-TW": "啟用",
+        "fa": "فعال‌سازی",
+    },
+    "disable": {
+        "ru": "Выключить",
+        "en": "Disable",
+        "zh-CN": "禁用",
+        "zh-TW": "停用",
+        "fa": "غیرفعال‌سازی",
+    },
+    "launch antigravity": {
+        "ru": "Запустить Antigravity",
+        "en": "Launch Antigravity",
+        "zh-CN": "启动 Antigravity",
+        "zh-TW": "啟動 Antigravity",
+        "fa": "اجرای Antigravity",
+    },
+    "patch": {
+        "ru": "Пропатчить",
+        "en": "Patch",
+        "zh-CN": "打补丁",
+        "zh-TW": "套用修補",
+        "fa": "اعمال پچ",
+    },
+    "unpatch": {
+        "ru": "Откатить",
+        "en": "Unpatch",
+        "zh-CN": "还原",
+        "zh-TW": "還原",
+        "fa": "بازگردانی",
+    },
+    "ai studio pac domains": {
+        "ru": "Домены AI Studio PAC",
+        "en": "AI Studio PAC Domains",
+        "zh-CN": "AI Studio PAC 域名",
+        "zh-TW": "AI Studio PAC 網域",
+        "fa": "دامنه‌های AI Studio PAC",
+    },
+    "other ai apis (openrouter, groq, ollama)": {
+        "ru": "Другие AI API (openrouter, groq, ollama)",
+        "en": "Other AI APIs (openrouter, groq, ollama)",
+        "zh-CN": "其他 AI API (openrouter, groq, ollama)",
+        "zh-TW": "其他 AI API (openrouter, groq, ollama)",
+        "fa": "سایر AI APIها (openrouter, groq, ollama)",
+    },
+    "custom domains (one per line or comma-separated)": {
+        "ru": "Свои домены (по одному на строку или через запятую)",
+        "en": "Custom domains (one per line or comma-separated)",
+        "zh-CN": "自定义域名（每行一个或用逗号分隔）",
+        "zh-TW": "自訂網域（每行一個或以逗號分隔）",
+        "fa": "دامنه‌های سفارشی (در هر خط یکی یا با ویرگول)",
+    },
+}
+
+
 def localize_text(val: Any, lang: str = "en") -> str:
     """Resolve a plain string or localized dict `{lang: text}` with sensible fallbacks."""
     if isinstance(val, str):
+        fb = _FALLBACK_PLUGIN_I18N.get(val.strip().lower())
+        if fb and lang in fb:
+            return fb[lang]
         return val
     if not isinstance(val, dict):
         return ""
@@ -69,6 +167,18 @@ def localize_text(val: Any, lang: str = "en") -> str:
                 k_prefix = k.lower().split("-", 1)[0].split("_", 1)[0]
                 if k_prefix == prefix:
                     return v
+    # Check built-in fallback table using English (or any) key when manifest lacks this language
+    for src_lang in ("en", "ru"):
+        src_val = val.get(src_lang)
+        if isinstance(src_val, str):
+            fb = _FALLBACK_PLUGIN_I18N.get(src_val.strip().lower())
+            if fb:
+                if lang_norm in fb:
+                    return fb[lang_norm]
+                if prefix:
+                    for fk, fv in fb.items():
+                        if fk.lower().split("-", 1)[0] == prefix:
+                            return fv
     for fb in ("en", "ru"):
         if fb in val and isinstance(val[fb], str):
             return val[fb]

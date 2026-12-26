@@ -63,6 +63,14 @@ def default_settings() -> dict[str, Any]:
         "auto_check_updates_migrated": True,
         "ports_hint_dismissed": False,
         "device_hwid": "",
+        "cloud_provider": "github",
+        "cloud_github_token": "",
+        "cloud_github_user": "",
+        "cloud_github_gist_id": "",
+        "cloud_last_sync": "",
+        "cloud_last_revision": 0,
+        "cloud_last_remote_updated_at": "",
+        "cloud_use_encryption": False,
     }
 
 
@@ -1030,6 +1038,34 @@ class StateStore:
                     s["device_hwid"] = hwid_val
             if patch.get("regenerate_hwid"):
                 s["device_hwid"] = secrets.token_hex(16)
+            if "cloud_provider" in patch and patch["cloud_provider"] in ("github",):
+                s["cloud_provider"] = str(patch["cloud_provider"])
+            if "cloud_github_token" in patch:
+                tok = str(patch["cloud_github_token"] or "").strip()
+                if tok:
+                    s["cloud_github_token"] = tok
+            if patch.get("clear_cloud_auth"):
+                s["cloud_github_token"] = ""
+                s["cloud_github_user"] = ""
+                s["cloud_github_gist_id"] = ""
+                s["cloud_last_sync"] = ""
+                s["cloud_last_revision"] = 0
+                s["cloud_last_remote_updated_at"] = ""
+            if "cloud_github_user" in patch:
+                s["cloud_github_user"] = str(patch["cloud_github_user"] or "").strip()[:128]
+            if "cloud_github_gist_id" in patch:
+                s["cloud_github_gist_id"] = str(patch["cloud_github_gist_id"] or "").strip()[:128]
+            if "cloud_last_sync" in patch:
+                s["cloud_last_sync"] = str(patch["cloud_last_sync"] or "").strip()[:64]
+            if "cloud_last_revision" in patch:
+                try:
+                    s["cloud_last_revision"] = max(0, int(patch["cloud_last_revision"]))
+                except (TypeError, ValueError):
+                    pass
+            if "cloud_last_remote_updated_at" in patch:
+                s["cloud_last_remote_updated_at"] = str(patch["cloud_last_remote_updated_at"] or "").strip()[:64]
+            if "cloud_use_encryption" in patch:
+                s["cloud_use_encryption"] = bool(patch["cloud_use_encryption"])
             self.save()
             return self.get_public_settings()
 
@@ -1040,7 +1076,244 @@ class StateStore:
             raw_tok = s.pop("tg_bot_token", "")
             s["has_bot_token"] = bool(raw_tok)
             s["tg_bot_token_masked"] = mask_token(raw_tok)
+            raw_cloud_tok = s.pop("cloud_github_token", "")
+            s["has_cloud_token"] = bool(raw_cloud_tok)
+            s["cloud_token_masked"] = mask_token(raw_cloud_tok)
             return s
+
+    # ------------------------------------------------------------------
+    # CLOUD SYNC PAYLOAD EXPORT / IMPORT
+    # ------------------------------------------------------------------
+
+    _SYNCABLE_SETTING_KEYS = (
+        "core_engine",
+        "utls_fingerprint",
+        "sync_enabled",
+        "sync_interval_min",
+        "health_check_enabled",
+        "health_check_interval_min",
+        "base_port",
+        "allow_lan",
+    )
+
+    def export_sync_payload(self) -> dict[str, Any]:
+        """Export portable subscriptions, profiles, ports layout, and core settings (no secrets/HWID/tokens)."""
+        with self._lock:
+            subs = []
+            for sub in self._state["subscriptions"]:
+                subs.append(
+                    {
+                        "id": str(sub.get("id") or ""),
+                        "name": str(sub.get("name") or ""),
+                        "url": str(sub.get("url") or ""),
+                        "ports_map_applied": bool(sub.get("ports_map_applied", False)),
+                    }
+                )
+
+            profiles = []
+            for p in self._state["profiles"]:
+                profiles.append(
+                    {
+                        "id": str(p.get("id") or ""),
+                        "name": str(p.get("name") or ""),
+                        "custom_name": bool(p.get("custom_name", False)),
+                        "protocol": str(p.get("protocol") or ""),
+                        "server": str(p.get("server") or ""),
+                        "server_port": int(p.get("server_port") or 0),
+                        "raw_link": str(p.get("raw_link") or ""),
+                        "outbound": copy.deepcopy(p.get("outbound") or {}),
+                        "match_key": str(p.get("match_key") or ""),
+                        "credential_hash": str(p.get("credential_hash") or ""),
+                        "source_type": str(p.get("source_type") or "manual"),
+                        "source_id": p.get("source_id"),
+                        "port": p.get("port"),
+                        "enabled": bool(p.get("enabled", True)),
+                    }
+                )
+
+            ports = []
+            for slot in self._state["ports"]:
+                ports.append(
+                    {
+                        "id": str(slot.get("id") or ""),
+                        "port": int(slot.get("port") or 0),
+                        "label": str(slot.get("label") or ""),
+                        "enabled": bool(slot.get("enabled", False)),
+                        "allow_lan": bool(slot.get("allow_lan", False)),
+                        "lan_auth_enabled": bool(slot.get("lan_auth_enabled", False)),
+                        "lan_user": str(slot.get("lan_user") or ""),
+                        "lan_pass": str(slot.get("lan_pass") or ""),
+                        "profile_id": slot.get("profile_id"),
+                    }
+                )
+
+            cur_s = self._state["settings"]
+            portable_settings = {
+                k: copy.deepcopy(cur_s[k])
+                for k in self._SYNCABLE_SETTING_KEYS
+                if k in cur_s
+            }
+
+            return {
+                "subscriptions": subs,
+                "profiles": profiles,
+                "ports": ports,
+                "settings": portable_settings,
+            }
+
+    def import_sync_payload(self, payload: dict[str, Any]) -> dict[str, int]:
+        """Apply cloud sync payload atomically while preserving device-local auth, theme, language, and HWID."""
+        if not isinstance(payload, dict):
+            raise ValueError("Sync payload must be a JSON object")
+
+        raw_subs = payload.get("subscriptions")
+        raw_profs = payload.get("profiles")
+        raw_ports = payload.get("ports")
+        if not isinstance(raw_subs, list) or not isinstance(raw_profs, list) or not isinstance(raw_ports, list):
+            raise ValueError("Sync payload is missing subscriptions, profiles, or ports lists")
+
+        clean_subs: list[dict[str, Any]] = []
+        sub_ids: set[str] = set()
+        for item in raw_subs:
+            if not isinstance(item, dict):
+                continue
+            url = str(item.get("url") or "").strip()
+            if not url:
+                continue
+            sid = str(item.get("id") or "").strip() or ("sub_" + secrets.token_hex(5))
+            if sid in sub_ids:
+                continue
+            sub_ids.add(sid)
+            clean_subs.append(
+                {
+                    "id": sid,
+                    "name": str(item.get("name") or "Subscription").strip() or "Subscription",
+                    "url": url,
+                    "last_sync": None,
+                    "last_count": 0,
+                    "last_error": None,
+                    "ports_map_applied": bool(item.get("ports_map_applied", False)),
+                }
+            )
+
+        clean_profs: list[dict[str, Any]] = []
+        prof_ids: set[str] = set()
+        for item in raw_profs:
+            if not isinstance(item, dict):
+                continue
+            pid = str(item.get("id") or "").strip() or ("p_" + secrets.token_hex(6))
+            if pid in prof_ids:
+                continue
+            server = str(item.get("server") or "").strip()
+            if not server:
+                continue
+            try:
+                srv_port = int(item.get("server_port") or 0)
+            except (TypeError, ValueError):
+                continue
+            prof_ids.add(pid)
+            src_type = str(item.get("source_type") or "manual")
+            src_id = item.get("source_id") if src_type == "subscription" and item.get("source_id") in sub_ids else None
+            if src_type == "subscription" and src_id is None:
+                src_type = "manual"
+            clean_profs.append(
+                {
+                    "id": pid,
+                    "name": str(item.get("name") or server).strip() or server,
+                    "custom_name": bool(item.get("custom_name", False)),
+                    "protocol": str(item.get("protocol") or "vless"),
+                    "server": server,
+                    "server_port": srv_port,
+                    "raw_link": str(item.get("raw_link") or ""),
+                    "outbound": copy.deepcopy(item.get("outbound") or {}),
+                    "match_key": str(item.get("match_key") or ""),
+                    "credential_hash": str(item.get("credential_hash") or ""),
+                    "source_type": src_type,
+                    "source_id": src_id,
+                    "port": item.get("port"),
+                    "enabled": bool(item.get("enabled", True)),
+                    "last_check": None,
+                }
+            )
+
+        clean_ports: list[dict[str, Any]] = []
+        seen_enabled_ports: set[int] = set()
+        for item in raw_ports:
+            if not isinstance(item, dict):
+                continue
+            try:
+                p_num = int(item.get("port") or 0)
+            except (TypeError, ValueError):
+                continue
+            if p_num < 1024 or p_num > 65535:
+                continue
+            pid = str(item.get("profile_id") or "").strip() or None
+            if pid and pid not in prof_ids:
+                pid = None
+            enabled = bool(item.get("enabled", False)) and bool(pid)
+            if enabled:
+                if p_num in seen_enabled_ports:
+                    enabled = False
+                else:
+                    seen_enabled_ports.add(p_num)
+            clean_ports.append(
+                {
+                    "id": str(item.get("id") or "").strip() or ("slot_" + secrets.token_hex(5)),
+                    "port": p_num,
+                    "label": str(item.get("label") or f"Порт {p_num}").strip() or f"Порт {p_num}",
+                    "enabled": enabled,
+                    "allow_lan": bool(item.get("allow_lan", False)),
+                    "lan_auth_enabled": bool(item.get("lan_auth_enabled", False)),
+                    "lan_user": str(item.get("lan_user") or "").strip(),
+                    "lan_pass": str(item.get("lan_pass") or "").strip(),
+                    "profile_id": pid,
+                    "last_check": None,
+                }
+            )
+
+        with self._lock:
+            self._state["subscriptions"] = clean_subs
+            self._state["profiles"] = clean_profs
+            self._state["ports"] = clean_ports
+
+            raw_settings = payload.get("settings")
+            if isinstance(raw_settings, dict):
+                s = self._state["settings"]
+                if raw_settings.get("core_engine") in ("xray", "sing-box"):
+                    s["core_engine"] = raw_settings["core_engine"]
+                if raw_settings.get("utls_fingerprint") in ("ios", "link", "chrome", "firefox"):
+                    s["utls_fingerprint"] = raw_settings["utls_fingerprint"]
+                if "sync_enabled" in raw_settings:
+                    s["sync_enabled"] = bool(raw_settings["sync_enabled"])
+                if "sync_interval_min" in raw_settings:
+                    try:
+                        s["sync_interval_min"] = max(1, min(1440, int(raw_settings["sync_interval_min"])))
+                    except (TypeError, ValueError):
+                        pass
+                if "health_check_enabled" in raw_settings:
+                    s["health_check_enabled"] = bool(raw_settings["health_check_enabled"])
+                if "health_check_interval_min" in raw_settings:
+                    try:
+                        s["health_check_interval_min"] = max(1, min(1440, int(raw_settings["health_check_interval_min"])))
+                    except (TypeError, ValueError):
+                        pass
+                if "base_port" in raw_settings:
+                    try:
+                        bp = int(raw_settings["base_port"])
+                        if 1024 <= bp <= 65000:
+                            s["base_port"] = bp
+                    except (TypeError, ValueError):
+                        pass
+                if "allow_lan" in raw_settings:
+                    s["allow_lan"] = bool(raw_settings["allow_lan"])
+
+            self.save()
+
+        return {
+            "subscriptions": len(clean_subs),
+            "profiles": len(clean_profs),
+            "ports": len(clean_ports),
+        }
 
     def get_public_snapshot(
         self,

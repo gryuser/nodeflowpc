@@ -66,15 +66,13 @@ def get_app_home_dir() -> Path:
             # macOS .app bundles in /Applications must not be written to; store user state in Application Support
             return Path.home() / "Library" / "Application Support" / "NodeFlowPC"
         exe_dir = Path(sys.executable).resolve().parent
-        if is_onefile_build():
-            # Portable override: if user explicitly placed data/ or portable.flag next to the .exe, use exe_dir
-            if (exe_dir / "data").is_dir() or (exe_dir / "portable.flag").exists():
-                return exe_dir
-            base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
-            if base:
-                return Path(base) / "NodeFlowPC"
-            return Path.home() / ".nodeflowpc"
-        return exe_dir
+        # Portable override: if user explicitly placed data/ or portable.flag next to the .exe, use exe_dir
+        if (exe_dir / "data").is_dir() or (exe_dir / "portable.flag").exists():
+            return exe_dir
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        if base:
+            return Path(base) / "NodeFlowPC"
+        return Path.home() / ".nodeflowpc"
     return Path(__file__).resolve().parent.parent
 
 

@@ -17,6 +17,16 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
+from app.cloud_sync import (
+    CloudSyncError,
+    DEFAULT_GITHUB_CLIENT_ID,
+    GitHubGistProvider,
+    SyncAuthError,
+    SyncConflictError,
+    SyncEncryptionError,
+    poll_github_device_flow,
+    start_github_device_flow,
+)
 from app.firewall import open_lan_port_in_firewall
 from app.lite_i18n import LANGUAGES, tr
 from app.lite_icons import build_qt_icons
@@ -229,6 +239,36 @@ QPushButton#logIconBtn {
 QPushButton#logIconBtn:hover {
     background-color: #eaeef2;
     border-color: #afb8c1;
+}
+QPushButton#logOverlayTitle {
+    background-color: rgba(255, 255, 255, 232);
+    color: #1f2328;
+    border: 1px solid #c5cdd6;
+    border-radius: 5px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+QPushButton#logOverlayTitle:hover {
+    color: #0969da;
+    border-color: #8bb9ee;
+    background-color: rgba(243, 248, 254, 245);
+}
+QPushButton#logOverlayIcon {
+    background-color: rgba(255, 255, 255, 232);
+    border: 1px solid #c5cdd6;
+    border-radius: 5px;
+    padding: 0;
+}
+QPushButton#logOverlayIcon:hover {
+    background-color: rgba(234, 238, 242, 245);
+    border-color: #9aa5b1;
+}
+QFrame#logCard {
+    background-color: #ffffff;
+    border: 1px solid #d0d7de;
+    border-radius: 5px;
 }
 QLabel#footerStatus {
     color: #57606a;
@@ -463,6 +503,127 @@ QFrame#settingsSep {
     min-height: 1px;
     border: none;
 }
+QFrame#settingsSidebar {
+    background-color: #f4f6f9;
+    border: none;
+    border-right: 1px solid #e2e8f0;
+    border-top-left-radius: 11px;
+    border-bottom-left-radius: 11px;
+}
+QLabel#settingsNavSection {
+    color: #6e7781;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 4px 8px 2px 8px;
+}
+QPushButton#settingsNavBtn {
+    background-color: transparent;
+    color: #334155;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 10px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton#settingsNavBtn:hover {
+    background-color: #e8eef5;
+    color: #0f172a;
+}
+QPushButton#settingsNavBtn:checked {
+    background-color: #e3f0fd;
+    border-color: #79b8ff;
+    color: #0969da;
+    font-weight: 600;
+}
+QPushButton#settingsAccountBtn {
+    background-color: transparent;
+    color: #334155;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 8px;
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+QPushButton#settingsAccountBtn:hover {
+    background-color: #e8eef5;
+    color: #0f172a;
+}
+QPushButton#settingsAccountBtn:checked {
+    background-color: #e3f0fd;
+    border-color: #79b8ff;
+    color: #0969da;
+}
+QLabel#settingsPageTitle {
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 700;
+}
+QLabel#settingsPageDesc {
+    color: #57606a;
+    font-size: 11.5px;
+}
+QFrame#appSidebar {
+    background-color: #f4f6f9;
+    border-right: 1px solid #d8dee4;
+}
+QPushButton#appNavBtn, QPushButton#appNavBtnPlus {
+    background-color: transparent;
+    color: #334155;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 7px 10px;
+    text-align: left;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+QPushButton#appNavBtnPlus {
+    padding: 7px 34px 7px 10px;
+}
+QPushButton#appNavBtn:hover, QPushButton#appNavBtnPlus:hover {
+    background-color: #e8eef5;
+    color: #0f172a;
+}
+QPushButton#appNavBtn:checked, QPushButton#appNavBtnPlus:checked {
+    background-color: #e3f0fd;
+    border-color: #79b8ff;
+    color: #0969da;
+    font-weight: 600;
+}
+QPushButton#appNavPlusBtn {
+    background-color: transparent;
+    border: 1px solid #2da44e;
+    border-radius: 5px;
+    padding: 0;
+}
+QPushButton#appNavPlusBtn:hover {
+    background-color: rgba(45, 164, 78, 0.14);
+    border-color: #1a7f37;
+}
+QLabel#activeSectionLbl {
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 700;
+}
+QFrame#settingsModal {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+}
+QPushButton#settingsCloseBtn {
+    background-color: transparent;
+    color: #64748b;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0;
+}
+QPushButton#settingsCloseBtn:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+}
 QPushButton#filterChip {
     background-color: #f6f8fa;
     color: #57606a;
@@ -506,9 +667,9 @@ QPushButton#footerLink:hover {
 QPlainTextEdit#logBox {
     background-color: #ffffff;
     color: #1f2328;
-    border: 1.5px solid #24292f;
-    border-radius: 3px;
-    padding: 4px 6px;
+    border: none;
+    border-radius: 4px;
+    padding: 3px 5px;
 }
 QPlainTextEdit {
     background-color: #ffffff;
@@ -517,7 +678,7 @@ QPlainTextEdit {
     border-radius: 4px;
 }
 QScrollBar:vertical, QScrollBar:horizontal {
-    background: #f4f5f7;
+    background: transparent;
     border: none;
     width: 10px;
     height: 10px;
@@ -536,6 +697,9 @@ QScrollBar::handle:hover {
 QScrollBar::add-line, QScrollBar::sub-line {
     width: 0;
     height: 0;
+}
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: transparent;
 }
 QPushButton#cellQrBtn {
     background-color: #e3f0fd;
@@ -696,6 +860,36 @@ QPushButton#logIconBtn {
 QPushButton#logIconBtn:hover {
     background-color: #262c36;
     border-color: #484f58;
+}
+QPushButton#logOverlayTitle {
+    background-color: rgba(22, 27, 34, 232);
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 5px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+QPushButton#logOverlayTitle:hover {
+    color: #58a6ff;
+    border-color: #2f5c94;
+    background-color: rgba(22, 31, 44, 245);
+}
+QPushButton#logOverlayIcon {
+    background-color: rgba(22, 27, 34, 232);
+    border: 1px solid #30363d;
+    border-radius: 5px;
+    padding: 0;
+}
+QPushButton#logOverlayIcon:hover {
+    background-color: rgba(38, 44, 54, 245);
+    border-color: #484f58;
+}
+QFrame#logCard {
+    background-color: #05070a;
+    border: 1px solid #262c36;
+    border-radius: 5px;
 }
 QLabel#footerStatus {
     color: #8b949e;
@@ -929,6 +1123,127 @@ QFrame#settingsSep {
     min-height: 1px;
     border: none;
 }
+QFrame#settingsSidebar {
+    background-color: #10151c;
+    border: none;
+    border-right: 1px solid #222832;
+    border-top-left-radius: 11px;
+    border-bottom-left-radius: 11px;
+}
+QLabel#settingsNavSection {
+    color: #7d8590;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 4px 8px 2px 8px;
+}
+QPushButton#settingsNavBtn {
+    background-color: transparent;
+    color: #9aa4b2;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 10px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton#settingsNavBtn:hover {
+    background-color: #1a212c;
+    color: #e6edf3;
+}
+QPushButton#settingsNavBtn:checked {
+    background-color: #1c2838;
+    border-color: #385980;
+    color: #e6edf3;
+    font-weight: 600;
+}
+QPushButton#settingsAccountBtn {
+    background-color: transparent;
+    color: #c9d1d9;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 8px;
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+QPushButton#settingsAccountBtn:hover {
+    background-color: #1a212c;
+    color: #ffffff;
+}
+QPushButton#settingsAccountBtn:checked {
+    background-color: #1c2838;
+    border-color: #385980;
+    color: #e6edf3;
+}
+QLabel#settingsPageTitle {
+    color: #e6edf3;
+    font-size: 15px;
+    font-weight: 700;
+}
+QLabel#settingsPageDesc {
+    color: #8b949e;
+    font-size: 11.5px;
+}
+QFrame#appSidebar {
+    background-color: #0f131a;
+    border-right: 1px solid #222832;
+}
+QPushButton#appNavBtn, QPushButton#appNavBtnPlus {
+    background-color: transparent;
+    color: #9aa4b2;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 7px 10px;
+    text-align: left;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+QPushButton#appNavBtnPlus {
+    padding: 7px 34px 7px 10px;
+}
+QPushButton#appNavBtn:hover, QPushButton#appNavBtnPlus:hover {
+    background-color: #181f2a;
+    color: #e6edf3;
+}
+QPushButton#appNavBtn:checked, QPushButton#appNavBtnPlus:checked {
+    background-color: #1c2838;
+    border-color: #385980;
+    color: #e6edf3;
+    font-weight: 600;
+}
+QPushButton#appNavPlusBtn {
+    background-color: transparent;
+    border: 1px solid #2ea043;
+    border-radius: 5px;
+    padding: 0;
+}
+QPushButton#appNavPlusBtn:hover {
+    background-color: rgba(46, 160, 67, 0.18);
+    border-color: #3fb950;
+}
+QLabel#activeSectionLbl {
+    color: #e6edf3;
+    font-size: 15px;
+    font-weight: 700;
+}
+QFrame#settingsModal {
+    background-color: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 12px;
+}
+QPushButton#settingsCloseBtn {
+    background-color: transparent;
+    color: #8b949e;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0;
+}
+QPushButton#settingsCloseBtn:hover {
+    background-color: #21262d;
+    color: #e6edf3;
+}
 QPushButton#filterChip {
     background-color: #0d1117;
     color: #8b949e;
@@ -972,9 +1287,9 @@ QPushButton#footerLink:hover {
 QPlainTextEdit#logBox {
     background-color: #05070a;
     color: #e6edf3;
-    border: 1px solid #262c36;
+    border: none;
     border-radius: 4px;
-    padding: 4px 6px;
+    padding: 3px 5px;
 }
 QPlainTextEdit {
     background-color: #0d1117;
@@ -983,7 +1298,7 @@ QPlainTextEdit {
     border-radius: 4px;
 }
 QScrollBar:vertical, QScrollBar:horizontal {
-    background: #0e1117;
+    background: transparent;
     border: none;
     width: 10px;
     height: 10px;
@@ -1002,6 +1317,9 @@ QScrollBar::handle:hover {
 QScrollBar::add-line, QScrollBar::sub-line {
     width: 0;
     height: 0;
+}
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: transparent;
 }
 QPushButton#cellQrBtn {
     background-color: #1a2838;
@@ -1081,7 +1399,20 @@ QMenu::separator {
 
 
 def run_gui(start_minimized: bool = False) -> int:
-    from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QSize, Qt, QTimer, QUrl, Signal
+    from PySide6.QtCore import (
+        QEasingCurve,
+        QEvent,
+        QObject,
+        QPoint,
+        QPointF,
+        QPropertyAnimation,
+        QRect,
+        QSize,
+        Qt,
+        QTimer,
+        QUrl,
+        Signal,
+    )
     from PySide6.QtGui import (
         QAction,
         QActionGroup,
@@ -1111,6 +1442,7 @@ def run_gui(start_minimized: bool = False) -> int:
         QDialogButtonBox,
         QFormLayout,
         QFrame,
+        QGraphicsOpacityEffect,
         QGridLayout,
         QHBoxLayout,
         QHeaderView,
@@ -1126,9 +1458,11 @@ def run_gui(start_minimized: bool = False) -> int:
         QPushButton,
         QRadioButton,
         QScrollArea,
+        QScrollBar,
         QSizePolicy,
         QStyle,
         QStyledItemDelegate,
+        QStyleOptionSlider,
         QStyleOptionViewItem,
         QSplitter,
         QSplitterHandle,
@@ -1169,11 +1503,108 @@ def run_gui(start_minimized: bool = False) -> int:
         else:
             app.setStyle("Fusion")
     else:
-        native_style = None
-        if sys.platform == "win32":
-            native_style = next((s for s in ("windows11", "windowsvista") if s in available_styles), None)
-        app.setStyle(native_style or "Fusion")
+        # Use Fusion on Windows/Linux so full custom QSS & theme toggles switch cleanly without native style flicker
+        app.setStyle("Fusion")
     app.setQuitOnLastWindowClosed(False)
+
+    class FadeOverlayButton(QPushButton):
+        """Translucent floating button (~90% transparent at rest, ~10% transparent on hover)."""
+
+        def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+            super().__init__(text, parent)
+            self._rest_opacity = 0.14
+            self._hover_opacity = 0.92
+            self._fx = QGraphicsOpacityEffect(self)
+            self._fx.setOpacity(self._rest_opacity)
+            self.setGraphicsEffect(self._fx)
+            self._anim = QPropertyAnimation(self._fx, b"opacity", self)
+            self._anim.setDuration(130)
+            self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        def _fade_to(self, target: float) -> None:
+            self._anim.stop()
+            self._anim.setStartValue(self._fx.opacity())
+            self._anim.setEndValue(target)
+            self._anim.start()
+
+        def enterEvent(self, event) -> None:  # noqa: N802
+            self._fade_to(self._hover_opacity)
+            super().enterEvent(event)
+
+        def leaveEvent(self, event) -> None:  # noqa: N802
+            self._fade_to(self._rest_opacity)
+            super().leaveEvent(event)
+
+    class ThinRailScrollBar(QScrollBar):
+        """Clean Windows-style scrollbar: thin centered rail ('жёрдочка') with a wider smooth thumb on top."""
+
+        def __init__(self, orientation: Qt.Orientation = Qt.Orientation.Vertical, parent: QWidget | None = None) -> None:
+            super().__init__(orientation, parent)
+            self.dark_mode = True
+            self._hovered = False
+            self._pressed = False
+            self.setMouseTracking(True)
+            if orientation == Qt.Orientation.Vertical:
+                self.setFixedWidth(12)
+            else:
+                self.setFixedHeight(12)
+
+        def enterEvent(self, event) -> None:  # noqa: N802
+            self._hovered = True
+            self.update()
+            super().enterEvent(event)
+
+        def leaveEvent(self, event) -> None:  # noqa: N802
+            self._hovered = False
+            self.update()
+            super().leaveEvent(event)
+
+        def mousePressEvent(self, event) -> None:  # noqa: N802
+            self._pressed = True
+            self.update()
+            super().mousePressEvent(event)
+
+        def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+            self._pressed = False
+            self.update()
+            super().mouseReleaseEvent(event)
+
+        def paintEvent(self, event) -> None:  # noqa: N802
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            p.setPen(Qt.PenStyle.NoPen)
+
+            r = self.rect()
+            if self.orientation() == Qt.Orientation.Vertical:
+                rail_w = 2
+                rail_x = (r.width() - rail_w) / 2.0
+                rail_color = QColor(148, 163, 184, 58) if self.dark_mode else QColor(100, 116, 139, 55)
+                p.setBrush(rail_color)
+                p.drawRoundedRect(int(round(rail_x)), 4, rail_w, max(4, r.height() - 8), 1.0, 1.0)
+
+                if self.maximum() > self.minimum():
+                    opt = QStyleOptionSlider()
+                    self.initStyleOption(opt)
+                    slider = self.style().subControlRect(
+                        QStyle.ComplexControl.CC_ScrollBar,
+                        opt,
+                        QStyle.SubControl.SC_ScrollBarSlider,
+                        self,
+                    )
+                    thumb_w = 8 if (self._hovered or self._pressed) else 6
+                    thumb_x = (r.width() - thumb_w) / 2.0
+                    thumb_h = max(26, slider.height())
+                    max_y = max(4, r.height() - 4 - thumb_h)
+                    thumb_y = max(4, min(slider.y(), max_y))
+                    if self.dark_mode:
+                        thumb_color = QColor("#8b949e") if self._pressed else (QColor("#6e7681") if self._hovered else QColor("#484f58"))
+                    else:
+                        thumb_color = QColor("#57606a") if self._pressed else (QColor("#6e7781") if self._hovered else QColor("#9aa5b1"))
+                    p.setBrush(thumb_color)
+                    p.drawRoundedRect(int(round(thumb_x)), thumb_y, thumb_w, thumb_h, thumb_w / 2.0, thumb_w / 2.0)
+            p.end()
 
     # App icon
     for icon_cand in (
@@ -1374,6 +1805,31 @@ def run_gui(start_minimized: bool = False) -> int:
                 dark_mode=self.dark_mode,
             )
             p.end()
+
+    class SettingsOverlay(QWidget):
+        """Translucent modal backdrop hosting the Antigravity-style Settings panel on top of the main window."""
+
+        def __init__(self, parent: QWidget | None = None, *, dark_mode: bool = True) -> None:
+            super().__init__(parent)
+            self.dark_mode = dark_mode
+            self.modal_card: QWidget | None = None
+            self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+            self.hide()
+
+        def paintEvent(self, event: Any) -> None:  # noqa: N802
+            p = QPainter(self)
+            color = QColor(4, 7, 12, 168) if self.dark_mode else QColor(15, 23, 42, 95)
+            p.fillRect(self.rect(), color)
+            p.end()
+
+        def mousePressEvent(self, event: Any) -> None:  # noqa: N802
+            if self.modal_card is not None:
+                pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                if not self.modal_card.geometry().contains(pos):
+                    self.hide()
+                    event.accept()
+                    return
+            super().mousePressEvent(event)
 
     class StatusDot(QWidget):
         """Dual privacy-indicator dots that always show two colors side by side."""
@@ -1855,6 +2311,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self._service_widgets: dict[str, dict[str, Any]] = {}
             self._action_buttons: list[tuple[dict[str, Any], QPushButton]] = []
             self._status_rows_data: list[dict[str, Any]] = []
+            self._raw_log_entries: list[str] = []
             self._syncing_proxy_ui = False
 
             self.setWidgetResizable(True)
@@ -1931,22 +2388,15 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.btn_refresh = QPushButton("", card)
             self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_refresh.clicked.connect(self.refresh_status)
+            self.btn_refresh.clicked.connect(self._on_refresh_and_update_clicked)
             row.addWidget(self.btn_refresh)
-
-            self.btn_update = QPushButton("", card)
-            self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_update.clicked.connect(lambda: self.win._on_ext_update_clicked(self.mod_id))
-            row.addWidget(self.btn_update)
-
-            self.btn_remove = QPushButton("", card)
-            self.btn_remove.setObjectName("btnDanger")
-            self.btn_remove.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_remove.clicked.connect(lambda: self.win._on_ext_remove_clicked(self.mod_id))
-            row.addWidget(self.btn_remove)
 
             lay.addLayout(row)
             self.root_lay.addWidget(card)
+
+        def _on_refresh_and_update_clicked(self) -> None:
+            self.refresh_status()
+            self.win._on_ext_update_clicked(self.mod_id)
 
         def _build_status_list_card(self) -> None:
             sl_cfg = self.ui.get("status_list")
@@ -2028,14 +2478,20 @@ def run_gui(start_minimized: bool = False) -> int:
             lay.addLayout(r2)
 
             r3 = QHBoxLayout()
-            r3.setSpacing(12)
+            r3.setSpacing(6)
             self.lbl_proxy_mode = QLabel("", card)
             r3.addWidget(self.lbl_proxy_mode)
-            self.rb_mode_auto = QRadioButton("", card)
-            self.rb_mode_on = QRadioButton("", card)
-            self.rb_mode_off = QRadioButton("", card)
+            r3.addSpacing(4)
+            self.rb_mode_auto = QPushButton("", card)
+            self.rb_mode_on = QPushButton("", card)
+            self.rb_mode_off = QPushButton("", card)
             self.mode_group = QButtonGroup(card)
+            self.mode_group.setExclusive(True)
             for rb in (self.rb_mode_auto, self.rb_mode_on, self.rb_mode_off):
+                rb.setObjectName("filterChip")
+                rb.setCheckable(True)
+                rb.setFixedHeight(26)
+                rb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
                 rb.setCursor(Qt.CursorShape.PointingHandCursor)
                 self.mode_group.addButton(rb)
                 r3.addWidget(rb)
@@ -2148,7 +2604,7 @@ def run_gui(start_minimized: bool = False) -> int:
             hdr.addWidget(self.btn_log_copy)
             self.btn_log_clear = QPushButton("", card)
             self.btn_log_clear.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_log_clear.clicked.connect(lambda: self.log_box.clear())
+            self.btn_log_clear.clicked.connect(self._clear_module_logs)
             hdr.addWidget(self.btn_log_clear)
             lay.addLayout(hdr)
 
@@ -2163,7 +2619,16 @@ def run_gui(start_minimized: bool = False) -> int:
             lay.addWidget(self.log_box)
             self.root_lay.addWidget(card)
 
+        def _clear_module_logs(self) -> None:
+            self._raw_log_entries.clear()
+            self.log_box.clear()
+
         def append_log(self, text: str) -> None:
+            if not (text or "").strip():
+                return
+            self._raw_log_entries.append(text)
+            if len(self._raw_log_entries) > 400:
+                self._raw_log_entries = self._raw_log_entries[-400:]
             clean = format_module_log(text, self.ui.get("log_i18n"), self.win.lang_code)
             if not clean:
                 return
@@ -2299,9 +2764,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.lbl_sub.setText(sub)
             self.lbl_sub.setVisible(bool(sub))
             self.lbl_ver.setText(str(self.mod.get("version") or ""))
-            self.btn_refresh.setText(self._t("ext_btn_refresh"))
-            self.btn_update.setText(self._t("ext_btn_update"))
-            self.btn_remove.setText(self._t("ext_btn_remove"))
+            self.btn_refresh.setText(self._t("ext_btn_update"))
 
             if self.status_list_cfg:
                 self.lbl_status_hdr.setText(self._lt(self.status_list_cfg.get("title"), "STATUS").upper())
@@ -2333,6 +2796,21 @@ def run_gui(start_minimized: bool = False) -> int:
             self.lbl_log_hdr.setText(self._t("ext_log_title").upper())
             self.btn_log_copy.setText(self._t("ext_btn_copy"))
             self.btn_log_clear.setText(self._t("ext_btn_clear"))
+            if self._raw_log_entries:
+                self.log_box.setUpdatesEnabled(False)
+                try:
+                    self.log_box.clear()
+                    rendered = [
+                        c for raw in self._raw_log_entries
+                        if (c := format_module_log(raw, self.ui.get("log_i18n"), lang))
+                    ]
+                    if rendered:
+                        self.log_box.setPlainText("\n".join(rendered))
+                        sb = self.log_box.verticalScrollBar()
+                        if sb is not None:
+                            sb.setValue(sb.maximum())
+                finally:
+                    self.log_box.setUpdatesEnabled(True)
 
         def _badge_palette(self, kind: str) -> tuple[str, str]:
             if self.dark_mode:
@@ -2439,7 +2917,7 @@ def run_gui(start_minimized: bool = False) -> int:
             if data.get("pacUrl"):
                 detail_parts.append(str(data["pacUrl"]))
             if isinstance(data.get("domains"), list):
-                detail_parts.append(f"{len(data['domains'])} domains")
+                detail_parts.append(self._t("ext_domains_count", n=len(data["domains"])))
             if data.get("backend"):
                 detail_parts.append(str(data["backend"]))
             if not detail_parts and data.get("summary"):
@@ -2744,6 +3222,8 @@ def run_gui(start_minimized: bool = False) -> int:
             self._force_quit = False
             self._tray_hint_shown = False
             self._menu_open = False
+            self._cloud_passphrase: str = ""
+            self._cloud_busy: bool = False
             self._cached_lan_ip = ""
             self._last_lan_ip_ts = 0.0
             self._lan_ip_fetching = False
@@ -2853,7 +3333,9 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.refresh_ui()
 
         def set_status(self, msg: str) -> None:
-            self.status_msg_lbl.setText(msg)
+            lbl = getattr(self, "status_msg_lbl", None)
+            if lbl is not None:
+                lbl.setText(msg)
 
         def copy_to_clipboard(self, text: str) -> None:
             cb = QApplication.clipboard()
@@ -2862,131 +3344,148 @@ def run_gui(start_minimized: bool = False) -> int:
             self.set_status(self.t("msg_copied", val=text))
 
         # ------------------------------------------------------------------
-        # 1. AGY UNLOCK-STYLE LAYOUT (Header / Main Card / Action Row / Log Card / Footer)
+        # 1. ANTIGRAVITY-STYLE LAYOUT (Left App Sidebar + Right Content Area + Modal Settings Overlay)
         # ------------------------------------------------------------------
         def _build_layout(self) -> None:
             central = QWidget(self)
             self.setCentralWidget(central)
-            root = QVBoxLayout(central)
-            root.setContentsMargins(16, 14, 16, 10)
-            root.setSpacing(10)
+            shell = QHBoxLayout(central)
+            shell.setContentsMargins(0, 0, 0, 0)
+            shell.setSpacing(0)
 
-            # --- HEADER ---
-            hdr_row = QHBoxLayout()
-            hdr_row.setSpacing(10)
+            # --- LEFT APP SIDEBAR (Brand + Navigation Column + Settings at bottom) ---
+            self.app_sidebar = QFrame(central)
+            self.app_sidebar.setObjectName("appSidebar")
+            self.app_sidebar.setFixedWidth(196)
+            sb_lay = QVBoxLayout(self.app_sidebar)
+            sb_lay.setContentsMargins(10, 10, 10, 10)
+            sb_lay.setSpacing(6)
 
-            left_hdr = QVBoxLayout()
-            left_hdr.setSpacing(3)
-
-            title_row = QHBoxLayout()
-            title_row.setSpacing(8)
-            self.lbl_app_title = QLabel("NodeFlowPC", self)
+            # Brand header inside sidebar
+            brand_row = QHBoxLayout()
+            brand_row.setSpacing(6)
+            self.lbl_app_title = QLabel("NodeFlowPC", self.app_sidebar)
             self.lbl_app_title.setObjectName("appTitle")
-            self.btn_ver_badge = QPushButton(f"v{APP_VERSION}", self)
+            self.lbl_app_title.setStyleSheet("font-size: 15px; font-weight: 800;")
+            self.status_dot = StatusDot(self.app_sidebar)
+            brand_row.addWidget(self.lbl_app_title)
+            brand_row.addStretch(1)
+            brand_row.addWidget(self.status_dot, 0, Qt.AlignmentFlag.AlignVCenter)
+            sb_lay.addLayout(brand_row)
+
+            ver_row = QHBoxLayout()
+            ver_row.setContentsMargins(0, 0, 0, 4)
+            ver_row.setSpacing(6)
+            self.btn_ver_badge = QPushButton(f"v{APP_VERSION}", self.app_sidebar)
             self.btn_ver_badge.setObjectName("verBadge")
             self.btn_ver_badge.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_ver_badge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self.btn_ver_badge.clicked.connect(self.open_about_dialog)
-            self.status_dot = StatusDot(self)
-            title_row.addWidget(self.lbl_app_title)
-            title_row.addWidget(self.btn_ver_badge)
-            title_row.addWidget(self.status_dot, 0, Qt.AlignmentFlag.AlignVCenter)
-            title_row.addStretch(1)
-            left_hdr.addLayout(title_row)
-            hdr_row.addLayout(left_hdr, 1)
+            ver_row.addWidget(self.btn_ver_badge)
+            ver_row.addStretch(1)
+            sb_lay.addLayout(ver_row)
 
-            right_hdr = QHBoxLayout()
-            right_hdr.setSpacing(8)
-            right_hdr.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+            sb_sep_top = QFrame(self.app_sidebar)
+            sb_sep_top.setObjectName("settingsSep")
+            sb_sep_top.setFrameShape(QFrame.Shape.HLine)
+            sb_lay.addWidget(sb_sep_top)
 
-            self.btn_update = QPushButton("", self)
-            self.btn_update.setObjectName("btnUpdateIdle")
-            self.btn_update.setFixedSize(30, 30)
-            self.btn_update.setIconSize(QSize(22, 22))
-            self.btn_update.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            self.btn_update.setEnabled(False)
-            self.btn_update.clicked.connect(self.open_updates_dialog)
-            right_hdr.addWidget(self.btn_update)
-
-            self.btn_lang = QPushButton("En / 中文  ▾", self)
-            self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_lang.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            self.btn_lang.setFixedHeight(30)
-            self.btn_lang.clicked.connect(self._open_lang_menu)
-            right_hdr.addWidget(self.btn_lang)
-
-            self.btn_theme = QPushButton("", self)
-            self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_theme.setFixedSize(36, 30)
-            self.btn_theme.setIconSize(QSize(16, 16))
-            self.btn_theme.clicked.connect(self.toggle_theme)
-            right_hdr.addWidget(self.btn_theme)
-
-            hdr_row.addLayout(right_hdr)
-            root.addLayout(hdr_row)
-
-            # --- VERTICAL SPLITTER: TOP (MAIN CARD + ACTION ROW) + BOTTOM LOG CARD ---
-            self.v_splitter = ThemedSplitter(Qt.Orientation.Vertical, self)
-            self.v_splitter.setHandleWidth(12)
-            self.v_splitter.setChildrenCollapsible(False)
-            self.v_splitter.setOpaqueResize(True)
-
-            # Main page container (Main Card)
-            top_wrap = QWidget(self)
-            self.top_wrap = top_wrap
-            top_wrap.setMinimumHeight(64)
-            top_lay = QVBoxLayout(top_wrap)
-            top_lay.setContentsMargins(0, 0, 0, 0)
-            top_lay.setSpacing(0)
-
-            # Card 1: Ports / Subs / Settings
-            self.main_card = QFrame(top_wrap)
-            self.main_card.setObjectName("card")
-            self.main_card.setMinimumHeight(62)
-            mc_lay = QVBoxLayout(self.main_card)
-            mc_lay.setContentsMargins(12, 10, 12, 10)
-            mc_lay.setSpacing(8)
-
-            # Card 1 Header: Tabs (with inline +) + Always-visible Core/Sync/Ping Icon Buttons
-            card_hdr = QHBoxLayout()
-            card_hdr.setSpacing(8)
-
+            # Vertical navigation items: Ports (+) and dynamic Modules (e.g. Unlocker)
             self.tab_group = QButtonGroup(self)
             self.tab_group.setExclusive(True)
-            self.tabs_bar_layout = QHBoxLayout()
-            self.tabs_bar_layout.setSpacing(8)
+            self.tabs_bar_layout = QVBoxLayout()
+            self.tabs_bar_layout.setContentsMargins(0, 4, 0, 0)
+            self.tabs_bar_layout.setSpacing(4)
             self.tab_buttons: list[QPushButton] = []
-            for tab_idx in range(3):
-                tb = QPushButton("", self.main_card)
-                tb.setObjectName("tabBtnPlus" if tab_idx in (0, 1) else "tabBtn")
-                tb.setCheckable(True)
-                tb.setCursor(Qt.CursorShape.PointingHandCursor)
-                tb.clicked.connect(lambda _ch=False, i=tab_idx: self._switch_main_tab(i))
-                if tab_idx in (0, 1):
-                    tb_lay = QHBoxLayout(tb)
-                    tb_lay.setContentsMargins(0, 0, 7, 0)
-                    tb_lay.setSpacing(0)
-                    tb_lay.addStretch(1)
-                    plus_btn = QPushButton("+", tb)
-                    plus_btn.setObjectName("tabPlusBtn")
-                    plus_btn.setFixedSize(26, 26)
-                    plus_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                    plus_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-                    add_kind = "port" if tab_idx == 0 else "sub"
-                    plus_btn.clicked.connect(lambda _ch=False, k=add_kind: self.open_add_dialog(k))
-                    tb_lay.addWidget(plus_btn)
-                self.tab_group.addButton(tb, tab_idx)
-                self.tabs_bar_layout.addWidget(tb)
-                self.tab_buttons.append(tb)
+
+            tb_ports = QPushButton("", self.app_sidebar)
+            tb_ports.setObjectName("appNavBtnPlus")
+            tb_ports.setCheckable(True)
+            tb_ports.setIcon(self.icons["servers"])
+            tb_ports.setIconSize(QSize(15, 15))
+            tb_ports.setFixedHeight(34)
+            tb_ports.setCursor(Qt.CursorShape.PointingHandCursor)
+            tb_ports.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            tb_ports.clicked.connect(lambda _ch=False: self._switch_main_tab(0))
+
+            tb_lay = QHBoxLayout(tb_ports)
+            tb_lay.setContentsMargins(0, 0, 6, 0)
+            tb_lay.setSpacing(0)
+            tb_lay.addStretch(1)
+            plus_btn = QPushButton("", tb_ports)
+            plus_btn.setObjectName("appNavPlusBtn")
+            plus_btn.setFixedSize(22, 22)
+            plus_btn.setIcon(self.icons["nav_plus_green"])
+            plus_btn.setIconSize(QSize(12, 12))
+            plus_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            plus_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            plus_btn.clicked.connect(lambda _ch=False: self.open_add_dialog("port"))
+            tb_lay.addWidget(plus_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+
+            self.tab_group.addButton(tb_ports, 0)
+            self.tabs_bar_layout.addWidget(tb_ports)
+            self.tab_buttons.append(tb_ports)
             self.tab_buttons[0].setChecked(True)
-            card_hdr.addLayout(self.tabs_bar_layout)
+            sb_lay.addLayout(self.tabs_bar_layout)
 
-            card_hdr.addStretch(1)
+            sb_lay.addStretch(1)
 
-            hdr_acts = QHBoxLayout()
-            hdr_acts.setSpacing(6)
+            # Bottom of sidebar: Settings button (opens modal overlay on top of window)
+            sb_sep_bot = QFrame(self.app_sidebar)
+            sb_sep_bot.setObjectName("settingsSep")
+            sb_sep_bot.setFrameShape(QFrame.Shape.HLine)
+            sb_lay.addWidget(sb_sep_bot)
 
-            self.btn_start = QPushButton("", self.main_card)
+            self.btn_open_settings = QPushButton("", self.app_sidebar)
+            self.btn_open_settings.setObjectName("appNavBtn")
+            self.btn_open_settings.setIcon(self.icons["settings"])
+            self.btn_open_settings.setIconSize(QSize(15, 15))
+            self.btn_open_settings.setFixedHeight(34)
+            self.btn_open_settings.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_open_settings.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_open_settings.clicked.connect(lambda: self.open_settings_overlay(0))
+            sb_lay.addWidget(self.btn_open_settings)
+
+            shell.addWidget(self.app_sidebar)
+
+            # --- RIGHT MAIN AREA (Top Bar + Vertical Splitter [Main Card + Log Card]) ---
+            right_wrap = QWidget(central)
+            root = QVBoxLayout(right_wrap)
+            root.setContentsMargins(10, 8, 10, 6)
+            root.setSpacing(8)
+            shell.addWidget(right_wrap, 1)
+
+            # --- COMPACT TOP BAR ---
+            hdr_row = QHBoxLayout()
+            hdr_row.setSpacing(8)
+
+            self.lbl_active_section = QLabel("", right_wrap)
+            self.lbl_active_section.setObjectName("activeSectionLbl")
+            hdr_row.addWidget(self.lbl_active_section, 1)
+
+            right_hdr = QHBoxLayout()
+            right_hdr.setSpacing(6)
+            right_hdr.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight)
+
+            self.btn_hdr_cloud_pull = QPushButton("", right_wrap)
+            self.btn_hdr_cloud_pull.setObjectName("hdrActBtn")
+            self.btn_hdr_cloud_pull.setFixedSize(30, 30)
+            self.btn_hdr_cloud_pull.setIconSize(QSize(19, 19))
+            self.btn_hdr_cloud_pull.setIcon(self.icons["act_cloud_pull"])
+            self.btn_hdr_cloud_pull.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_hdr_cloud_pull.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_hdr_cloud_pull.clicked.connect(self._on_header_cloud_pull_clicked)
+
+            self.btn_hdr_cloud_push = QPushButton("", right_wrap)
+            self.btn_hdr_cloud_push.setObjectName("hdrActBtn")
+            self.btn_hdr_cloud_push.setFixedSize(30, 30)
+            self.btn_hdr_cloud_push.setIconSize(QSize(19, 19))
+            self.btn_hdr_cloud_push.setIcon(self.icons["act_cloud_push"])
+            self.btn_hdr_cloud_push.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_hdr_cloud_push.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_hdr_cloud_push.clicked.connect(self._on_header_cloud_push_clicked)
+
+            self.btn_start = QPushButton("", right_wrap)
             self.btn_start.setObjectName("hdrActPlay")
             self.btn_start.setFixedSize(30, 30)
             self.btn_start.setIconSize(QSize(17, 17))
@@ -2995,7 +3494,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_start.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_start.clicked.connect(self.start_engine_action)
 
-            self.btn_stop = QPushButton("", self.main_card)
+            self.btn_stop = QPushButton("", right_wrap)
             self.btn_stop.setObjectName("hdrActStop")
             self.btn_stop.setFixedSize(30, 30)
             self.btn_stop.setIconSize(QSize(16, 16))
@@ -3004,7 +3503,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_stop.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_stop.clicked.connect(self.stop_engine_action)
 
-            self.btn_sync = QPushButton("", self.main_card)
+            self.btn_sync = QPushButton("", right_wrap)
             self.btn_sync.setObjectName("hdrActBtn")
             self.btn_sync.setFixedSize(30, 30)
             self.btn_sync.setIconSize(QSize(17, 17))
@@ -3013,7 +3512,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_sync.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_sync.clicked.connect(lambda: self.run_bg(ctrl.sync_subscriptions))
 
-            self.btn_ping = QPushButton("", self.main_card)
+            self.btn_ping = QPushButton("", right_wrap)
             self.btn_ping.setObjectName("hdrActBtn")
             self.btn_ping.setFixedSize(30, 30)
             self.btn_ping.setIconSize(QSize(18, 18))
@@ -3022,11 +3521,73 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_ping.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_ping.clicked.connect(self.smart_ping)
 
-            for b in (self.btn_start, self.btn_stop, self.btn_sync, self.btn_ping):
-                hdr_acts.addWidget(b)
-            card_hdr.addLayout(hdr_acts)
+            for b in (
+                self.btn_hdr_cloud_pull,
+                self.btn_hdr_cloud_push,
+                self.btn_start,
+                self.btn_stop,
+                self.btn_sync,
+                self.btn_ping,
+            ):
+                right_hdr.addWidget(b)
 
-            mc_lay.addLayout(card_hdr)
+            right_hdr.addSpacing(4)
+
+            self.btn_update = QPushButton("", right_wrap)
+            self.btn_update.setObjectName("btnUpdateIdle")
+            self.btn_update.setFixedSize(30, 30)
+            self.btn_update.setIconSize(QSize(22, 22))
+            self.btn_update.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_update.setEnabled(False)
+            self.btn_update.clicked.connect(self.open_updates_dialog)
+            right_hdr.addWidget(self.btn_update)
+
+            self.btn_lang = QPushButton("En / 中文  ▾", right_wrap)
+            self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_lang.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_lang.setFixedHeight(30)
+            self.btn_lang.clicked.connect(self._open_lang_menu)
+            right_hdr.addWidget(self.btn_lang)
+
+            self.btn_theme = QPushButton("", right_wrap)
+            self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_theme.setFixedSize(34, 30)
+            self.btn_theme.setIconSize(QSize(16, 16))
+            self.btn_theme.clicked.connect(self.toggle_theme)
+            right_hdr.addWidget(self.btn_theme)
+
+            self.btn_github = QPushButton("", right_wrap)
+            self.btn_github.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_github.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_github.setFixedSize(34, 30)
+            self.btn_github.setIconSize(QSize(17, 17))
+            self.btn_github.clicked.connect(self._on_header_github_clicked)
+            right_hdr.addWidget(self.btn_github)
+
+            hdr_row.addLayout(right_hdr)
+            root.addLayout(hdr_row)
+
+            # --- VERTICAL SPLITTER: TOP (MAIN CARD) + BOTTOM LOG CARD ---
+            self.v_splitter = ThemedSplitter(Qt.Orientation.Vertical, right_wrap)
+            self.v_splitter.setHandleWidth(10)
+            self.v_splitter.setChildrenCollapsible(False)
+            self.v_splitter.setOpaqueResize(True)
+
+            # Main page container (Main Card)
+            top_wrap = QWidget(right_wrap)
+            self.top_wrap = top_wrap
+            top_wrap.setMinimumHeight(64)
+            top_lay = QVBoxLayout(top_wrap)
+            top_lay.setContentsMargins(0, 0, 0, 0)
+            top_lay.setSpacing(0)
+
+            # Card 1: Ports / Subs / Modules content
+            self.main_card = QFrame(top_wrap)
+            self.main_card.setObjectName("card")
+            self.main_card.setMinimumHeight(62)
+            mc_lay = QVBoxLayout(self.main_card)
+            mc_lay.setContentsMargins(10, 10, 10, 10)
+            mc_lay.setSpacing(6)
 
             # Stacked Pages inside Main Card
             self.main_stack = QStackedWidget(self.main_card)
@@ -3067,12 +3628,9 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self._build_tab_subs()
             self._build_tab_settings()
+            self._build_module_overlay()
 
-            for page in (self.page_subs, self.page_settings_scroll):
-                page.setMinimumHeight(0)
             self.main_stack.addWidget(self.ports_tree)
-            self.main_stack.addWidget(self.page_subs)
-            self.main_stack.addWidget(self.page_settings_scroll)
             mc_lay.addWidget(self.main_stack, 1)
 
             top_lay.addWidget(self.main_card, 1)
@@ -3081,26 +3639,11 @@ def run_gui(start_minimized: bool = False) -> int:
             # --- BOTTOM CARD: LOG CONSOLE (visible in every tab; click title for full-screen) ---
             self._build_log_card()
             self.v_splitter.addWidget(self.log_card)
-            self.v_splitter.setSizes([410, 175])
+            self.v_splitter.setSizes([430, 175])
             root.addWidget(self.v_splitter, 1)
 
-            # --- FOOTER BAR (Settings path + live status) ---
-            footer = QHBoxLayout()
-            footer.setContentsMargins(2, 0, 2, 0)
-            footer.setSpacing(10)
-
-            self.btn_footer_path = QPushButton("", self)
-            self.btn_footer_path.setObjectName("footerLink")
-            self.btn_footer_path.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.btn_footer_path.clicked.connect(lambda: _open_folder_in_os(get_data_dir()))
-            footer.addWidget(self.btn_footer_path, 1)
-
-            self.status_msg_lbl = QLabel(self.t("ready"), self)
-            self.status_msg_lbl.setObjectName("footerStatus")
-            self.status_msg_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            footer.addWidget(self.status_msg_lbl)
-
-            root.addLayout(footer)
+            self.btn_footer_path = None
+            self.status_msg_lbl = None
             self._apply_hand_cursors(self)
 
         def _style_menu_tree(self, menu: QMenu) -> None:
@@ -3174,21 +3717,25 @@ def run_gui(start_minimized: bool = False) -> int:
                 Qt.CursorShape.PointingHandCursor if enabled else Qt.CursorShape.ArrowCursor
             )
 
+        def _update_active_section_title(self) -> None:
+            if not hasattr(self, "lbl_active_section"):
+                return
+            idx = self.main_stack.currentIndex()
+            if idx == 0:
+                self.lbl_active_section.setText(self.t("menu_ports"))
+            else:
+                w = self.main_stack.widget(idx)
+                if isinstance(w, ExtensionTabWidget):
+                    mod = plugin_mgr.get_module(w.mod_id)
+                    title = localize_text(mod.get("name"), self.lang_code) if mod else w.mod_id
+                    self.lbl_active_section.setText(title or w.mod_id)
+
         def _switch_main_tab(self, idx: int) -> None:
-            if idx == 1 and self.main_stack.currentIndex() == 1 and hasattr(self, "subs_stack"):
-                if self.subs_stack.currentIndex() != 0:
-                    self._close_sub_servers()
             if idx == 0 and self._ports_dirty:
                 self._ports_dirty = False
                 self.render_ports_table()
-            elif idx == 1 and hasattr(self, "subs_stack"):
-                if self.subs_stack.currentIndex() == 0 and self._subs_dirty:
-                    self._subs_dirty = False
-                    self.render_subs_table()
-                elif self.subs_stack.currentIndex() == 1 and self._profs_dirty:
-                    self._profs_dirty = False
-                    self.render_profiles_table()
             self.main_stack.setCurrentIndex(idx)
+            self._update_active_section_title()
             w = self.main_stack.widget(idx)
             if isinstance(w, ExtensionTabWidget):
                 w.ensure_initial_refresh()
@@ -3206,26 +3753,162 @@ def run_gui(start_minimized: bool = False) -> int:
                 sc.activated.connect(callback)
 
         def _build_tab_settings(self) -> None:
-            self.page_settings_scroll = QScrollArea(self)
-            self.page_settings_scroll.setWidgetResizable(True)
-            self.page_settings_scroll.setFrameShape(QFrame.Shape.NoFrame)
-            self.page_settings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            self.page_settings_scroll.setStyleSheet("QScrollArea { background: transparent; }")
-            self.page_settings = QWidget()
-            self.page_settings.setObjectName("settingsPage")
-            self.page_settings.setStyleSheet("QWidget#settingsPage { background: transparent; }")
-            self.page_settings_scroll.setWidget(self.page_settings)
-            self.page_settings_scroll.viewport().setAutoFillBackground(False)
-            lay = QVBoxLayout(self.page_settings)
-            lay.setContentsMargins(8, 6, 8, 6)
-            lay.setSpacing(8)
+            # Antigravity-style modal Settings overlay on top of the main window
+            self.settings_overlay = SettingsOverlay(self, dark_mode=(self.theme_mode == "dark"))
+            ov_lay = QVBoxLayout(self.settings_overlay)
+            ov_lay.setContentsMargins(36, 28, 36, 28)
+            ov_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+            self.settings_modal = QFrame(self.settings_overlay)
+            self.settings_modal.setObjectName("settingsModal")
+            self.settings_modal.setMinimumSize(640, 440)
+            self.settings_modal.setMaximumSize(860, 580)
+            self.settings_modal.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            self.settings_overlay.modal_card = self.settings_modal
+            ov_lay.addWidget(self.settings_modal)
+
+            self.page_settings_scroll = self.settings_modal
+            root_lay = QHBoxLayout(self.settings_modal)
+            root_lay.setContentsMargins(0, 0, 0, 0)
+            root_lay.setSpacing(0)
+
+            # --- Left Navigation Sidebar inside Settings Modal ---
+            self.settings_sidebar = QFrame(self.settings_modal)
+            self.settings_sidebar.setObjectName("settingsSidebar")
+            self.settings_sidebar.setFixedWidth(190)
+            nav_lay = QVBoxLayout(self.settings_sidebar)
+            nav_lay.setContentsMargins(10, 12, 10, 10)
+            nav_lay.setSpacing(4)
+
+            self.lbl_set_nav_sec = QLabel(self.settings_sidebar)
+            self.lbl_set_nav_sec.setObjectName("settingsNavSection")
+            nav_lay.addWidget(self.lbl_set_nav_sec)
+
+            self.settings_nav_group = QButtonGroup(self)
+            self.settings_nav_group.setExclusive(True)
+            self.settings_nav_btns: list[QPushButton] = []
+
+            nb_gen = QPushButton("", self.settings_sidebar)
+            nb_gen.setObjectName("settingsNavBtn")
+            nb_gen.setCheckable(True)
+            nb_gen.setIcon(self.icons["settings"])
+            nb_gen.setIconSize(QSize(15, 15))
+            nb_gen.setFixedHeight(32)
+            nb_gen.setCursor(Qt.CursorShape.PointingHandCursor)
+            nb_gen.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            nb_gen.clicked.connect(lambda: self._switch_settings_section(0))
+            self.settings_nav_group.addButton(nb_gen, 0)
+            nav_lay.addWidget(nb_gen)
+
+            nb_subs = QPushButton("", self.settings_sidebar)
+            nb_subs.setObjectName("settingsNavBtn")
+            nb_subs.setCheckable(True)
+            nb_subs.setIcon(self.icons["subs"])
+            nb_subs.setIconSize(QSize(15, 15))
+            nb_subs.setFixedHeight(32)
+            nb_subs.setCursor(Qt.CursorShape.PointingHandCursor)
+            nb_subs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            nb_subs.clicked.connect(lambda: self._switch_settings_section(3))
+            self.settings_nav_group.addButton(nb_subs, 3)
+            nav_lay.addWidget(nb_subs)
+
+            nb_ext = QPushButton("", self.settings_sidebar)
+            nb_ext.setObjectName("settingsNavBtn")
+            nb_ext.setCheckable(True)
+            nb_ext.setIcon(self.icons["servers"])
+            nb_ext.setIconSize(QSize(15, 15))
+            nb_ext.setFixedHeight(32)
+            nb_ext.setCursor(Qt.CursorShape.PointingHandCursor)
+            nb_ext.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            nb_ext.clicked.connect(lambda: self._switch_settings_section(2))
+            self.settings_nav_group.addButton(nb_ext, 2)
+            nav_lay.addWidget(nb_ext)
+
+            nav_lay.addStretch(1)
+
+            acc_sep = QFrame(self.settings_sidebar)
+            acc_sep.setObjectName("settingsSep")
+            acc_sep.setFrameShape(QFrame.Shape.HLine)
+            nav_lay.addWidget(acc_sep)
+
+            self.btn_set_account = QPushButton("", self.settings_sidebar)
+            self.btn_set_account.setObjectName("settingsAccountBtn")
+            self.btn_set_account.setCheckable(True)
+            self.btn_set_account.setIconSize(QSize(18, 18))
+            self.btn_set_account.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_set_account.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_set_account.clicked.connect(lambda: self._switch_settings_section(1))
+            self.settings_nav_group.addButton(self.btn_set_account, 1)
+            nav_lay.addWidget(self.btn_set_account)
+
+            # Indexed by settings_stack page: 0=General, 1=Cloud(bottom account), 2=Modules, 3=Subscriptions
+            self.settings_nav_btns = [nb_gen, self.btn_set_account, nb_ext, nb_subs]
+            self.settings_nav_btns[0].setChecked(True)
+
+            root_lay.addWidget(self.settings_sidebar)
+
+            # --- Right Content Column (Close X button + Content Stack) ---
+            right_col = QWidget(self.settings_modal)
+            right_col.setStyleSheet("background: transparent;")
+            rc_lay = QVBoxLayout(right_col)
+            rc_lay.setContentsMargins(18, 10, 14, 12)
+            rc_lay.setSpacing(4)
+
+            close_bar = QHBoxLayout()
+            close_bar.setContentsMargins(0, 0, 0, 0)
+            close_bar.addStretch(1)
+            self.btn_settings_close = QPushButton("✕", right_col)
+            self.btn_settings_close.setObjectName("settingsCloseBtn")
+            self.btn_settings_close.setFixedSize(28, 28)
+            self.btn_settings_close.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_settings_close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_settings_close.clicked.connect(self.close_settings_overlay)
+            close_bar.addWidget(self.btn_settings_close)
+            rc_lay.addLayout(close_bar)
+
+            self.settings_stack = QStackedWidget(right_col)
+            self.settings_stack.setMinimumHeight(0)
+            rc_lay.addWidget(self.settings_stack, 1)
+            root_lay.addWidget(right_col, 1)
+
+            def _make_section_scroll() -> tuple[QScrollArea, QWidget, QVBoxLayout]:
+                sa = QScrollArea(self.settings_stack)
+                sa.setWidgetResizable(True)
+                sa.setFrameShape(QFrame.Shape.NoFrame)
+                sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+                sa.setStyleSheet("QScrollArea { background: transparent; }")
+                pg = QWidget()
+                pg.setObjectName("settingsPage")
+                pg.setStyleSheet("QWidget#settingsPage { background: transparent; }")
+                sa.setWidget(pg)
+                sa.viewport().setAutoFillBackground(False)
+                v = QVBoxLayout(pg)
+                v.setContentsMargins(4, 2, 8, 8)
+                v.setSpacing(10)
+                return sa, pg, v
 
             cur = store.get_settings()
-            grp = QFrame(self.page_settings)
+            is_dark = self.theme_mode == "dark"
+
+            # ===== Section 0: General =====
+            sa_gen, pg_gen, gen_lay = _make_section_scroll()
+            self.page_settings = pg_gen
+
+            self.lbl_set_gen_title = QLabel(pg_gen)
+            self.lbl_set_gen_title.setObjectName("settingsPageTitle")
+            gen_lay.addWidget(self.lbl_set_gen_title)
+
+            self.lbl_set_gen_desc = QLabel(pg_gen)
+            self.lbl_set_gen_desc.setObjectName("settingsPageDesc")
+            self.lbl_set_gen_desc.setWordWrap(True)
+            gen_lay.addWidget(self.lbl_set_gen_desc)
+
+            grp = QFrame(pg_gen)
             grp.setObjectName("settingsGroup")
-            grp.setMaximumWidth(520)
+            grp.setMaximumWidth(560)
+            grp.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             glay = QVBoxLayout(grp)
-            glay.setContentsMargins(12, 2, 12, 2)
+            glay.setContentsMargins(14, 4, 14, 4)
             glay.setSpacing(0)
 
             def _add_sep() -> None:
@@ -3237,7 +3920,7 @@ def run_gui(start_minimized: bool = False) -> int:
             def _add_row(lbl_widget: QLabel, ctrl_widget: QWidget) -> None:
                 row_w = QWidget(grp)
                 row_w.setStyleSheet("background: transparent;")
-                row_w.setFixedHeight(32)
+                row_w.setFixedHeight(34)
                 rl = QHBoxLayout(row_w)
                 rl.setContentsMargins(0, 0, 0, 0)
                 rl.setSpacing(12)
@@ -3264,7 +3947,6 @@ def run_gui(start_minimized: bool = False) -> int:
             _add_row(self.lbl_set_fp, self.set_fp_cb)
             _add_sep()
 
-            is_dark = self.theme_mode == "dark"
             self.lbl_set_sync = QLabel(grp)
             self.set_sync_cb = PortToggleSwitch(bool(cur.get("sync_enabled", True)), dark_mode=is_dark, parent=grp)
             _add_row(self.lbl_set_sync, self.set_sync_cb)
@@ -3279,38 +3961,158 @@ def run_gui(start_minimized: bool = False) -> int:
             self.set_upd_cb = PortToggleSwitch(bool(cur.get("auto_check_updates", True)), dark_mode=is_dark, parent=grp)
             _add_row(self.lbl_set_upd, self.set_upd_cb)
 
-            lay.addWidget(grp)
+            gen_lay.addWidget(grp)
 
             btn_row = QHBoxLayout()
             btn_row.setSpacing(10)
-            self.btn_set_save = QPushButton(self.page_settings)
+            self.btn_set_save = QPushButton(pg_gen)
             self.btn_set_save.setObjectName("btnPrimary")
+            self.btn_set_save.setFixedHeight(30)
             self.btn_set_save.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_set_save.clicked.connect(self._save_inline_settings)
             btn_row.addWidget(self.btn_set_save)
-            self.lbl_set_saved = QLabel(self.page_settings)
+            self.lbl_set_saved = QLabel(pg_gen)
             self.lbl_set_saved.setObjectName("saveOkLbl")
             self.lbl_set_saved.hide()
             btn_row.addWidget(self.lbl_set_saved)
             btn_row.addStretch(1)
-            lay.addLayout(btn_row)
+            gen_lay.addLayout(btn_row)
+            gen_lay.addStretch(1)
+            self.settings_stack.addWidget(sa_gen)
 
-            # Extensions / Modules card
-            ext_grp = QFrame(self.page_settings)
-            ext_grp.setObjectName("settingsGroup")
-            ext_grp.setMaximumWidth(520)
-            ext_lay = QVBoxLayout(ext_grp)
-            ext_lay.setContentsMargins(12, 10, 12, 10)
-            ext_lay.setSpacing(8)
+            # ===== Section 1: Cloud Sync (GitHub Secret Gist) =====
+            sa_cloud, pg_cloud, cloud_page_lay = _make_section_scroll()
 
-            self.lbl_ext_title = QLabel(ext_grp)
-            self.lbl_ext_title.setStyleSheet("font-size: 12px; font-weight: 700;")
-            ext_lay.addWidget(self.lbl_ext_title)
+            self.lbl_cloud_title = QLabel(pg_cloud)
+            self.lbl_cloud_title.setObjectName("settingsPageTitle")
+            cloud_page_lay.addWidget(self.lbl_cloud_title)
 
-            self.lbl_ext_hint = QLabel(ext_grp)
-            self.lbl_ext_hint.setObjectName("hintLbl")
+            self.lbl_cloud_hint = QLabel(pg_cloud)
+            self.lbl_cloud_hint.setObjectName("settingsPageDesc")
+            self.lbl_cloud_hint.setWordWrap(True)
+            cloud_page_lay.addWidget(self.lbl_cloud_hint)
+
+            cloud_grp = QFrame(pg_cloud)
+            self.cloud_grp = cloud_grp
+            cloud_grp.setObjectName("settingsGroup")
+            cloud_grp.setMaximumWidth(560)
+            cloud_grp.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+            cloud_lay = QVBoxLayout(cloud_grp)
+            cloud_lay.setContentsMargins(14, 12, 14, 12)
+            cloud_lay.setSpacing(10)
+
+            cloud_hdr_row = QHBoxLayout()
+            cloud_hdr_row.setSpacing(8)
+            self.lbl_cloud_badge = QLabel(cloud_grp)
+            self.lbl_cloud_badge.setStyleSheet("font-size: 12px; font-weight: 700;")
+            cloud_hdr_row.addWidget(self.lbl_cloud_badge, 1)
+            self.lbl_cloud_meta = QLabel("", cloud_grp)
+            self.lbl_cloud_meta.setObjectName("hintLbl")
+            self.lbl_cloud_meta.hide()
+            cloud_hdr_row.addWidget(self.lbl_cloud_meta, 0, Qt.AlignmentFlag.AlignRight)
+            cloud_lay.addLayout(cloud_hdr_row)
+
+            cloud_auth_row = QHBoxLayout()
+            cloud_auth_row.setSpacing(8)
+            self.btn_cloud_login = QPushButton(cloud_grp)
+            self.btn_cloud_login.setObjectName("btnPrimary")
+            self.btn_cloud_login.setFixedHeight(30)
+            self.btn_cloud_login.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_cloud_login.clicked.connect(self._on_cloud_login_clicked)
+            cloud_auth_row.addWidget(self.btn_cloud_login)
+
+            self.btn_cloud_pat = QPushButton(cloud_grp)
+            self.btn_cloud_pat.setFixedHeight(30)
+            self.btn_cloud_pat.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_cloud_pat.clicked.connect(self._on_cloud_pat_clicked)
+            cloud_auth_row.addWidget(self.btn_cloud_pat)
+
+            self.btn_cloud_logout = QPushButton(cloud_grp)
+            self.btn_cloud_logout.setFixedHeight(30)
+            self.btn_cloud_logout.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_cloud_logout.clicked.connect(self._on_cloud_logout_clicked)
+            cloud_auth_row.addWidget(self.btn_cloud_logout)
+            cloud_auth_row.addStretch(1)
+            cloud_lay.addLayout(cloud_auth_row)
+
+            self.cloud_actions_box = QWidget(cloud_grp)
+            self.cloud_actions_box.setStyleSheet("background: transparent;")
+            self.cloud_actions_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+            ca_lay = QVBoxLayout(self.cloud_actions_box)
+            ca_lay.setContentsMargins(0, 2, 0, 0)
+            ca_lay.setSpacing(10)
+
+            cloud_sep = QFrame(self.cloud_actions_box)
+            cloud_sep.setObjectName("settingsSep")
+            cloud_sep.setFrameShape(QFrame.Shape.HLine)
+            ca_lay.addWidget(cloud_sep)
+
+            enc_row_w = QWidget(self.cloud_actions_box)
+            enc_row_w.setStyleSheet("background: transparent;")
+            enc_row_w.setFixedHeight(28)
+            enc_row = QHBoxLayout(enc_row_w)
+            enc_row.setContentsMargins(0, 0, 0, 0)
+            enc_row.setSpacing(12)
+            self.lbl_cloud_enc = QLabel(enc_row_w)
+            self.lbl_cloud_enc.setStyleSheet("font-size: 12px;")
+            self.cloud_enc_cb = PortToggleSwitch(
+                bool(cur.get("cloud_use_encryption", False)),
+                dark_mode=is_dark,
+                parent=enc_row_w,
+            )
+            self.cloud_enc_cb.toggled.connect(self._on_cloud_enc_toggled)
+            enc_row.addWidget(self.lbl_cloud_enc, 1)
+            enc_row.addWidget(self.cloud_enc_cb, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            ca_lay.addWidget(enc_row_w)
+
+            sync_btn_row = QHBoxLayout()
+            sync_btn_row.setSpacing(8)
+            self.btn_cloud_push = QPushButton(self.cloud_actions_box)
+            self.btn_cloud_push.setObjectName("btnPrimary")
+            self.btn_cloud_push.setFixedHeight(30)
+            self.btn_cloud_push.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_cloud_push.clicked.connect(lambda: self._on_cloud_push_clicked(force=False))
+            sync_btn_row.addWidget(self.btn_cloud_push)
+
+            self.btn_cloud_pull = QPushButton(self.cloud_actions_box)
+            self.btn_cloud_pull.setFixedHeight(30)
+            self.btn_cloud_pull.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_cloud_pull.clicked.connect(self._on_cloud_pull_clicked)
+            sync_btn_row.addWidget(self.btn_cloud_pull)
+            sync_btn_row.addStretch(1)
+            ca_lay.addLayout(sync_btn_row)
+
+            cloud_lay.addWidget(self.cloud_actions_box)
+
+            self.lbl_cloud_status = QLabel("", cloud_grp)
+            self.lbl_cloud_status.setObjectName("hintLbl")
+            self.lbl_cloud_status.setWordWrap(True)
+            self.lbl_cloud_status.hide()
+            cloud_lay.addWidget(self.lbl_cloud_status)
+
+            cloud_page_lay.addWidget(cloud_grp)
+            cloud_page_lay.addStretch(1)
+            self.settings_stack.addWidget(sa_cloud)
+
+            # ===== Section 2: Extensions / Modules =====
+            sa_ext, pg_ext, ext_page_lay = _make_section_scroll()
+
+            self.lbl_ext_title = QLabel(pg_ext)
+            self.lbl_ext_title.setObjectName("settingsPageTitle")
+            ext_page_lay.addWidget(self.lbl_ext_title)
+
+            self.lbl_ext_hint = QLabel(pg_ext)
+            self.lbl_ext_hint.setObjectName("settingsPageDesc")
             self.lbl_ext_hint.setWordWrap(True)
-            ext_lay.addWidget(self.lbl_ext_hint)
+            ext_page_lay.addWidget(self.lbl_ext_hint)
+
+            ext_grp = QFrame(pg_ext)
+            ext_grp.setObjectName("settingsGroup")
+            ext_grp.setMaximumWidth(560)
+            ext_grp.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+            ext_lay = QVBoxLayout(ext_grp)
+            ext_lay.setContentsMargins(14, 12, 14, 12)
+            ext_lay.setSpacing(8)
 
             ext_input_row = QHBoxLayout()
             ext_input_row.setSpacing(6)
@@ -3319,6 +4121,7 @@ def run_gui(start_minimized: bool = False) -> int:
             ext_input_row.addWidget(self.ext_key_input, 1)
             self.btn_ext_add = QPushButton(ext_grp)
             self.btn_ext_add.setObjectName("btnPrimary")
+            self.btn_ext_add.setFixedHeight(28)
             self.btn_ext_add.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_ext_add.clicked.connect(self._on_ext_add_clicked)
             ext_input_row.addWidget(self.btn_ext_add)
@@ -3337,22 +4140,121 @@ def run_gui(start_minimized: bool = False) -> int:
             self.ext_list_layout.setSpacing(6)
             ext_lay.addWidget(self.ext_list_container)
 
-            lay.addWidget(ext_grp)
-            lay.addStretch(1)
+            ext_page_lay.addWidget(ext_grp)
+            ext_page_lay.addStretch(1)
+            self.settings_stack.addWidget(sa_ext)
+
+            # ===== Section 3: Subscriptions =====
+            pg_subs_wrap = QWidget(self.settings_stack)
+            pg_subs_wrap.setStyleSheet("background: transparent;")
+            subs_wrap_lay = QVBoxLayout(pg_subs_wrap)
+            subs_wrap_lay.setContentsMargins(4, 0, 4, 4)
+            subs_wrap_lay.setSpacing(6)
+            self.lbl_set_subs_title = QLabel(pg_subs_wrap)
+            self.lbl_set_subs_title.setObjectName("settingsPageTitle")
+            subs_wrap_lay.addWidget(self.lbl_set_subs_title)
+            self.page_subs.setParent(pg_subs_wrap)
+            self.page_subs.setMinimumHeight(0)
+            subs_wrap_lay.addWidget(self.page_subs, 1)
+            self.settings_stack.addWidget(pg_subs_wrap)
+
+        def _switch_settings_section(self, idx: int) -> None:
+            if not hasattr(self, "settings_stack"):
+                return
+            if 0 <= idx < self.settings_stack.count():
+                if idx == 3 and self.settings_stack.currentIndex() == 3 and hasattr(self, "subs_stack"):
+                    if self.subs_stack.currentIndex() != 0:
+                        self._close_sub_servers()
+                self.settings_stack.setCurrentIndex(idx)
+                if idx < len(self.settings_nav_btns):
+                    self.settings_nav_btns[idx].setChecked(True)
+                if idx == 3 and hasattr(self, "subs_stack"):
+                    if self.subs_stack.currentIndex() == 0 and self._subs_dirty:
+                        self._subs_dirty = False
+                        self.render_subs_table()
+                    elif self.subs_stack.currentIndex() == 1 and self._profs_dirty:
+                        self._profs_dirty = False
+                        self.render_profiles_table()
+
+        def _build_module_overlay(self) -> None:
+            """Modal overlay for installed extension modules (e.g. Unlocker), styled like Settings overlay."""
+            self.module_overlay = SettingsOverlay(self, dark_mode=(self.theme_mode == "dark"))
+            ov_lay = QVBoxLayout(self.module_overlay)
+            ov_lay.setContentsMargins(32, 24, 32, 24)
+            ov_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+            self.module_modal = QFrame(self.module_overlay)
+            self.module_modal.setObjectName("settingsModal")
+            self.module_modal.setMinimumSize(660, 460)
+            self.module_modal.setMaximumSize(920, 620)
+            self.module_modal.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            self.module_overlay.modal_card = self.module_modal
+            ov_lay.addWidget(self.module_modal)
+
+            mlay = QVBoxLayout(self.module_modal)
+            mlay.setContentsMargins(16, 10, 14, 14)
+            mlay.setSpacing(6)
+
+            hdr = QHBoxLayout()
+            hdr.setContentsMargins(2, 0, 0, 0)
+            hdr.setSpacing(8)
+            self.lbl_module_modal_title = QLabel("", self.module_modal)
+            self.lbl_module_modal_title.setObjectName("settingsPageTitle")
+            hdr.addWidget(self.lbl_module_modal_title, 1)
+
+            self.btn_module_close = QPushButton("✕", self.module_modal)
+            self.btn_module_close.setObjectName("settingsCloseBtn")
+            self.btn_module_close.setFixedSize(28, 28)
+            self.btn_module_close.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_module_close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.btn_module_close.clicked.connect(self.close_module_overlay)
+            hdr.addWidget(self.btn_module_close)
+            mlay.addLayout(hdr)
+
+            sep = QFrame(self.module_modal)
+            sep.setObjectName("settingsSep")
+            sep.setFrameShape(QFrame.Shape.HLine)
+            mlay.addWidget(sep)
+
+            self.module_stack = QStackedWidget(self.module_modal)
+            self.module_stack.setMinimumHeight(0)
+            mlay.addWidget(self.module_stack, 1)
+
+        def open_settings_overlay(self, section: int | None = None) -> None:
+            if not hasattr(self, "settings_overlay"):
+                return
+            self.close_module_overlay()
+            if section is not None:
+                self._switch_settings_section(section)
+            self._refresh_cloud_ui()
+            self.settings_overlay.dark_mode = self.theme_mode == "dark"
+            self.settings_overlay.setGeometry(self.rect())
+            self.settings_overlay.show()
+            self.settings_overlay.raise_()
+
+        def close_settings_overlay(self) -> None:
+            if hasattr(self, "settings_overlay"):
+                self.settings_overlay.hide()
+
+        def close_module_overlay(self) -> None:
+            if hasattr(self, "module_overlay"):
+                self.module_overlay.hide()
 
         def _rebuild_extension_tabs(self, select_mod_id: str | None = None) -> None:
-            prev_widget = self.main_stack.currentWidget()
-            prev_mod_id = prev_widget.mod_id if isinstance(prev_widget, ExtensionTabWidget) else None
+            prev_mod_id: str | None = None
+            if hasattr(self, "module_overlay") and self.module_overlay.isVisible():
+                cur_w = self.module_stack.currentWidget()
+                if isinstance(cur_w, ExtensionTabWidget):
+                    prev_mod_id = cur_w.mod_id
 
             for entry in list(self.ext_tabs.values()):
                 btn = entry.get("btn")
                 page = entry.get("page")
                 if btn is not None:
-                    self.tab_group.removeButton(btn)
                     self.tabs_bar_layout.removeWidget(btn)
                     btn.deleteLater()
                 if page is not None:
-                    self.main_stack.removeWidget(page)
+                    self.module_stack.removeWidget(page)
                     page.deleteLater()
             self.ext_tabs.clear()
 
@@ -3363,39 +4265,47 @@ def run_gui(start_minimized: bool = False) -> int:
                     continue
                 page = ExtensionTabWidget(self, mod)
                 page.setMinimumHeight(0)
-                self.main_stack.addWidget(page)
+                self.module_stack.addWidget(page)
 
                 tab_label = localize_text(mod.get("name"), self.lang_code) or mod_id
-                btn = QPushButton(tab_label, self.main_card)
-                btn.setObjectName("tabBtn")
-                btn.setCheckable(True)
+                btn = QPushButton(tab_label, self.app_sidebar)
+                btn.setObjectName("appNavBtn")
+                btn.setIcon(self.icons["lock_lan"])
+                btn.setIconSize(QSize(15, 15))
+                btn.setFixedHeight(34)
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                btn.clicked.connect(lambda _ch=False, p=page: self._switch_main_tab(self.main_stack.indexOf(p)))
-                self.tab_group.addButton(btn)
+                btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                btn.clicked.connect(lambda _ch=False, mid=mod_id: self._open_ext_tab(mid))
                 self.tabs_bar_layout.addWidget(btn)
 
                 self.ext_tabs[mod_id] = {"btn": btn, "page": page}
 
             self._render_ext_settings_list()
-            self._apply_hand_cursors(self.main_card)
+            self._apply_hand_cursors(self.app_sidebar)
 
             target_id = select_mod_id or prev_mod_id
             if target_id and target_id in self.ext_tabs:
                 self._open_ext_tab(target_id)
             elif prev_mod_id is not None:
-                self.tab_buttons[2].setChecked(True)
-                self._switch_main_tab(2)
+                self.close_module_overlay()
 
         def _open_ext_tab(self, mod_id: str) -> None:
             entry = self.ext_tabs.get(mod_id)
             if not entry:
                 return
-            btn = entry["btn"]
+            self.close_settings_overlay()
             page = entry["page"]
-            idx = self.main_stack.indexOf(page)
+            idx = self.module_stack.indexOf(page)
             if idx >= 0:
-                btn.setChecked(True)
-                self._switch_main_tab(idx)
+                mod = plugin_mgr.get_module(mod_id)
+                title = localize_text(mod.get("name"), self.lang_code) if mod else mod_id
+                self.lbl_module_modal_title.setText(title or mod_id)
+                self.module_stack.setCurrentIndex(idx)
+                page.ensure_initial_refresh()
+                self.module_overlay.dark_mode = self.theme_mode == "dark"
+                self.module_overlay.setGeometry(self.rect())
+                self.module_overlay.show()
+                self.module_overlay.raise_()
 
         def _render_ext_settings_list(self) -> None:
             if not hasattr(self, "ext_list_layout"):
@@ -3543,6 +4453,495 @@ def run_gui(start_minimized: bool = False) -> int:
             self.set_status(msg)
             self._rebuild_extension_tabs()
 
+        def _get_cloud_proxy(self) -> Any:
+            try:
+                targets = ctrl.get_active_proxy_targets()
+                return targets[0] if targets else None
+            except Exception:
+                return None
+
+        def _set_cloud_status(self, text: str, *, is_error: bool = False) -> None:
+            if not hasattr(self, "lbl_cloud_status"):
+                return
+            if not text:
+                self.lbl_cloud_status.hide()
+                return
+            self.lbl_cloud_status.setText(text)
+            if is_error:
+                color = "#f87171" if self.theme_mode == "dark" else "#b91c1c"
+                self.lbl_cloud_status.setStyleSheet(f"color: {color}; font-size: 11px;")
+            else:
+                self.lbl_cloud_status.setStyleSheet("")
+            self.lbl_cloud_status.show()
+
+        def _set_cloud_busy(self, busy: bool) -> None:
+            self._cloud_busy = bool(busy)
+            for name in (
+                "btn_cloud_login",
+                "btn_cloud_pat",
+                "btn_cloud_logout",
+                "btn_cloud_push",
+                "btn_cloud_pull",
+                "btn_hdr_cloud_push",
+                "btn_hdr_cloud_pull",
+            ):
+                btn = getattr(self, name, None)
+                if btn is not None:
+                    btn.setEnabled(not self._cloud_busy)
+
+        def _on_header_github_clicked(self) -> None:
+            pub = store.get_public_settings()
+            if not pub.get("has_cloud_token"):
+                self._on_cloud_login_clicked()
+                return
+            self.open_settings_overlay(1)
+
+        def _on_header_cloud_push_clicked(self) -> None:
+            if not store.get_public_settings().get("has_cloud_token"):
+                self._on_cloud_login_clicked()
+                return
+            self._on_cloud_push_clicked(force=False)
+
+        def _on_header_cloud_pull_clicked(self) -> None:
+            if not store.get_public_settings().get("has_cloud_token"):
+                self._on_cloud_login_clicked()
+                return
+            self._on_cloud_pull_clicked()
+
+        def _refresh_cloud_ui(self) -> None:
+            if not hasattr(self, "lbl_cloud_badge"):
+                return
+            pub = store.get_public_settings()
+            connected = bool(pub.get("has_cloud_token"))
+            user = str(pub.get("cloud_github_user") or "").strip()
+            last_sync = str(pub.get("cloud_last_sync") or "").strip()
+            last_rev = int(pub.get("cloud_last_revision") or 0)
+
+            if hasattr(self, "btn_github"):
+                is_dark = self.theme_mode == "dark"
+                if connected:
+                    icon_key = "github_connected_dark" if is_dark else "github_connected_light"
+                    self.btn_github.setToolTip(self.t("cloud_status_connected", user=user or "GitHub"))
+                else:
+                    icon_key = "github_dark" if is_dark else "github_light"
+                    self.btn_github.setToolTip(self.t("cloud_btn_login"))
+                self.btn_github.setIcon(self.icons[icon_key])
+                if hasattr(self, "btn_set_account"):
+                    self.btn_set_account.setIcon(self.icons[icon_key])
+                    self.btn_set_account.setText(f"@{user}" if connected and user else self.t("set_nav_cloud"))
+
+            if hasattr(self, "btn_hdr_cloud_pull"):
+                self.btn_hdr_cloud_pull.setToolTip(
+                    self.t("cloud_btn_pull") if connected else f"{self.t('cloud_btn_pull')} ({self.t('cloud_btn_login')})"
+                )
+            if hasattr(self, "btn_hdr_cloud_push"):
+                self.btn_hdr_cloud_push.setToolTip(
+                    self.t("cloud_btn_push") if connected else f"{self.t('cloud_btn_push')} ({self.t('cloud_btn_login')})"
+                )
+
+            if connected:
+                badge_txt = self.t("cloud_status_connected", user=user or "GitHub")
+                badge_color = "#4ade80" if self.theme_mode == "dark" else "#15803d"
+                self.lbl_cloud_badge.setText(badge_txt)
+                self.lbl_cloud_badge.setStyleSheet(f"color: {badge_color}; font-size: 11px; font-weight: 600;")
+                if last_sync:
+                    ts_disp = last_sync.replace("T", " ").replace("Z", " UTC")
+                    meta_txt = self.t("cloud_last_sync", ts=f"{ts_disp} (#{last_rev})" if last_rev else ts_disp)
+                else:
+                    meta_txt = self.t("cloud_never_synced")
+                self.lbl_cloud_meta.setText(meta_txt)
+                self.lbl_cloud_meta.show()
+            else:
+                muted_color = "#94a3b8" if self.theme_mode == "dark" else "#64748b"
+                self.lbl_cloud_badge.setText(self.t("cloud_status_disconnected"))
+                self.lbl_cloud_badge.setStyleSheet(f"color: {muted_color}; font-size: 11px; font-weight: 600;")
+                self.lbl_cloud_meta.hide()
+
+            self.btn_cloud_login.setVisible(not connected)
+            self.btn_cloud_pat.setVisible(not connected)
+            self.btn_cloud_logout.setVisible(connected)
+            self.cloud_actions_box.setVisible(connected)
+            self.cloud_actions_box.updateGeometry()
+            if hasattr(self, "cloud_grp"):
+                self.cloud_grp.updateGeometry()
+            if hasattr(self, "page_settings"):
+                self.page_settings.updateGeometry()
+
+            want_enc = bool(pub.get("cloud_use_encryption", False))
+            if self.cloud_enc_cb.isChecked() != want_enc:
+                self.cloud_enc_cb.blockSignals(True)
+                self.cloud_enc_cb.setChecked(want_enc)
+                self.cloud_enc_cb.blockSignals(False)
+
+        def _on_cloud_enc_toggled(self, checked: bool) -> None:
+            store.update_settings({"cloud_use_encryption": bool(checked)})
+            if not checked:
+                self._cloud_passphrase = ""
+
+        def _on_cloud_login_clicked(self) -> None:
+            if self._cloud_busy:
+                return
+            dlg = QDialog(self)
+            dlg.setWindowTitle(self.t("cloud_dlg_title"))
+            dlg.setModal(True)
+            dlg.setFixedWidth(430)
+            dlay = QVBoxLayout(dlg)
+            dlay.setContentsMargins(16, 14, 16, 14)
+            dlay.setSpacing(10)
+
+            lbl_step1 = QLabel(self.t("cloud_dlg_step1"), dlg)
+            lbl_step1.setWordWrap(True)
+            dlay.addWidget(lbl_step1)
+
+            code_lbl = QLabel("····-····", dlg)
+            code_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            code_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            code_bg = "#131924" if self.theme_mode == "dark" else "#f1f5f9"
+            code_border = "#334155" if self.theme_mode == "dark" else "#cbd5e1"
+            code_lbl.setStyleSheet(
+                f"font-family: Consolas, Menlo, monospace; font-size: 24px; font-weight: 700; "
+                f"letter-spacing: 3px; padding: 10px 14px; border-radius: 6px; "
+                f"background: {code_bg}; border: 1px solid {code_border};"
+            )
+            dlay.addWidget(code_lbl)
+
+            btn_open = QPushButton(self.t("cloud_dlg_copy_open"), dlg)
+            btn_open.setObjectName("btnPrimary")
+            btn_open.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_open.setEnabled(False)
+            dlay.addWidget(btn_open)
+
+            lbl_step2 = QLabel(self.t("cloud_dlg_step2"), dlg)
+            lbl_step2.setObjectName("hintLbl")
+            lbl_step2.setWordWrap(True)
+            dlay.addWidget(lbl_step2)
+
+            lbl_wait = QLabel(self.t("cloud_dlg_starting"), dlg)
+            lbl_wait.setObjectName("hintLbl")
+            lbl_wait.setWordWrap(True)
+            dlay.addWidget(lbl_wait)
+
+            btn_bar = QHBoxLayout()
+            btn_bar.addStretch(1)
+            btn_cancel = QPushButton(self.t("cloud_dlg_cancel"), dlg)
+            btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_bar.addWidget(btn_cancel)
+            dlay.addLayout(btn_bar)
+
+            stop_ev = threading.Event()
+            flow_state: dict[str, str] = {"user_code": "", "verification_uri": "https://github.com/login/device"}
+
+            def _copy_and_open() -> None:
+                uc = flow_state.get("user_code") or ""
+                if uc:
+                    self.copy_to_clipboard(uc)
+                QDesktopServices.openUrl(QUrl(flow_state.get("verification_uri") or "https://github.com/login/device"))
+
+            btn_open.clicked.connect(_copy_and_open)
+            btn_cancel.clicked.connect(dlg.reject)
+            dlg.finished.connect(lambda _r: stop_ev.set())
+
+            def _start_work() -> Any:
+                proxy = self._get_cloud_proxy()
+                try:
+                    return start_github_device_flow(DEFAULT_GITHUB_CLIENT_ID, proxy_port=proxy), proxy
+                except CloudSyncError as exc:
+                    if exc.code == "network_error" and proxy is not None:
+                        return start_github_device_flow(DEFAULT_GITHUB_CLIENT_ID, proxy_port=None), None
+                    raise
+
+            def _on_started(res: Any, err: Any) -> None:
+                if stop_ev.is_set():
+                    return
+                if err or not res:
+                    lbl_wait.setText(f"{self.t('msg_error')}: {err}")
+                    return
+                flow, active_proxy = res
+                flow_state["user_code"] = flow.user_code
+                flow_state["verification_uri"] = flow.verification_uri
+                code_lbl.setText(flow.user_code)
+                btn_open.setEnabled(True)
+                lbl_wait.setText(self.t("cloud_dlg_waiting"))
+
+                def _poll_work() -> Any:
+                    token = poll_github_device_flow(
+                        flow.device_code,
+                        client_id=DEFAULT_GITHUB_CLIENT_ID,
+                        interval=flow.interval,
+                        expires_in=flow.expires_in,
+                        stop_event=stop_ev,
+                        proxy_port=active_proxy,
+                    )
+                    prov = GitHubGistProvider(token, proxy_port=active_proxy)
+                    acc = prov.verify_auth()
+                    return token, acc
+
+                def _on_polled(poll_res: Any, poll_err: Any) -> None:
+                    if stop_ev.is_set():
+                        return
+                    if poll_err or not poll_res:
+                        lbl_wait.setText(f"{self.t('msg_error')}: {poll_err}")
+                        return
+                    token, acc = poll_res
+                    store.update_settings(
+                        {
+                            "cloud_provider": "github",
+                            "cloud_github_token": token,
+                            "cloud_github_user": acc.login,
+                        }
+                    )
+                    dlg.accept()
+                    self._refresh_cloud_ui()
+                    ok_msg = self.t("cloud_msg_logged_in", user=acc.login)
+                    self._set_cloud_status(ok_msg)
+                    self.set_status(ok_msg)
+
+                self.run_bg(_poll_work, _on_polled)
+
+            self.run_bg(_start_work, _on_started)
+            dlg.exec()
+
+        def _on_cloud_pat_clicked(self) -> None:
+            if self._cloud_busy:
+                return
+            token, ok = QInputDialog.getText(
+                self,
+                self.t("cloud_pat_title"),
+                self.t("cloud_pat_prompt"),
+                QLineEdit.EchoMode.Password,
+            )
+            token = (token or "").strip()
+            if not ok or not token:
+                return
+            self._set_cloud_busy(True)
+            self._set_cloud_status(self.t("cloud_dlg_waiting"))
+
+            def _work() -> Any:
+                proxy = self._get_cloud_proxy()
+                try:
+                    return GitHubGistProvider(token, proxy_port=proxy).verify_auth()
+                except CloudSyncError as exc:
+                    if exc.code == "network_error" and proxy is not None:
+                        return GitHubGistProvider(token, proxy_port=None).verify_auth()
+                    raise
+
+            def _done(acc: Any, err: Any) -> None:
+                self._set_cloud_busy(False)
+                if err or not acc:
+                    self._set_cloud_status(f"{self.t('msg_error')}: {err}", is_error=True)
+                    return
+                store.update_settings(
+                    {
+                        "cloud_provider": "github",
+                        "cloud_github_token": token,
+                        "cloud_github_user": acc.login,
+                    }
+                )
+                self._refresh_cloud_ui()
+                ok_msg = self.t("cloud_msg_logged_in", user=acc.login)
+                self._set_cloud_status(ok_msg)
+                self.set_status(ok_msg)
+
+            self.run_bg(_work, _done)
+
+        def _on_cloud_logout_clicked(self) -> None:
+            if self._cloud_busy:
+                return
+            user = str(store.get_public_settings().get("cloud_github_user") or "GitHub")
+            ans = QMessageBox.question(
+                self,
+                self.t("cloud_btn_logout"),
+                self.t("cloud_confirm_logout", user=user),
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+            store.update_settings({"clear_cloud_auth": True})
+            self._cloud_passphrase = ""
+            self._refresh_cloud_ui()
+            msg = self.t("cloud_msg_logged_out")
+            self._set_cloud_status(msg)
+            self.set_status(msg)
+
+        def _ask_cloud_passphrase(self, prompt_key: str) -> str | None:
+            pwd, ok = QInputDialog.getText(
+                self,
+                self.t("cloud_pass_title"),
+                self.t(prompt_key),
+                QLineEdit.EchoMode.Password,
+            )
+            if not ok:
+                return None
+            pwd = (pwd or "").strip()
+            return pwd if pwd else None
+
+        def _on_cloud_push_clicked(self, force: bool = False) -> None:
+            if self._cloud_busy:
+                return
+            cur = store.get_settings()
+            token = str(cur.get("cloud_github_token") or "").strip()
+            if not token:
+                return
+            use_enc = bool(cur.get("cloud_use_encryption", False))
+            passphrase = ""
+            if use_enc:
+                if not self._cloud_passphrase:
+                    entered = self._ask_cloud_passphrase("cloud_pass_prompt_push")
+                    if not entered:
+                        return
+                    self._cloud_passphrase = entered
+                passphrase = self._cloud_passphrase
+
+            payload = store.export_sync_payload()
+            gist_id = str(cur.get("cloud_github_gist_id") or "")
+            last_remote_ts = str(cur.get("cloud_last_remote_updated_at") or "")
+            last_rev = int(cur.get("cloud_last_revision") or 0)
+
+            self._set_cloud_busy(True)
+            self._set_cloud_status(self.t("cloud_msg_pushing"))
+
+            def _work() -> Any:
+                proxy = self._get_cloud_proxy()
+                try:
+                    prov = GitHubGistProvider(token, gist_id=gist_id, proxy_port=proxy)
+                    return prov.push(
+                        payload,
+                        encryption_passphrase=passphrase,
+                        last_known_remote_updated_at=last_remote_ts,
+                        last_known_revision=last_rev,
+                        force=force,
+                    )
+                except SyncConflictError as cexc:
+                    return {"conflict": cexc}
+                except CloudSyncError as exc:
+                    if exc.code == "network_error" and proxy is not None:
+                        prov = GitHubGistProvider(token, gist_id=gist_id, proxy_port=None)
+                        try:
+                            return prov.push(
+                                payload,
+                                encryption_passphrase=passphrase,
+                                last_known_remote_updated_at=last_remote_ts,
+                                last_known_revision=last_rev,
+                                force=force,
+                            )
+                        except SyncConflictError as cexc2:
+                            return {"conflict": cexc2}
+                    raise
+
+            def _done(res: Any, err: Any) -> None:
+                self._set_cloud_busy(False)
+                if err:
+                    self._set_cloud_status(f"{self.t('msg_error')}: {err}", is_error=True)
+                    return
+                if isinstance(res, dict) and "conflict" in res:
+                    cexc: SyncConflictError = res["conflict"]
+                    ans = QMessageBox.question(
+                        self,
+                        self.t("cloud_conflict_title"),
+                        self.t(
+                            "cloud_conflict_body",
+                            rev=cexc.remote_revision,
+                            ts=cexc.remote_updated_at or "—",
+                            dev=cexc.remote_device or "—",
+                        ),
+                    )
+                    if ans == QMessageBox.StandardButton.Yes:
+                        self._on_cloud_push_clicked(force=True)
+                    else:
+                        self._set_cloud_status("")
+                    return
+                store.update_settings(
+                    {
+                        "cloud_github_gist_id": res.gist_id,
+                        "cloud_last_sync": res.updated_at,
+                        "cloud_last_revision": res.revision,
+                        "cloud_last_remote_updated_at": res.updated_at,
+                    }
+                )
+                self._refresh_cloud_ui()
+                ok_msg = self.t("cloud_msg_pushed", rev=res.revision)
+                self._set_cloud_status(ok_msg)
+                self.set_status(ok_msg)
+
+            self.run_bg(_work, _done)
+
+        def _on_cloud_pull_clicked(self, *, confirmed: bool = False) -> None:
+            if self._cloud_busy:
+                return
+            cur = store.get_settings()
+            token = str(cur.get("cloud_github_token") or "").strip()
+            if not token:
+                return
+            if not confirmed:
+                ans = QMessageBox.question(
+                    self,
+                    self.t("cloud_btn_pull"),
+                    self.t("cloud_confirm_pull"),
+                )
+                if ans != QMessageBox.StandardButton.Yes:
+                    return
+
+            gist_id = str(cur.get("cloud_github_gist_id") or "")
+            passphrase = self._cloud_passphrase
+
+            self._set_cloud_busy(True)
+            self._set_cloud_status(self.t("cloud_msg_pulling"))
+
+            def _work() -> Any:
+                proxy = self._get_cloud_proxy()
+                try:
+                    prov = GitHubGistProvider(token, gist_id=gist_id, proxy_port=proxy)
+                    return prov.pull(encryption_passphrase=passphrase)
+                except SyncEncryptionError as eexc:
+                    return {"need_pass": eexc}
+                except CloudSyncError as exc:
+                    if exc.code == "network_error" and proxy is not None:
+                        prov = GitHubGistProvider(token, gist_id=gist_id, proxy_port=None)
+                        try:
+                            return prov.pull(encryption_passphrase=passphrase)
+                        except SyncEncryptionError as eexc2:
+                            return {"need_pass": eexc2}
+                    raise
+
+            def _done(res: Any, err: Any) -> None:
+                self._set_cloud_busy(False)
+                if err:
+                    self._set_cloud_status(f"{self.t('msg_error')}: {err}", is_error=True)
+                    return
+                if isinstance(res, dict) and "need_pass" in res:
+                    self._cloud_passphrase = ""
+                    entered = self._ask_cloud_passphrase("cloud_pass_prompt_pull")
+                    if not entered:
+                        self._set_cloud_status(str(res["need_pass"]), is_error=True)
+                        return
+                    self._cloud_passphrase = entered
+                    self._on_cloud_pull_clicked(confirmed=True)
+                    return
+
+                stats = store.import_sync_payload(res.payload)
+                store.update_settings(
+                    {
+                        "cloud_github_gist_id": res.gist_id,
+                        "cloud_last_sync": res.updated_at,
+                        "cloud_last_revision": res.revision,
+                        "cloud_last_remote_updated_at": res.updated_at,
+                        "cloud_use_encryption": bool(res.encrypted),
+                    }
+                )
+                if engine.is_running():
+                    self.run_bg(ctrl.restart_engine_if_running)
+                self._refresh_cloud_ui()
+                self.refresh_ui()
+                ok_msg = self.t(
+                    "cloud_msg_pulled",
+                    subs=stats["subscriptions"],
+                    profs=stats["profiles"],
+                    ports=stats["ports"],
+                )
+                self._set_cloud_status(ok_msg)
+                self.set_status(ok_msg)
+
+            self.run_bg(_work, _done)
+
         def _save_inline_settings(self) -> None:
             wanted = {
                 "core_engine": self.set_core_cb.currentText(),
@@ -3608,6 +5007,17 @@ def run_gui(start_minimized: bool = False) -> int:
             lay.setContentsMargins(6, 6, 6, 6)
             lay.setSpacing(6)
 
+            def _make_sub_act_btn(parent_w: QWidget, icon_key: str, slot: Any) -> QPushButton:
+                b = QPushButton("", parent_w)
+                b.setObjectName("hdrActBtn")
+                b.setFixedSize(28, 28)
+                b.setIcon(self.icons[icon_key])
+                b.setIconSize(QSize(16, 16))
+                b.setCursor(Qt.CursorShape.PointingHandCursor)
+                b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                b.clicked.connect(slot)
+                return b
+
             bar = QHBoxLayout()
             bar.setSpacing(6)
             self.btn_subs_all_servers = QPushButton(list_page)
@@ -3618,6 +5028,30 @@ def run_gui(start_minimized: bool = False) -> int:
             )
             bar.addWidget(self.btn_subs_all_servers)
             bar.addStretch(1)
+
+            self.btn_sub_list_ping = _make_sub_act_btn(
+                list_page, "act_ping_t", lambda: self.run_bg(ctrl.ping_profiles)
+            )
+            self.btn_sub_list_sync = _make_sub_act_btn(
+                list_page, "act_sync", lambda: self.run_bg(ctrl.sync_subscriptions)
+            )
+            self.btn_sub_list_add = _make_sub_act_btn(
+                list_page, "nav_plus_green", lambda: self.open_add_dialog("sub")
+            )
+            self.btn_sub_list_edit = _make_sub_act_btn(
+                list_page, "edit_pen", self._edit_selected_sub
+            )
+            self.btn_sub_list_del = _make_sub_act_btn(
+                list_page, "delete", self.delete_selected_subs
+            )
+            for b in (
+                self.btn_sub_list_ping,
+                self.btn_sub_list_sync,
+                self.btn_sub_list_add,
+                self.btn_sub_list_edit,
+                self.btn_sub_list_del,
+            ):
+                bar.addWidget(b)
             lay.addLayout(bar)
 
             self.subs_tree = QTreeWidget(list_page)
@@ -3629,7 +5063,7 @@ def run_gui(start_minimized: bool = False) -> int:
             self.subs_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
             self.subs_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             self.subs_tree.customContextMenuRequested.connect(self._on_subs_context_menu)
-            self.subs_tree.itemClicked.connect(self._on_sub_item_clicked)
+            self.subs_tree.itemDoubleClicked.connect(self._on_sub_item_clicked)
             self._bind_delete_shortcuts(self.subs_tree, self.delete_selected_subs)
             self.subs_tree.header().setStretchLastSection(True)
             self.subs_tree.setColumnWidth(0, 190)
@@ -3646,7 +5080,7 @@ def run_gui(start_minimized: bool = False) -> int:
             slay.setSpacing(6)
 
             sbar = QHBoxLayout()
-            sbar.setSpacing(8)
+            sbar.setSpacing(6)
             self.btn_subs_back = QPushButton(srv_page)
             self.btn_subs_back.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_subs_back.clicked.connect(self._close_sub_servers)
@@ -3657,12 +5091,29 @@ def run_gui(start_minimized: bool = False) -> int:
             sbar.addWidget(self.lbl_sub_open_title)
             sbar.addStretch(1)
 
-            self.srv_search = QLineEdit(srv_page)
-            self.srv_search.setFixedWidth(220)
-            self.srv_search.setClearButtonEnabled(True)
-            self.srv_search.addAction(self.icons["search"], QLineEdit.ActionPosition.LeadingPosition)
-            self.srv_search.textChanged.connect(lambda _: self.render_profiles_table())
-            sbar.addWidget(self.srv_search)
+            self.btn_srv_ping = _make_sub_act_btn(
+                srv_page, "act_ping_t", lambda: self.run_bg(ctrl.ping_profiles)
+            )
+            self.btn_srv_sync = _make_sub_act_btn(
+                srv_page, "act_sync", lambda: self.run_bg(ctrl.sync_subscriptions)
+            )
+            self.btn_srv_add = _make_sub_act_btn(
+                srv_page, "nav_plus_green", lambda: self.open_add_dialog("sub")
+            )
+            self.btn_srv_edit = _make_sub_act_btn(
+                srv_page, "edit_pen", self._edit_selected_profile
+            )
+            self.btn_srv_del = _make_sub_act_btn(
+                srv_page, "delete", self.delete_selected_profiles
+            )
+            for b in (
+                self.btn_srv_ping,
+                self.btn_srv_sync,
+                self.btn_srv_add,
+                self.btn_srv_edit,
+                self.btn_srv_del,
+            ):
+                sbar.addWidget(b)
             slay.addLayout(sbar)
 
             self.profs_tree = QTreeWidget(srv_page)
@@ -3721,9 +5172,6 @@ def run_gui(start_minimized: bool = False) -> int:
             self._active_sub_filter = sub_id
             self._active_sub_title = title
             self.lbl_sub_open_title.setText(title)
-            self.srv_search.blockSignals(True)
-            self.srv_search.clear()
-            self.srv_search.blockSignals(False)
             self._last_profs_sig = None
             self.render_profiles_table()
             self.subs_stack.setCurrentIndex(1)
@@ -3738,35 +5186,38 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def _build_log_card(self) -> None:
             self.log_card = QFrame(self)
-            self.log_card.setObjectName("card")
-            lay = QVBoxLayout(self.log_card)
-            lay.setContentsMargins(12, 8, 12, 10)
-            lay.setSpacing(6)
+            self.log_card.setObjectName("logCard")
+            self._log_card_lay = QVBoxLayout(self.log_card)
+            lay = self._log_card_lay
+            lay.setContentsMargins(2, 2, 2, 2)
+            lay.setSpacing(0)
 
-            bar = QHBoxLayout()
+            self.log_bar_wrap = QWidget(self.log_card)
+            bar = QHBoxLayout(self.log_bar_wrap)
+            bar.setContentsMargins(0, 0, 0, 0)
             bar.setSpacing(8)
 
-            self.btn_logs_back = QPushButton("", self.log_card)
+            self.btn_logs_back = QPushButton("", self.log_bar_wrap)
             self.btn_logs_back.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_logs_back.clicked.connect(self.show_main_view)
             bar.addWidget(self.btn_logs_back)
 
-            self.btn_log_title = QPushButton("", self.log_card)
+            self.btn_log_title = QPushButton("", self.log_bar_wrap)
             self.btn_log_title.setObjectName("logTitleBtn")
             self.btn_log_title.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_log_title.clicked.connect(self.show_logs_view)
             bar.addWidget(self.btn_log_title)
 
-            self.lbl_log_title = QLabel("", self.log_card)
+            self.lbl_log_title = QLabel("", self.log_bar_wrap)
             self.lbl_log_title.setObjectName("sectionTitle")
             bar.addWidget(self.lbl_log_title)
 
-            self.lbl_log_count = QLabel("", self.log_card)
+            self.lbl_log_count = QLabel("", self.log_bar_wrap)
             self.lbl_log_count.setObjectName("footerStatus")
             bar.addWidget(self.lbl_log_count)
             bar.addStretch(1)
 
-            self.log_search = QLineEdit(self.log_card)
+            self.log_search = QLineEdit(self.log_bar_wrap)
             self.log_search.setMinimumWidth(150)
             self.log_search.setMaximumWidth(300)
             self.log_search.setClearButtonEnabled(True)
@@ -3774,9 +5225,9 @@ def run_gui(start_minimized: bool = False) -> int:
             self.log_search.textChanged.connect(lambda _txt: self._render_logs())
             bar.addWidget(self.log_search)
 
-            self.btn_log_pause = QPushButton(self.log_card)
-            self.btn_log_copy = QPushButton(self.log_card)
-            self.btn_log_clear = QPushButton(self.log_card)
+            self.btn_log_pause = QPushButton(self.log_bar_wrap)
+            self.btn_log_copy = QPushButton(self.log_bar_wrap)
+            self.btn_log_clear = QPushButton(self.log_bar_wrap)
             for lb, ic in (
                 (self.btn_log_pause, "log_pause"),
                 (self.btn_log_copy, "log_copy"),
@@ -3795,7 +5246,7 @@ def run_gui(start_minimized: bool = False) -> int:
             bar.addWidget(self.btn_log_pause)
             bar.addWidget(self.btn_log_copy)
             bar.addWidget(self.btn_log_clear)
-            lay.addLayout(bar)
+            lay.addWidget(self.log_bar_wrap)
 
             self.log_full_tools = QWidget(self.log_card)
             bar2 = QHBoxLayout(self.log_full_tools)
@@ -3823,23 +5274,100 @@ def run_gui(start_minimized: bool = False) -> int:
             self.log_box.setObjectName("logBox")
             self.log_box.setReadOnly(True)
             self.log_box.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+            self._log_vscroll = ThinRailScrollBar(Qt.Orientation.Vertical, self.log_box)
+            self.log_box.setVerticalScrollBar(self._log_vscroll)
             self._apply_log_font()
             lay.addWidget(self.log_box, 1)
+
+            # Floating translucent overlay controls parented to log_box (NOT viewport, so scrolling never moves them!)
+            self.btn_log_title_ov = FadeOverlayButton("", self.log_box)
+            self.btn_log_title_ov.setObjectName("logOverlayTitle")
+            self.btn_log_title_ov.clicked.connect(self.show_logs_view)
+
+            self.btn_log_pause_ov = FadeOverlayButton("", self.log_box)
+            self.btn_log_copy_ov = FadeOverlayButton("", self.log_box)
+            self.btn_log_clear_ov = FadeOverlayButton("", self.log_box)
+            for lb, ic in (
+                (self.btn_log_pause_ov, "log_pause"),
+                (self.btn_log_copy_ov, "log_copy"),
+                (self.btn_log_clear_ov, "delete"),
+            ):
+                lb.setObjectName("logOverlayIcon")
+                lb.setFixedSize(24, 24)
+                lb.setIconSize(QSize(14, 14))
+                lb.setIcon(self.icons[ic])
+            self.btn_log_pause_ov.clicked.connect(self.toggle_log_pause)
+            self.btn_log_copy_ov.clicked.connect(self.copy_logs)
+            self.btn_log_clear_ov.clicked.connect(self.clear_logs)
+
+            class _LogOverlayPositioner(QObject):
+                def __init__(self, owner: "MainWindow") -> None:
+                    super().__init__(owner)
+                    self._owner = owner
+
+                def eventFilter(self, obj, ev) -> bool:  # noqa: N802
+                    if ev.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+                        self._owner._position_log_overlays()
+                    return False
+
+            self._log_ov_filter = _LogOverlayPositioner(self)
+            self.log_box.installEventFilter(self._log_ov_filter)
+            self.log_box.viewport().installEventFilter(self._log_ov_filter)
 
             sc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.log_card)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(self.show_main_view)
 
+        def _position_log_overlays(self) -> None:
+            if not hasattr(self, "btn_log_title_ov") or not hasattr(self, "log_box"):
+                return
+            vp = self.log_box.viewport()
+            if vp is None:
+                return
+            vp_geo = vp.geometry()
+            top_y = vp_geo.top() + 4
+            self.btn_log_title_ov.adjustSize()
+            self.btn_log_title_ov.setFixedHeight(24)
+            self.btn_log_title_ov.move(vp_geo.left() + 6, top_y)
+
+            btns = (self.btn_log_pause_ov, self.btn_log_copy_ov, self.btn_log_clear_ov)
+            gap = 4
+            right_x = max(vp_geo.left() + 8, vp_geo.right() - 5)
+            for b in reversed(btns):
+                right_x -= b.width()
+                b.move(right_x, top_y)
+                right_x -= gap
+
         def _apply_logs_mode(self) -> None:
             if not hasattr(self, "btn_log_title"):
                 return
             full = bool(getattr(self, "_logs_fullscreen", False))
+            self.log_bar_wrap.setVisible(full)
             self.btn_logs_back.setVisible(full)
             self.lbl_log_title.setVisible(full)
-            self.btn_log_title.setVisible(not full)
+            self.btn_log_title.setVisible(False)
             self.lbl_log_count.setVisible(full)
             self.log_search.setVisible(full)
             self.log_full_tools.setVisible(full)
+            if hasattr(self, "_log_card_lay"):
+                if full:
+                    self._log_card_lay.setContentsMargins(8, 6, 8, 6)
+                    self._log_card_lay.setSpacing(5)
+                else:
+                    self._log_card_lay.setContentsMargins(2, 2, 2, 2)
+                    self._log_card_lay.setSpacing(0)
+            for ov_btn in (
+                getattr(self, "btn_log_title_ov", None),
+                getattr(self, "btn_log_pause_ov", None),
+                getattr(self, "btn_log_copy_ov", None),
+                getattr(self, "btn_log_clear_ov", None),
+            ):
+                if ov_btn is not None:
+                    ov_btn.setVisible(not full)
+                    if not full:
+                        ov_btn.raise_()
+            if not full:
+                self._position_log_overlays()
             if hasattr(self, "top_wrap"):
                 self.top_wrap.setVisible(not full)
             if not full and hasattr(self, "v_splitter"):
@@ -3888,18 +5416,31 @@ def run_gui(start_minimized: bool = False) -> int:
         # ------------------------------------------------------------------
         # THEME & LOCALIZATION
         # ------------------------------------------------------------------
-        def _apply_theme(self) -> None:
-            try:
-                hints = app.styleHints()
-                if hasattr(hints, "setColorScheme") and hasattr(Qt, "ColorScheme"):
-                    hints.setColorScheme(
-                        Qt.ColorScheme.Dark if self.theme_mode == "dark" else Qt.ColorScheme.Light
-                    )
-            except Exception:
-                pass
+        def _apply_theme(self, *, defer_logs: bool = False) -> None:
+            is_dark = self.theme_mode == "dark"
+            if sys.platform == "darwin":
+                try:
+                    hints = app.styleHints()
+                    if hasattr(hints, "setColorScheme") and hasattr(Qt, "ColorScheme"):
+                        hints.setColorScheme(
+                            Qt.ColorScheme.Dark if is_dark else Qt.ColorScheme.Light
+                        )
+                except Exception:
+                    pass
+            elif sys.platform == "win32":
+                try:
+                    import ctypes
+                    hwnd = int(self.winId())
+                    val = ctypes.c_int(1 if is_dark else 0)
+                    dwmapi = ctypes.windll.dwmapi
+                    # DWMWA_USE_IMMERSIVE_DARK_MODE (20 on Win10 20H1+/Win11, 19 on older Win10)
+                    if dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(val), ctypes.sizeof(val)) != 0:
+                        dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(val), ctypes.sizeof(val))
+                except Exception:
+                    pass
 
             pal = QPalette()
-            if self.theme_mode == "dark":
+            if is_dark:
                 pal.setColor(QPalette.ColorRole.Window, QColor("#0e1117"))
                 pal.setColor(QPalette.ColorRole.WindowText, QColor("#e6edf3"))
                 pal.setColor(QPalette.ColorRole.Base, QColor("#0d1117"))
@@ -3936,17 +5477,32 @@ def run_gui(start_minimized: bool = False) -> int:
                 handle = self.v_splitter.handle(0)
                 if handle is not None:
                     handle.update()
-            for sw_name in ("set_sync_cb", "set_autostart_cb", "set_upd_cb"):
+            for sw_name in ("set_sync_cb", "set_autostart_cb", "set_upd_cb", "cloud_enc_cb"):
                 sw = getattr(self, sw_name, None)
                 if sw is not None:
                     sw.dark_mode = self.theme_mode == "dark"
                     sw.update()
+            if hasattr(self, "settings_overlay"):
+                self.settings_overlay.dark_mode = self.theme_mode == "dark"
+                self.settings_overlay.update()
+            if hasattr(self, "module_overlay"):
+                self.module_overlay.dark_mode = self.theme_mode == "dark"
+                self.module_overlay.update()
+            if hasattr(self, "_log_vscroll"):
+                self._log_vscroll.dark_mode = is_dark
+                self._log_vscroll.update()
             if hasattr(self, "log_box"):
-                self._render_logs()
+                if defer_logs:
+                    QTimer.singleShot(0, self._render_logs)
+                else:
+                    self._render_logs()
             for entry in getattr(self, "ext_tabs", {}).values():
                 page = entry.get("page")
                 if page is not None:
-                    page.apply_theme(self.theme_mode == "dark")
+                    if defer_logs and not page.isVisible():
+                        QTimer.singleShot(0, lambda p=page, d=is_dark: p.apply_theme(d))
+                    else:
+                        page.apply_theme(is_dark)
 
         def _apply_texts(self) -> None:
             self.setWindowTitle(f"{self.t('app_title')} v{APP_VERSION}")
@@ -3960,8 +5516,9 @@ def run_gui(start_minimized: bool = False) -> int:
             self._refresh_update_pill()
 
             self.tab_buttons[0].setText(self.t("menu_ports"))
-            self.tab_buttons[1].setText(self.t("btab_subs"))
-            self.tab_buttons[2].setText(self.t("btn_settings"))
+            if hasattr(self, "btn_open_settings"):
+                self.btn_open_settings.setText(self.t("btn_settings"))
+            self._update_active_section_title()
             self.btn_subs_back.setText(f"← {self.t('btab_subs')}")
 
             self.btn_start.setText("")
@@ -3973,7 +5530,18 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_sync.setToolTip(self.t("btn_sync_subs"))
             self.btn_ping.setToolTip(self.t("btn_ping"))
 
-            self.srv_search.setPlaceholderText(self.t("srv_filter_ph"))
+            if hasattr(self, "btn_sub_list_ping"):
+                self.btn_sub_list_ping.setToolTip(self.t("menu_ping_profs"))
+                self.btn_sub_list_sync.setToolTip(self.t("btn_sync_subs"))
+                self.btn_sub_list_add.setToolTip(self.t("btn_add_link"))
+                self.btn_sub_list_edit.setToolTip(self.t("dlg_sub_edit"))
+                self.btn_sub_list_del.setToolTip(self.t("btn_delete"))
+            if hasattr(self, "btn_srv_ping"):
+                self.btn_srv_ping.setToolTip(self.t("menu_ping_profs"))
+                self.btn_srv_sync.setToolTip(self.t("btn_sync_subs"))
+                self.btn_srv_add.setToolTip(self.t("btn_add_link"))
+                self.btn_srv_edit.setToolTip(self.t("ctx_rename"))
+                self.btn_srv_del.setToolTip(self.t("btn_delete"))
 
             self.ports_tree.setHeaderLabels([
                 self.t("col_on"),
@@ -4007,6 +5575,26 @@ def run_gui(start_minimized: bool = False) -> int:
             self.lbl_set_upd.setText(self.t("set_auto_updates"))
             self.btn_set_save.setText(self.t("btn_save"))
             self.lbl_set_saved.hide()
+            if hasattr(self, "lbl_set_nav_sec"):
+                self.lbl_set_nav_sec.setText(self.t("set_nav_section"))
+                self.settings_nav_btns[0].setText(self.t("set_nav_general"))
+                self.settings_nav_btns[2].setText(self.t("set_nav_extensions"))
+                if len(self.settings_nav_btns) > 3:
+                    self.settings_nav_btns[3].setText(self.t("btab_subs"))
+                self.lbl_set_gen_title.setText(self.t("set_nav_general"))
+                self.lbl_set_gen_desc.setText(self.t("set_nav_general_desc"))
+                if hasattr(self, "lbl_set_subs_title"):
+                    self.lbl_set_subs_title.setText(self.t("btab_subs"))
+            if hasattr(self, "lbl_cloud_title"):
+                self.lbl_cloud_title.setText(self.t("cloud_title"))
+                self.lbl_cloud_hint.setText(self.t("cloud_hint"))
+                self.btn_cloud_login.setText(self.t("cloud_btn_login"))
+                self.btn_cloud_pat.setText(self.t("cloud_btn_pat"))
+                self.btn_cloud_logout.setText(self.t("cloud_btn_logout"))
+                self.lbl_cloud_enc.setText(self.t("cloud_encrypt_label"))
+                self.btn_cloud_push.setText(self.t("cloud_btn_push"))
+                self.btn_cloud_pull.setText(self.t("cloud_btn_pull"))
+                self._refresh_cloud_ui()
             if hasattr(self, "lbl_ext_title"):
                 self.lbl_ext_title.setText(self.t("ext_title"))
                 self.lbl_ext_hint.setText(self.t("ext_hint"))
@@ -4037,23 +5625,35 @@ def run_gui(start_minimized: bool = False) -> int:
             self.btn_log_copy.setToolTip(self.t("log_copy"))
             self.btn_log_clear.setText("")
             self.btn_log_clear.setToolTip(self.t("log_clear"))
+            if hasattr(self, "btn_log_title_ov"):
+                self.btn_log_title_ov.setText(self.t("btab_logs").upper())
+                self.btn_log_title_ov.setToolTip(self.t("log_open_full"))
+                self.btn_log_pause_ov.setIcon(self.icons["log_resume"] if self.log_paused else self.icons["log_pause"])
+                self.btn_log_pause_ov.setToolTip(self.t("log_resume") if self.log_paused else self.t("log_pause"))
+                self.btn_log_copy_ov.setToolTip(self.t("log_copy"))
+                self.btn_log_clear_ov.setToolTip(self.t("log_clear"))
+                self._position_log_overlays()
             self._update_log_count()
             self._apply_logs_mode()
 
-            self.btn_footer_path.setText(f"{self.t('btn_settings')}: {get_state_path()}")
-            self.btn_footer_path.setToolTip(self.t("menu_open_data"))
+            if getattr(self, "btn_footer_path", None) is not None:
+                self.btn_footer_path.setText(f"{self.t('btn_settings')}: {get_state_path()}")
+                self.btn_footer_path.setToolTip(self.t("menu_open_data"))
 
         def toggle_theme(self) -> None:
             self.theme_mode = "light" if self.theme_mode == "dark" else "dark"
             store.update_settings({"theme": self.theme_mode})
             self.setUpdatesEnabled(False)
             try:
+                self._apply_theme(defer_logs=True)
+                self.btn_theme.setIcon(self.icons["theme_sun"] if self.theme_mode == "dark" else self.icons["theme_moon"])
+                self.btn_theme.setToolTip(self.t("theme_light") if self.theme_mode == "dark" else self.t("theme_dark"))
+                self._refresh_cloud_ui()
                 self._invalidate_table_caches()
-                self._apply_theme()
-                self._apply_texts()
                 self.refresh_ui()
             finally:
                 self.setUpdatesEnabled(True)
+                self.update()
 
         def set_language(self, code: str) -> None:
             self.lang_code = code
@@ -4350,7 +5950,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def render_profiles_table(self) -> None:
             profs = list(self.snapshot.get("profiles") or [])
-            q = self.srv_search.text().strip().lower()
+            q = ""
 
             prev_sel = self.profs_tree.selectedItems()
             keep_ids = {
@@ -4537,6 +6137,12 @@ def run_gui(start_minimized: bool = False) -> int:
 
             # Differential & lazy table rendering: skip rebuilding hidden tabs until opened
             cur_tab = self.main_stack.currentIndex()
+            subs_visible = (
+                hasattr(self, "settings_overlay")
+                and self.settings_overlay.isVisible()
+                and hasattr(self, "settings_stack")
+                and self.settings_stack.currentIndex() == 3
+            )
             cur_sub_tab = self.subs_stack.currentIndex() if hasattr(self, "subs_stack") else 0
 
             ports_sig = json.dumps(
@@ -4553,13 +6159,13 @@ def run_gui(start_minimized: bool = False) -> int:
                     self._ports_dirty = True
 
             profs_sig = json.dumps(
-                [self.theme_mode, self.lang_code, self._active_sub_filter, self.filter_group, self.filter_proto, self.srv_search.text(), profs_list],
+                [self.theme_mode, self.lang_code, self._active_sub_filter, self.filter_group, self.filter_proto, profs_list],
                 sort_keys=True,
                 default=str,
             )
             if profs_sig != self._last_profs_sig:
                 self._last_profs_sig = profs_sig
-                if cur_tab == 1 and cur_sub_tab == 1:
+                if subs_visible and cur_sub_tab == 1:
                     self._profs_dirty = False
                     self.render_profiles_table()
                 else:
@@ -4577,7 +6183,7 @@ def run_gui(start_minimized: bool = False) -> int:
             )
             if subs_sig != self._last_subs_sig:
                 self._last_subs_sig = subs_sig
-                if cur_tab == 1 and cur_sub_tab == 0:
+                if subs_visible and cur_sub_tab == 0:
                     self._subs_dirty = False
                     self.render_subs_table()
                 else:
@@ -4653,17 +6259,50 @@ def run_gui(start_minimized: bool = False) -> int:
 
             self.run_bg(ctrl.restart_engine_if_running, _after_restart)
 
+        def _profiles_grouped_by_subscription(self) -> list[tuple[str, list[dict[str, Any]]]]:
+            profs = self.snapshot.get("profiles") or []
+            subs = self.snapshot.get("subscriptions") or []
+            by_sub: dict[str, list[dict[str, Any]]] = {}
+            manual: list[dict[str, Any]] = []
+            for pr in profs:
+                if pr.get("source_type") == "subscription" and pr.get("source_id"):
+                    by_sub.setdefault(str(pr["source_id"]), []).append(pr)
+                else:
+                    manual.append(pr)
+
+            groups: list[tuple[str, list[dict[str, Any]]]] = []
+            seen_sub_ids: set[str] = set()
+            for sub in subs:
+                sid = str(sub.get("id") or "")
+                items = by_sub.get(sid)
+                if items:
+                    groups.append((str(sub.get("name") or sid), items))
+                    seen_sub_ids.add(sid)
+            for sid, items in by_sub.items():
+                if sid not in seen_sub_ids and items:
+                    lbl = str(items[0].get("source_name") or sid)
+                    groups.append((lbl, items))
+            if manual:
+                groups.append((self.t("source_manual"), manual))
+            return groups
+
         def _populate_pick_server_menu(self, menu: QMenu, slot: dict[str, Any]) -> None:
+            cur_pid = slot.get("profile_id")
             act_empty = menu.addAction(self.t("empty_slot"))
+            act_empty.setCheckable(True)
+            act_empty.setChecked(not cur_pid)
             act_empty.triggered.connect(lambda _ch=False, s=slot: self._set_port_profile(s, None))
-            menu.addSeparator()
-            for pr in self.snapshot.get("profiles") or []:
-                grp = self.t("source_manual") if pr.get("source_type") == "manual" else (pr.get("source_name") or "")
-                lbl = f"{pr['name']}  [{grp}]" if grp else pr["name"]
-                act = menu.addAction(lbl)
-                act.triggered.connect(
-                    lambda _ch=False, s=slot, p=pr: self._set_port_profile(s, p)
-                )
+
+            groups = self._profiles_grouped_by_subscription()
+            for grp_name, items in groups:
+                menu.addSection(grp_name)
+                for pr in items:
+                    act = menu.addAction(str(pr["name"]))
+                    act.setCheckable(True)
+                    act.setChecked(pr.get("id") == cur_pid)
+                    act.triggered.connect(
+                        lambda _ch=False, s=slot, p=pr: self._set_port_profile(s, p)
+                    )
 
         def _on_ports_context_menu(self, pos: Any) -> None:
             item = self.ports_tree.itemAt(pos)
@@ -4778,6 +6417,26 @@ def run_gui(start_minimized: bool = False) -> int:
             a_del.triggered.connect(self.delete_selected_subs)
             self._exec_menu(menu, self.subs_tree.viewport().mapToGlobal(pos))
 
+        def _edit_selected_profile(self) -> None:
+            items = self.profs_tree.selectedItems()
+            if not items:
+                return
+            pid = items[0].data(0, Qt.ItemDataRole.UserRole + 1)
+            prof = self._profile_by_id(pid)
+            if prof:
+                self._rename_profile(prof)
+
+        def _edit_selected_sub(self) -> None:
+            items = self.subs_tree.selectedItems()
+            if not items:
+                return
+            sid = items[0].data(0, Qt.ItemDataRole.UserRole + 1)
+            if not sid or sid == "__manual__":
+                return
+            sub = next((s for s in (self.snapshot.get("subscriptions") or []) if s.get("id") == sid), None)
+            if sub:
+                self._edit_sub(sub)
+
         def _rename_profile(self, prof: dict[str, Any]) -> None:
             new_n, ok = QInputDialog.getText(self, self.t("ctx_rename"), self.t("dlg_port_label"), text=prof["name"])
             if ok and new_n.strip():
@@ -4876,7 +6535,13 @@ def run_gui(start_minimized: bool = False) -> int:
             self.run_bg(ctrl.stop_engine, _done)
 
         def smart_ping(self) -> None:
-            if self.main_stack.currentIndex() == 1 and self.subs_stack.currentIndex() == 1:
+            subs_visible = (
+                hasattr(self, "settings_overlay")
+                and self.settings_overlay.isVisible()
+                and hasattr(self, "settings_stack")
+                and self.settings_stack.currentIndex() == 3
+            )
+            if subs_visible and self.subs_stack.currentIndex() == 1:
                 self.run_bg(ctrl.ping_profiles)
             elif engine.is_running():
                 self.run_bg(ctrl.check_ports)
@@ -4998,19 +6663,32 @@ def run_gui(start_minimized: bool = False) -> int:
         def _insert_log_lines(self, lines: list[str]) -> None:
             if not lines:
                 return
-            cursor = self.log_box.textCursor()
-            cursor.movePosition(QTextCursor.MoveOperation.End)
-            if not self.log_box.document().isEmpty():
-                cursor.insertBlock()
-            for idx, line in enumerate(lines):
-                if idx > 0:
+            self.log_box.setUpdatesEnabled(False)
+            try:
+                cursor = self.log_box.textCursor()
+                cursor.beginEditBlock()
+                cursor.movePosition(QTextCursor.MoveOperation.End)
+                if not self.log_box.document().isEmpty():
                     cursor.insertBlock()
-                fmt = QTextCharFormat()
-                color = self._log_line_color(line)
-                if color:
-                    fmt.setForeground(QColor(color))
-                cursor.insertText(line, fmt)
-            self.log_box.setTextCursor(cursor)
+                fmt_cache: dict[str, QTextCharFormat] = {}
+                default_fmt = QTextCharFormat()
+                for idx, line in enumerate(lines):
+                    if idx > 0:
+                        cursor.insertBlock()
+                    color = self._log_line_color(line)
+                    if color:
+                        fmt = fmt_cache.get(color)
+                        if fmt is None:
+                            fmt = QTextCharFormat()
+                            fmt.setForeground(QColor(color))
+                            fmt_cache[color] = fmt
+                    else:
+                        fmt = default_fmt
+                    cursor.insertText(line, fmt)
+                cursor.endEditBlock()
+                self.log_box.setTextCursor(cursor)
+            finally:
+                self.log_box.setUpdatesEnabled(True)
 
         def _render_logs(self) -> None:
             if not hasattr(self, "log_box"):
@@ -5435,8 +7113,7 @@ def run_gui(start_minimized: bool = False) -> int:
 
         def open_settings_dialog(self) -> None:
             self.show_window()
-            self.tab_buttons[2].setChecked(True)
-            self._switch_main_tab(2)
+            self.open_settings_overlay(0)
 
         # ------------------------------------------------------------------
         # SYSTEM TRAY
@@ -5794,7 +7471,7 @@ def run_gui(start_minimized: bool = False) -> int:
             btn_dl.setObjectName("btnPrimary")
             btn_apply = QPushButton(self.t("upd_btn_apply"), dlg)
             btn_apply.setObjectName("btnStart")
-            btn_credits = QPushButton("Credits", dlg)
+            btn_credits = QPushButton(self.t("about_credits"), dlg)
             btn_credits.setCheckable(True)
             btn_gh = QPushButton("GitHub", dlg)
             btn_close = QPushButton(self.t("upd_btn_later"), dlg)
@@ -5946,6 +7623,25 @@ def run_gui(start_minimized: bool = False) -> int:
             engine.stop()
             self.close()
             app.quit()
+
+        def resizeEvent(self, event: Any) -> None:  # noqa: N802
+            super().resizeEvent(event)
+            if hasattr(self, "settings_overlay"):
+                self.settings_overlay.setGeometry(self.rect())
+            if hasattr(self, "module_overlay"):
+                self.module_overlay.setGeometry(self.rect())
+
+        def keyPressEvent(self, event: Any) -> None:  # noqa: N802
+            if event.key() == Qt.Key.Key_Escape:
+                if hasattr(self, "settings_overlay") and self.settings_overlay.isVisible():
+                    self.close_settings_overlay()
+                    event.accept()
+                    return
+                if hasattr(self, "module_overlay") and self.module_overlay.isVisible():
+                    self.close_module_overlay()
+                    event.accept()
+                    return
+            super().keyPressEvent(event)
 
         def closeEvent(self, event: Any) -> None:  # noqa: N802
             if not self._force_quit and self.tray_icon is not None and self.tray_icon.isVisible():
