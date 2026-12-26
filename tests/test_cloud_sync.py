@@ -301,6 +301,84 @@ class TestStateStoreCloudSync(unittest.TestCase):
             self.assertEqual(after["core_engine"], "xray")
             self.assertEqual(after["base_port"], 10820)
 
+    def test_import_without_ports_preserves_local_sockets_and_rebinds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            st_path = Path(tmp) / "state.json"
+            store = StateStore(state_path=st_path)
+            # Local MacBook setup: 1 local port (20846, allow_lan=False) bound to a Germany server
+            store.import_sync_payload(
+                {
+                    "subscriptions": [{"id": "sub_old", "name": "Old", "url": "https://old.example/sub"}],
+                    "profiles": [
+                        {
+                            "id": "p_mac_de",
+                            "name": "Germany",
+                            "protocol": "vless",
+                            "server": "10.0.0.1",
+                            "server_port": 443,
+                            "match_key": "germany",
+                            "source_type": "subscription",
+                            "source_id": "sub_old",
+                        }
+                    ],
+                    "ports": [
+                        {
+                            "id": "slot_mac",
+                            "port": 20846,
+                            "label": "Mac Browser",
+                            "enabled": True,
+                            "allow_lan": False,
+                            "profile_id": "p_mac_de",
+                        }
+                    ],
+                    "settings": {"allow_lan": False},
+                },
+                include_ports=True,
+            )
+
+            # Incoming Windows cloud backup has 2 ports including LAN 0.0.0.0 port 10879
+            stats = store.import_sync_payload(
+                {
+                    "subscriptions": [{"id": "sub_win", "name": "VPNUS", "url": "https://vpnus.example/sub"}],
+                    "profiles": [
+                        {
+                            "id": "p_win_de",
+                            "name": "🇩🇪 Germany",
+                            "protocol": "vless",
+                            "server": "10.0.0.2",
+                            "server_port": 443,
+                            "match_key": "germany",
+                            "source_type": "subscription",
+                            "source_id": "sub_win",
+                        },
+                        {
+                            "id": "p_win_us",
+                            "name": "🇺🇸 USA",
+                            "protocol": "vless",
+                            "server": "10.0.0.3",
+                            "server_port": 443,
+                            "match_key": "usa",
+                            "source_type": "subscription",
+                            "source_id": "sub_win",
+                        },
+                    ],
+                    "ports": [
+                        {"id": "slot_home", "port": 10879, "label": "Home LAN", "enabled": True, "allow_lan": True, "profile_id": "p_win_de"},
+                        {"id": "slot_pc", "port": 10801, "label": "PC", "enabled": True, "allow_lan": False, "profile_id": "p_win_us"},
+                    ],
+                    "settings": {"allow_lan": True, "core_engine": "xray"},
+                },
+                include_ports=False,
+            )
+            self.assertEqual(stats, {"subscriptions": 1, "profiles": 2, "ports": 1})
+            snap = store.get_public_snapshot({}, [])
+            self.assertEqual(len(snap["ports"]), 1)
+            self.assertEqual(snap["ports"][0]["port"], 20846)
+            self.assertEqual(snap["ports"][0]["label"], "Mac Browser")
+            self.assertFalse(snap["ports"][0]["allow_lan"])
+            self.assertEqual(snap["ports"][0]["profile_id"], "p_win_de")
+            self.assertFalse(snap["settings"]["allow_lan"])
+
     def test_all_cloud_i18n_keys_exist_in_all_languages(self) -> None:
         cloud_keys = [k for k in STRINGS["ru"] if k.startswith("cloud_")]
         self.assertGreaterEqual(len(cloud_keys), 25)

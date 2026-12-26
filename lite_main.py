@@ -4065,6 +4065,26 @@ def run_gui(start_minimized: bool = False) -> int:
             enc_row.addWidget(self.cloud_enc_cb, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             ca_lay.addWidget(enc_row_w)
 
+            ports_sync_row_w = QWidget(self.cloud_actions_box)
+            ports_sync_row_w.setStyleSheet("background: transparent;")
+            ports_sync_row_w.setFixedHeight(28)
+            ps_row = QHBoxLayout(ports_sync_row_w)
+            ps_row.setContentsMargins(0, 0, 0, 0)
+            ps_row.setSpacing(12)
+            self.lbl_cloud_sync_ports = QLabel(ports_sync_row_w)
+            self.lbl_cloud_sync_ports.setStyleSheet("font-size: 12px;")
+            self.cloud_sync_ports_cb = PortToggleSwitch(
+                bool(cur.get("cloud_sync_ports", False)),
+                dark_mode=is_dark,
+                parent=ports_sync_row_w,
+            )
+            self.cloud_sync_ports_cb.toggled.connect(
+                lambda checked: store.update_settings({"cloud_sync_ports": bool(checked)})
+            )
+            ps_row.addWidget(self.lbl_cloud_sync_ports, 1)
+            ps_row.addWidget(self.cloud_sync_ports_cb, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            ca_lay.addWidget(ports_sync_row_w)
+
             sync_btn_row = QHBoxLayout()
             sync_btn_row.setSpacing(8)
             self.btn_cloud_push = QPushButton(self.cloud_actions_box)
@@ -4572,6 +4592,11 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.cloud_enc_cb.blockSignals(True)
                 self.cloud_enc_cb.setChecked(want_enc)
                 self.cloud_enc_cb.blockSignals(False)
+            want_ports_sync = bool(pub.get("cloud_sync_ports", False))
+            if hasattr(self, "cloud_sync_ports_cb") and self.cloud_sync_ports_cb.isChecked() != want_ports_sync:
+                self.cloud_sync_ports_cb.blockSignals(True)
+                self.cloud_sync_ports_cb.setChecked(want_ports_sync)
+                self.cloud_sync_ports_cb.blockSignals(False)
 
         def _on_cloud_enc_toggled(self, checked: bool) -> None:
             store.update_settings({"cloud_use_encryption": bool(checked)})
@@ -4871,11 +4896,13 @@ def run_gui(start_minimized: bool = False) -> int:
             token = str(cur.get("cloud_github_token") or "").strip()
             if not token:
                 return
+            include_ports = bool(cur.get("cloud_sync_ports", False))
             if not confirmed:
+                confirm_key = "cloud_confirm_pull" if include_ports else "cloud_confirm_pull_subs_only"
                 ans = QMessageBox.question(
                     self,
                     self.t("cloud_btn_pull"),
-                    self.t("cloud_confirm_pull"),
+                    self.t(confirm_key),
                 )
                 if ans != QMessageBox.StandardButton.Yes:
                     return
@@ -4917,7 +4944,7 @@ def run_gui(start_minimized: bool = False) -> int:
                     self._on_cloud_pull_clicked(confirmed=True)
                     return
 
-                stats = store.import_sync_payload(res.payload)
+                stats = store.import_sync_payload(res.payload, include_ports=include_ports)
                 store.update_settings(
                     {
                         "cloud_github_gist_id": res.gist_id,
@@ -5477,7 +5504,7 @@ def run_gui(start_minimized: bool = False) -> int:
                 handle = self.v_splitter.handle(0)
                 if handle is not None:
                     handle.update()
-            for sw_name in ("set_sync_cb", "set_autostart_cb", "set_upd_cb", "cloud_enc_cb"):
+            for sw_name in ("set_sync_cb", "set_autostart_cb", "set_upd_cb", "cloud_enc_cb", "cloud_sync_ports_cb"):
                 sw = getattr(self, sw_name, None)
                 if sw is not None:
                     sw.dark_mode = self.theme_mode == "dark"
@@ -5592,6 +5619,8 @@ def run_gui(start_minimized: bool = False) -> int:
                 self.btn_cloud_pat.setText(self.t("cloud_btn_pat"))
                 self.btn_cloud_logout.setText(self.t("cloud_btn_logout"))
                 self.lbl_cloud_enc.setText(self.t("cloud_encrypt_label"))
+                if hasattr(self, "lbl_cloud_sync_ports"):
+                    self.lbl_cloud_sync_ports.setText(self.t("cloud_sync_ports_label"))
                 self.btn_cloud_push.setText(self.t("cloud_btn_push"))
                 self.btn_cloud_pull.setText(self.t("cloud_btn_pull"))
                 self._refresh_cloud_ui()

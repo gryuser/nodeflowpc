@@ -71,6 +71,7 @@ def default_settings() -> dict[str, Any]:
         "cloud_last_revision": 0,
         "cloud_last_remote_updated_at": "",
         "cloud_use_encryption": False,
+        "cloud_sync_ports": False,
     }
 
 
@@ -1066,6 +1067,8 @@ class StateStore:
                 s["cloud_last_remote_updated_at"] = str(patch["cloud_last_remote_updated_at"] or "").strip()[:64]
             if "cloud_use_encryption" in patch:
                 s["cloud_use_encryption"] = bool(patch["cloud_use_encryption"])
+            if "cloud_sync_ports" in patch:
+                s["cloud_sync_ports"] = bool(patch["cloud_sync_ports"])
             self.save()
             return self.get_public_settings()
 
@@ -1161,8 +1164,12 @@ class StateStore:
                 "settings": portable_settings,
             }
 
-    def import_sync_payload(self, payload: dict[str, Any]) -> dict[str, int]:
-        """Apply cloud sync payload atomically while preserving device-local auth, theme, language, and HWID."""
+    def import_sync_payload(self, payload: dict[str, Any], *, include_ports: bool = True) -> dict[str, int]:
+        """Apply cloud sync payload atomically while preserving device-local auth, theme, language, and HWID.
+
+        When include_ports is False, local port sockets (numbers, labels, count, LAN flags) are preserved
+        and their profile bindings are matched against the newly imported profiles by id, match_key, or server.
+        """
         if not isinstance(payload, dict):
             raise ValueError("Sync payload must be a JSON object")
 
@@ -1272,9 +1279,47 @@ class StateStore:
             )
 
         with self._lock:
+            old_profs_by_id = {str(p.get("id") or ""): p for p in self._state["profiles"]}
             self._state["subscriptions"] = clean_subs
             self._state["profiles"] = clean_profs
-            self._state["ports"] = clean_ports
+
+            if include_ports:
+                self._state["ports"] = clean_ports
+                ports_count = len(clean_ports)
+            else:
+                # Preserve local port sockets & rebind them to matching imported profiles
+                new_by_id = {p["id"]: p for p in clean_profs}
+                new_by_mk: dict[str, str] = {}
+                new_by_srv: dict[tuple[str, int], str] = {}
+                for p in clean_profs:
+                    mk = str(p.get("match_key") or "").strip().lower()
+                    if mk and mk not in new_by_mk:
+                        new_by_mk[mk] = p["id"]
+                    srv_key = (str(p.get("server") or "").lower(), int(p.get("server_port") or 0))
+                    if srv_key[0] and srv_key not in new_by_srv:
+                        new_by_srv[srv_key] = p["id"]
+
+                for slot in self._state["ports"]:
+                    old_pid = str(slot.get("profile_id") or "").strip()
+                    if not old_pid:
+                        continue
+                    if old_pid in new_by_id:
+                        continue
+                    old_p = old_profs_by_id.get(old_pid)
+                    matched_pid: str | None = None
+                    if old_p:
+                        old_mk = str(old_p.get("match_key") or "").strip().lower()
+                        if old_mk and old_mk in new_by_mk:
+                            matched_pid = new_by_mk[old_mk]
+                        else:
+                            old_srv = (str(old_p.get("server") or "").lower(), int(old_p.get("server_port") or 0))
+                            if old_srv in new_by_srv:
+                                matched_pid = new_by_srv[old_srv]
+                    slot["profile_id"] = matched_pid
+                    if not matched_pid:
+                        slot["enabled"] = False
+                    slot["last_check"] = None
+                ports_count = len(self._state["ports"])
 
             raw_settings = payload.get("settings")
             if isinstance(raw_settings, dict):
@@ -1297,22 +1342,23 @@ class StateStore:
                         s["health_check_interval_min"] = max(1, min(1440, int(raw_settings["health_check_interval_min"])))
                     except (TypeError, ValueError):
                         pass
-                if "base_port" in raw_settings:
-                    try:
-                        bp = int(raw_settings["base_port"])
-                        if 1024 <= bp <= 65000:
-                            s["base_port"] = bp
-                    except (TypeError, ValueError):
-                        pass
-                if "allow_lan" in raw_settings:
-                    s["allow_lan"] = bool(raw_settings["allow_lan"])
+                if include_ports:
+                    if "base_port" in raw_settings:
+                        try:
+                            bp = int(raw_settings["base_port"])
+                            if 1024 <= bp <= 65000:
+                                s["base_port"] = bp
+                        except (TypeError, ValueError):
+                            pass
+                    if "allow_lan" in raw_settings:
+                        s["allow_lan"] = bool(raw_settings["allow_lan"])
 
             self.save()
 
         return {
             "subscriptions": len(clean_subs),
             "profiles": len(clean_profs),
-            "ports": len(clean_ports),
+            "ports": ports_count,
         }
 
     def get_public_snapshot(
