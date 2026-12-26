@@ -1,40 +1,195 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500">
   <defs>
-    <clipPath id="shape"><rect width="512" height="512" rx="112"/></clipPath>
-    <linearGradient id="highlight" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>
-      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
+    <!-- Tinted translucent base disc matching each brand accent -->
+    <linearGradient id="discBase" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="32%"  stop-color="#E9F5F4" stop-opacity="0.91"/>
+      <stop offset="70%"  stop-color="#CEE8E6" stop-opacity="0.84"/>
+      <stop offset="100%" stop-color="#B7DCD9" stop-opacity="0.79"/>
     </linearGradient>
-    <filter id="shadowBlur" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="8.0"/>
+
+    <radialGradient id="topLeftLight" cx="20%" cy="15%" r="56%">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.94"/>
+      <stop offset="40%"  stop-color="#FFFFFF" stop-opacity="0.44"/>
+      <stop offset="78%"  stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Bottom-right tinted circular shadow arc (clean, no extra rings) -->
+    <linearGradient id="shadowArcGrad" x1="18%" y1="14%" x2="90%" y2="92%">
+      <stop offset="0%"   stop-color="#0D9488" stop-opacity="0.18"/>
+      <stop offset="55%"  stop-color="#0D9488" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#0E7490" stop-opacity="0.33"/>
+    </linearGradient>
+
+    <!-- Smooth top-left accent reflection rim -->
+    <linearGradient id="topLeftAccentRim" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%"   stop-color="#0D9488" stop-opacity="0"/>
+      <stop offset="28%"  stop-color="#2DD4BF" stop-opacity="0.42"/>
+      <stop offset="52%"  stop-color="#0D9488" stop-opacity="0.54"/>
+      <stop offset="78%"  stop-color="#2DD4BF" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Soft top-left colored edge wash -->
+    <radialGradient id="topLeftAccentWash" cx="14%" cy="11%" r="46%">
+      <stop offset="0%"   stop-color="#2DD4BF" stop-opacity="0.12"/>
+      <stop offset="55%"  stop-color="#0D9488" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Bottom-right white Fresnel rim -->
+    <linearGradient id="fresnelRim" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="38%"  stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="66%"  stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Continuous jewel-like outer rim bevel -->
+    <linearGradient id="discRim" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%"   stop-color="#0D9488" stop-opacity="0.28"/>
+      <stop offset="42%"  stop-color="#FFFFFF" stop-opacity="0.58"/>
+      <stop offset="76%"  stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#134E4A" stop-opacity="0.22"/>
+    </linearGradient>
+
+    <!-- 3-stop rich accent gradient -->
+    <linearGradient id="accentGrad" x1="14%" y1="8%" x2="86%" y2="92%">
+      <stop offset="0%"   stop-color="#2DD4BF"/>
+      <stop offset="48%"  stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#0E7490"/>
+    </linearGradient>
+
+    <!-- Mid-layer translucent accent gradient -->
+    <linearGradient id="accentGradMid" x1="14%" y1="8%" x2="86%" y2="92%">
+      <stop offset="0%"   stop-color="#2DD4BF" stop-opacity="0.84"/>
+      <stop offset="55%"  stop-color="#0D9488" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#0E7490" stop-opacity="0.74"/>
+    </linearGradient>
+
+    <!-- Subtle top-left bevel stroke on colored silhouettes -->
+    <linearGradient id="accentBevel" x1="10%" y1="5%" x2="90%" y2="95%">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="45%"  stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#134E4A" stop-opacity="0.16"/>
+    </linearGradient>
+
+    <!-- Subtle top sheen for solid emblem surfaces -->
+    <linearGradient id="emblemSheen" x1="20%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Soft radial specular for spherical emblem parts -->
+    <radialGradient id="orbHighlight" cx="35%" cy="35%" r="65%">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.36"/>
+      <stop offset="60%"  stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Frosted translucent white front layer -->
+    <linearGradient id="glassFront" x1="14%" y1="8%" x2="86%" y2="92%">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="60%"  stop-color="#FFFFFF" stop-opacity="0.84"/>
+      <stop offset="100%" stop-color="#E9F5F4" stop-opacity="0.74"/>
+    </linearGradient>
+
+    <linearGradient id="glassEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="55%"  stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+    </linearGradient>
+
+    <filter id="discShadow" x="-25%" y="-25%" width="160%" height="165%">
+      <feDropShadow dx="6" dy="18" stdDeviation="19" flood-color="#134E4A" flood-opacity="0.18"/>
+      <feDropShadow dx="2" dy="6"  stdDeviation="7"  flood-color="#1E293B" flood-opacity="0.08"/>
     </filter>
-    <mask id="outsidePlate" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect width="512" height="512" fill="#FFFFFF"/>
-      <rect x="180" y="116" width="280" height="280" rx="56" fill="#000000"/>
-    </mask>
-    <mask id="symbol" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect width="512" height="512" fill="#000000"/>
-      <line x1="320.00" y1="261.60" x2="256.95" y2="225.20" stroke="rgb(225,225,225)" stroke-width="24.08" stroke-linecap="round"/>
-      <line x1="320.00" y1="261.60" x2="383.05" y2="225.20" stroke="rgb(225,225,225)" stroke-width="24.08" stroke-linecap="round"/>
-      <line x1="320.00" y1="261.60" x2="320.00" y2="334.40" stroke="rgb(225,225,225)" stroke-width="24.08" stroke-linecap="round"/>
-      <circle cx="256.95" cy="225.20" r="29.68" fill="rgb(255,255,255)"/>
-      <circle cx="383.05" cy="225.20" r="29.68" fill="rgb(255,255,255)"/>
-      <circle cx="320.00" cy="334.40" r="29.68" fill="rgb(255,255,255)"/>
-      <circle cx="320.00" cy="261.60" r="35.84" fill="rgb(255,255,255)"/>
-      <circle cx="320.00" cy="261.60" r="15.12" fill="rgb(0,0,0)"/>
-    </mask>
+
+    <filter id="accentShadow" x="-40%" y="-40%" width="190%" height="200%">
+      <feDropShadow dx="4" dy="11" stdDeviation="11" flood-color="#0E7490" flood-opacity="0.30"/>
+      <feDropShadow dx="1" dy="4"  stdDeviation="4"  flood-color="#134E4A" flood-opacity="0.14"/>
+    </filter>
+
+    <filter id="frontShadow" x="-40%" y="-40%" width="190%" height="200%">
+      <feDropShadow dx="3" dy="7" stdDeviation="7" flood-color="#134E4A" flood-opacity="0.17"/>
+    </filter>
+
+    <filter id="wideGlow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+
+    <filter id="rimBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3.2"/>
+    </filter>
+
+    <clipPath id="discClip">
+      <circle cx="250" cy="240" r="196"/>
+    </clipPath>
   </defs>
-  <g clip-path="url(#shape)">
-    <polygon points="-1536.0,-1024.0 512.0,1024.0 768.0,1024.0 -1280.0,-1024.0" fill="#0E7490"/>
-    <polygon points="-1280.0,-1024.0 768.0,1024.0 1024.0,1024.0 -1024.0,-1024.0" fill="#0891B2"/>
-    <polygon points="-1024.0,-1024.0 1024.0,1024.0 1280.0,1024.0 -768.0,-1024.0" fill="#22D3EE"/>
-    <polygon points="-768.0,-1024.0 1280.0,1024.0 1536.0,1024.0 -512.0,-1024.0" fill="#67E8F9"/>
-    <g mask="url(#outsidePlate)">
-      <rect x="180" y="124" width="280" height="280" rx="56" fill="#000000" fill-opacity="0.22" filter="url(#shadowBlur)"/>
-    </g>
-    <rect x="180" y="116" width="280" height="280" rx="56" fill="#0B4F64"/>
-    <rect x="181.0" y="117.0" width="278" height="278" rx="55.0" fill="none" stroke="url(#highlight)" stroke-width="2"/>
-    <rect width="512" height="512" fill="#FFFFFF" mask="url(#symbol)"/>
+
+  <!-- Floating translucent disc -->
+  <g filter="url(#discShadow)">
+    <circle cx="250" cy="240" r="196" fill="url(#discBase)"/>
   </g>
-  <rect x="4.5" y="4.5" width="503" height="503" rx="107.5" fill="none" stroke="#000000" stroke-width="9"/>
+
+  <!-- Internal lighting layers -->
+  <g clip-path="url(#discClip)">
+    <!-- Bottom-right shadow arc (clean, no extra rings) -->
+    <circle cx="320" cy="340" r="165" fill="url(#shadowArcGrad)"/>
+    <!-- Selected Fresnel optical bounce -->
+    <circle cx="350" cy="352" r="78" fill="#FFFFFF" opacity="0.28" filter="url(#wideGlow)"/>
+    <!-- Soft top-left white light bloom -->
+    <circle cx="250" cy="240" r="196" fill="url(#topLeftLight)"/>
+    <!-- Subtle top-left semi-transparent accent reflex (keeps edge visible on white bg) -->
+    <circle cx="250" cy="240" r="196" fill="url(#topLeftAccentWash)"/>
+    <path d="M 64 206 A 192 192 0 0 1 224 51" fill="none" stroke="url(#topLeftAccentRim)" stroke-width="8" stroke-linecap="round" opacity="0.30" filter="url(#rimBlur)"/>
+    <path d="M 67 196 A 192 192 0 0 1 218 52" fill="none" stroke="url(#topLeftAccentRim)" stroke-width="2.1" stroke-linecap="round"/>
+    <!-- Mirrored bottom-right white Fresnel rim -->
+    <path d="M 434 294 A 192 192 0 0 1 284 429" fill="none" stroke="url(#fresnelRim)" stroke-width="2.3" stroke-linecap="round"/>
+  </g>
+
+  <!-- Outer hairline & subtle bevel -->
+  <circle cx="250" cy="240" r="196" fill="none" stroke="#134E4A" stroke-opacity="0.10" stroke-width="1.25"/>
+  <circle cx="250" cy="240" r="194.5" fill="none" stroke="url(#discRim)" stroke-width="1.9"/>
+
+  <!-- Emblem scaled down 1.5x (0.667), mathematically centered -->
+  <g transform="translate(250 240) scale(0.667) translate(-250 -238)">
+    
+        <g transform="translate(0 -4)">
+          <!-- Corporate shield with subtle dual-plane lighting & crisp bevel -->
+          <path d="M250 132 C283 132 327 147 346 157 C352.5 160.5 356 167 356 174.5 L356 236 C356 291 310 330 250 352 C190 330 144 291 144 236 L144 174.5 C144 167 147.5 160.5 154 157 C173 147 217 132 250 132 Z"
+                fill="url(#accentGrad)" stroke="url(#accentBevel)" stroke-width="2" filter="url(#accentShadow)"/>
+          <!-- Subtle left-half faceted sheen for dimensional depth -->
+          <path d="M250 132 L250 352 C190 330 144 291 144 236 L144 174.5 C144 167 147.5 160.5 154 157 C173 147 217 132 250 132 Z"
+                fill="#FFFFFF" fill-opacity="0.08"/>
+          <!-- Clean routing mesh triangle -->
+          <g filter="url(#frontShadow)">
+            <line x1="250" y1="184" x2="202" y2="266" stroke="#FFFFFF" stroke-opacity="0.90" stroke-width="10.5" stroke-linecap="round"/>
+            <line x1="250" y1="184" x2="298" y2="266" stroke="#FFFFFF" stroke-opacity="0.90" stroke-width="10.5" stroke-linecap="round"/>
+            <line x1="202" y1="266" x2="298" y2="266" stroke="#FFFFFF" stroke-opacity="0.90" stroke-width="10.5" stroke-linecap="round"/>
+            <circle cx="250" cy="184" r="19" fill="url(#glassFront)" stroke="url(#glassEdge)" stroke-width="2.4"/>
+            <circle cx="202" cy="266" r="19" fill="url(#glassFront)" stroke="url(#glassEdge)" stroke-width="2.4"/>
+            <circle cx="298" cy="266" r="19" fill="url(#glassFront)" stroke="url(#glassEdge)" stroke-width="2.4"/>
+          </g>
+          <circle cx="250" cy="184" r="7.5" fill="url(#accentGrad)"/>
+          <circle cx="202" cy="266" r="7.5" fill="url(#accentGrad)"/>
+          <circle cx="298" cy="266" r="7.5" fill="url(#accentGrad)"/>
+          <!-- Subtle LagoArc brand mark (upper-right of shield) -->
+          <g transform="translate(370 130) scale(0.145) translate(-256 -256)" opacity="0.88" filter="url(#frontShadow)">
+            <path d="M 136 136 V 376 H 376" fill="none" stroke="#141414" stroke-width="30" stroke-linecap="square" stroke-linejoin="miter"/>
+            <g fill="#141414" font-family="'Segoe UI', Arial, sans-serif" font-weight="800" font-size="82" text-anchor="middle" dominant-baseline="central">
+              <text x="198" y="182">A</text>
+              <text x="262" y="246">R</text>
+              <text x="326" y="310">G</text>
+            </g>
+            <g transform="translate(308 200) rotate(-45)">
+              <path d="M 18.9 -14.8 A 24.0 24.0 0 0 1 18.9 14.8" fill="none" stroke="#141414" stroke-width="14" stroke-linecap="round"/>
+              <path d="M 34.7 -27.1 A 44.0 44.0 0 0 1 34.7 27.1" fill="none" stroke="#141414" stroke-width="14" stroke-linecap="round"/>
+            </g>
+          </g>
+        </g>
+        
+  </g>
 </svg>
