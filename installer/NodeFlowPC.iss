@@ -1,6 +1,6 @@
 ; NodeFlowPC Windows Installer Script (Inno Setup 6)
 #define MyAppName "NodeFlowPC"
-#define MyAppVersion "2.0.1"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "NodeFlowPC"
 #define MyAppURL "https://github.com/gryuser/nodeflowpc"
 #define MyAppExeName "NodeFlowPC.exe"
