@@ -1343,13 +1343,18 @@ class UpdaterAndVersionTests(unittest.TestCase):
                 restarts.append(1)
                 return {"running": False}
 
+            def _wait_count(expected: int, timeout: float = 2.0) -> None:
+                deadline = time.monotonic() + timeout
+                while len(restarts) < expected and time.monotonic() < deadline:
+                    time.sleep(0.02)
+
             ctrl.start_engine = fake_start  # type: ignore[method-assign]
             ctrl._on_engine_unexpected_exit("xray", 42)
-            time.sleep(0.15)
+            _wait_count(1)
             self.assertEqual(len(restarts), 1)
 
             ctrl._on_engine_unexpected_exit("xray", 42)
-            time.sleep(0.15)
+            _wait_count(2)
             self.assertEqual(len(restarts), 2)
 
             # 3rd crash exceeds max_attempts (2) -> no more auto-restarts
